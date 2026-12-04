@@ -19,9 +19,12 @@ import (
 
 const lockFileName = "restoresafe.lock"
 
-// holderOffset is where the holder line starts: after the locked byte, so
-// that a run which can't get the lock can still read it.
-const holderOffset = 1
+// holderOffset is where the holder line starts: a page after the locked
+// byte, so that a run which can't get the lock can still read it. A read
+// at offset 1 was refused on the Mac as if it touched byte 0 (refactoring
+// plan RF-126): a client or server may round a read down to a sector or a
+// page.
+const holderOffset = 4096
 
 // maxHolderLine bounds what is read of a holder line.
 const maxHolderLine = 1024
