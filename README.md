@@ -403,6 +403,7 @@ C:\Root~A\Documents → [Documents__from__C_Root~7E~A]_ABC123_2026-01-15_FULL-00
 Restore reproduces directory structure, file names, file contents, creation and modification times, and the read-only, hidden, and system attributes. The following is intentionally **not** preserved:
 
 - **Symbolic links are dropped.** Symlinks (and other non-regular entries such as junctions, devices, and named pipes) in the source are skipped and are not recreated on restore. This is a deliberate security choice: recreating symlinks during extraction is a common path-traversal attack vector, so RestoreSafe never writes them. Only directories and regular files are restored.
+- **Names Windows can't create are not backed up.** A file or folder named like a device (`CON`, `NUL`, `COM1`, also with an extension such as `aux.c`, which older Windows versions reserve), ending with a dot or a space, or containing `< > " | ? *` or a control character is left out of the backup, named in the log and counted on the result card. Rename it to back it up.
 - **Permissions are not carried over.** Original permission bits, ownership, and Windows ACLs are not restored; restored files get the default permissions of the destination.
 - **Other metadata is not restored:** last-access times, alternate data streams, and EFS encryption or NTFS compression flags.
 - **Changed files are copied whole.** A differential stores every changed file completely, even if only a small part of it changed (e.g. a large mail archive or virtual disk).

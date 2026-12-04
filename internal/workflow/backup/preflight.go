@@ -322,9 +322,9 @@ type spaceEstimate struct {
 // folderSize is the measured size of one source directory, with what its
 // backup leaves out and what it downloads (archive.SourceMeasure).
 type folderSize struct {
-	full, likely    int64
-	leftOut, online int
-	onlineBytes     int64
+	full, likely              int64
+	leftOut, badNames, online int
+	onlineBytes               int64
 }
 
 // sourceSizes are the sizes of the source directories, measured once and
@@ -375,7 +375,7 @@ func (s sourceSizes) estimate(plans map[string]*plan.Folder) spaceEstimate {
 	est := spaceEstimate{folders: make(map[string]folderSize), warnings: s.warnings}
 	for _, name := range s.names {
 		m := s.measures[name]
-		size := folderSize{full: m.Total, likely: m.Total, leftOut: m.LeftOut, online: m.Online, onlineBytes: m.OnlineBytes}
+		size := folderSize{full: m.Total, likely: m.Total, leftOut: m.LeftOut, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes}
 		if plans[name].IsDiff() && s.diffs[name] {
 			size.likely = m.Changed
 			est.anyDiff = true
@@ -430,7 +430,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 			}
 			size := p.est.folders[src.BackupName]
 			fp.EstimatedBytes, fp.AllBytes = size.likely, size.full
-			fp.LeftOut, fp.Online, fp.OnlineBytes = size.leftOut, size.online, size.onlineBytes
+			fp.LeftOut, fp.BadNames, fp.Online, fp.OnlineBytes = size.leftOut, size.badNames, size.online, size.onlineBytes
 		}
 		bp.Folders = append(bp.Folders, fp)
 	}

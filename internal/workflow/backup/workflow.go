@@ -231,7 +231,13 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			retentionHold[directoryName] = true
 			setResult = logging.ResultWarnings
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, Bytes: stats.Bytes})
+		// Left out by name, not unreadable: the next backup leaves them out
+		// again, so retention isn't held for them.
+		if stats.BadNames > 0 {
+			warningCount++
+			setResult = logging.ResultWarnings
+		}
+		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, BadNames: stats.BadNames, Bytes: stats.Bytes})
 		written = append(written, entry)
 	}
 
@@ -445,6 +451,9 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 	if leftOut > 0 {
 		o.log.Info("  [%s] %d link(s) or other entries are not backed up; RestoreSafe never follows a link (see above).", entry.DirectoryName, leftOut)
 	}
+	if n := res.Stats.BadNames; n > 0 {
+		o.log.Warn("  [%s] %d file(s) or folder(s) are not backed up because Windows can't restore their names; rename them to back them up (see above).", entry.DirectoryName, n)
+	}
 	if n := res.Stats.Skipped; n > 0 {
 		o.log.Warn("  [%s] %d file(s)/directory(s) could not be read and are not in this backup.", entry.DirectoryName, n)
 	}
@@ -459,7 +468,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 		progress.Done, progress.Written = done.Load(), size
 		rep.Progress(progress)
 	}
-	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, Bytes: size}, nil
+	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size}, nil
 }
 
 // secondsSince returns the seconds since start, rounded up, so that a run
@@ -477,6 +486,9 @@ type setStats struct {
 	Stale int
 	// LeftOut counts the links and other entries the walk didn't record.
 	LeftOut int
+	// BadNames counts the files and folders it left out because Windows
+	// can't restore their names.
+	BadNames int
 	// Bytes is the size of the set's part files.
 	Bytes int64
 }

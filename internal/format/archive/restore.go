@@ -80,7 +80,7 @@ func (r *Restorer) CreateDirectories() error {
 		return err
 	}
 	for _, e := range r.target.Entries {
-		if e.Type != manifest.TypeDir {
+		if e.Type != manifest.TypeDir || manifest.CheckWindowsName(e.Path) != nil {
 			continue
 		}
 		p, err := r.targetPath(e.Path)
@@ -190,7 +190,9 @@ var testHookRestoreWriter func(f io.Writer) io.Writer
 
 func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	hasher := sha256.New()
-	if r.verifyOnly {
+	// A name Windows can't create (a backup made before 2.2) is not
+	// written, but its content is checked like any other (core spec 5.2.1).
+	if r.verifyOnly || manifest.CheckWindowsName(e.Path) != nil {
 		if _, err := io.CopyBuffer(hasher, content, r.buf); err != nil {
 			return fmt.Errorf("Failed to read %q from the backup: %w", e.Path, err)
 		}
@@ -268,6 +270,9 @@ func (r *Restorer) Finish() error {
 		return strings.Count(dirs[i].Path, "/") > strings.Count(dirs[j].Path, "/")
 	})
 	for _, d := range dirs {
+		if manifest.CheckWindowsName(d.Path) != nil {
+			continue // not created
+		}
 		p, err := r.targetPath(d.Path)
 		if err != nil {
 			return err
@@ -284,6 +289,28 @@ func (r *Restorer) Finish() error {
 
 // MissingFiles returns the files Finish reported as missing.
 func (r *Restorer) MissingFiles() []string { return r.failures }
+
+// UnrestorableNames returns the files and folders of the restore point that
+// a restore doesn't create because Windows can't create them under their
+// names (core spec 5.2.1), each with why; a folder stands for its contents.
+// Only backups made before 2.2 hold such names.
+func UnrestorableNames(m *manifest.Manifest) (paths, reasons []string) {
+	var folder string
+	for _, e := range m.Entries {
+		if e.Type == manifest.TypeSkipped || (folder != "" && strings.HasPrefix(e.Path, folder+"/")) {
+			continue
+		}
+		err := manifest.CheckWindowsName(e.Path)
+		if err == nil {
+			continue
+		}
+		paths, reasons = append(paths, e.Path), append(reasons, err.Error())
+		if e.Type == manifest.TypeDir {
+			folder = e.Path
+		}
+	}
+	return paths, reasons
+}
 
 // SkippedFiles returns the paths of files that could not be read during the
 // backup and are therefore not part of the restore point.

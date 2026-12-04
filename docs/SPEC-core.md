@@ -314,14 +314,18 @@ Hard error on any of: unknown `manifest_version`, header line fields disagreeing
 
 #### 5.2.1 Path rules
 
-A path (`p`, TAR entry name) is valid only when all of these hold; restore and verify check them before anything is created, and a backup records a source file whose relative path breaks one as skipped (6.5) instead of writing a path no restore would accept:
+A path (`p`, TAR entry name) is valid only when all of these hold; restore and verify check them before anything is created:
 
 - Relative, `/`-separated, not empty, already clean (`path.Clean(p) == p`): no `.` or `..` segment, no empty segment, no leading or trailing `/`.
-- No `\`, `:` (drive letters and alternate data streams), NUL, other control characters (below 0x20), or `< > " | ? *`.
-- No segment that Windows changes or reserves: ending with a dot or a space, or a device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`, also with an extension, case-insensitive).
+- No `\`, `:` (drive letters and alternate data streams) or NUL.
 - At most 32,000 UTF-16 code units, the destination prefix included (checked in the restore preflight).
 
-The reader enforces the rules even though the manifest is authenticated: they are what keeps a restore inside its destination if a key set is ever compromised.
+The reader enforces these rules even though the manifest is authenticated: they are what keeps a restore inside its destination if a key set is ever compromised.
+
+**Names Windows can't create.** A segment with another control character (below 0x20) or one of `< > " | ? *`, a segment ending with a dot or a space (Windows strips them), and a device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM` and `LPT` with `0`-`9`, `¹`, `²` or `³`, also with an extension or spaces before it, case-insensitive; Windows would open the device) can't be restored under its name. Such a path is valid in a manifest, since backups made before 2.2 recorded any name, but nothing is created under it:
+
+- **Backup:** such a file or folder is not recorded, with its subtree, and is decided by its name before anything opens it. Like a link (6.4.1) it is counted and its path written to the log, and the preflight and the result state the count; unlike a link it is a warning, since renaming it backs it up. It is not an unreadable file (6.5) and doesn't hold back retention: the next backup leaves it out again.
+- **Restore:** such a file is not written but its content is read and checked against its hash as in verify; such a folder is not created, nor anything in it. The restore goes on and completes with a warning that counts them per folder; the log names each, a folder once for its contents.
 
 ### 5.3 Size and memory
 
@@ -424,6 +428,7 @@ The walk classifies every entry by its attributes and reparse tag, not by what a
 | File or directory whose reparse tag is **not a name surrogate** (`IsReparseTagNameSurrogate` false): cloud files (`IO_REPARSE_TAG_CLOUD*`, OneDrive, iCloud), WOF-compressed files (`compact /exe`), deduplicated files, and any tag not listed here | like the same entry without reparse point (`t:"f"`, or `t:"d"` and walked) | They hold the user's data. A cloud file that is online-only is downloaded by Windows when it is read; the preflight counts such files (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) and their size, and says they will be downloaded. A file Windows can't provide (offline, sync error) is unreadable (6.5). |
 | **Name surrogate** (symbolic link, junction, mount point) | not recorded, never followed | Following could leave the source or loop. |
 | Device, pipe, or other non-file | not recorded | |
+| Any entry whose name Windows can't create (5.2.1), checked first | not recorded, with its subtree | A warning: renaming it backs it up. |
 
 Every entry that is not recorded is counted per kind, and its path is written to the log; the result and the preflight of the next run state the count ("12 links were not backed up"). Nothing is left out without a word. The source directory itself may be a junction or mount point (a redirected Documents folder): it is resolved once, and its target is walked.
 
@@ -535,7 +540,7 @@ Still not restored (README "Known limitations"): symlinks/junctions, permissions
 
 ### 7.7 Final checks
 
-- Every file entry of the target manifest was written exactly once with a matching hash and size.
+- Every file entry of the target manifest was written exactly once with a matching hash and size; a file whose name Windows can't create (5.2.1) was read and checked instead of written.
 - No TAR entry was ignored except those explicitly skipped (superseded in 7.5 step 3, `v:1`).
 - Skipped and stale files are listed in the log and counted in the result (GUI spec RW-8): files that are not in this restore point because they could not be read during backup, and files restored in an older version from the full backup's date.
 - On any failure, cancellation included: stop, report which entries are affected, leave the partially restored folder in place under its `(incomplete)` name (7.2.1), and state clearly that the restore is **incomplete** (the log lists the missing/invalid paths). A file whose hash or size did not match is deleted, so no file with wrong content is left under its real name. The folder is never renamed to its final name and never presented as a successful restore; its name keeps saying so after RestoreSafe is closed.
@@ -687,7 +692,7 @@ Allow `exclude` per source directory in addition to the global list.
 - Key set trust (6.3): a forged newest set (copied header with the recovery slot replaced, valid trailer, garbage sections) is detected after unlock, nothing is written, and the error names the set.
 - Future dates (6.1.1): a set dated more than 24 hours ahead is neither key set source nor base, is reported, and is neither deleted nor ranked newest by retention.
 - Trailer: checksum, bounds, part-count mismatch, a gap in the part numbers with the right count, trailer spanning two parts.
-- Restore safety (5.2.1, 7.2.1, 7.4): every path rule; a reparse point placed in the restore tree during the restore; an existing file of the same name (also differing in case); a TAR link entry, a TAR entry whose name, offset or size disagrees with the manifest, bytes after the end-of-archive marker.
+- Restore safety (5.2.1, 7.2.1, 7.4): every path rule; each kind of name Windows can't create, left out by a backup and not created by a restore of a set that holds it, whose other files restore; a reparse point placed in the restore tree during the restore; an existing file of the same name (also differing in case); a TAR link entry, a TAR entry whose name, offset or size disagrees with the manifest, bytes after the end-of-archive marker.
 - Sections: key separation (data key cannot decrypt manifest), section swap between sets fails, truncation of each section detected.
 - Manifest: round trip, every rule in 5.2, fuzz tests for the header JSON and manifest parsers.
 - Change detection: new, changed size, changed mtime only, changed ctime only (mtime reset via `SetFileTime`), attribute change only (also on a FAT source), creation time change only, unchanged, deleted file, deleted directory, new empty directory, case-only rename, FAT source (`c = 0`).

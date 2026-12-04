@@ -93,6 +93,24 @@ func TestBackupPlanSaysWhatTheBackupLeavesOutAndDownloads(t *testing.T) {
 	checkWriting(t, v)
 }
 
+// TestBackupPlanSaysWhichNamesWindowsCantRestore: the backup leaves them
+// out, and the row turns amber, since renaming them backs them up (core spec
+// 5.2.1, RF-121).
+func TestBackupPlanSaysWhichNamesWindowsCantRestore(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Folders[0].BadNames = 1
+	p.Folders[1].BadNames = 3
+	v := BackupPlanOf(p, nil, &config.Config{}, planNow)
+	if !strings.HasSuffix(v.Rows[0].Why, ". 1 file or folder isn't backed up: Windows can't restore its name. Rename it to back it up") || v.Rows[0].Tone != ToneWarning || v.Rows[0].Glyph != GlyphWarning {
+		t.Fatalf("row %+v", v.Rows[0])
+	}
+	if !strings.HasSuffix(v.Rows[1].Why, ". 3 files or folders aren't backed up: Windows can't restore their names. Rename them to back them up") || v.Rows[1].Tone != ToneWarning {
+		t.Fatalf("row %+v", v.Rows[1])
+	}
+	checkWriting(t, v)
+}
+
 func TestBackupPlanButtons(t *testing.T) {
 	t.Parallel()
 	p := samplePlan()

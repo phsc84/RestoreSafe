@@ -320,6 +320,34 @@ func TestOperationRunLogsTheLinksItLeavesOut(t *testing.T) {
 	}
 }
 
+// TestOperationRunLeavesOutNamesWindowsCantRestore: a file named aux.c is
+// not backed up; the log names it, the set's fact counts it as a warning,
+// and, unlike an unreadable file, it doesn't hold back retention (core spec
+// 5.2.1, RF-121).
+func TestOperationRunLeavesOutNamesWindowsCantRestore(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	if err := os.WriteFile(`\\?\`+filepath.Join(env.srcDir, "aux.c"), []byte("int main;"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output := env.run(t, "OPS007")
+	if !strings.Contains(output, "Not backed up (name Windows can't restore): aux.c") || !strings.Contains(output, "1 file(s) or folder(s) are not backed up because Windows can't restore their names") {
+		t.Fatalf("the log doesn't name the file: %q", output)
+	}
+	if !strings.Contains(output, "Backup completed successfully") {
+		t.Fatalf("a name Windows can't restore must not hold back retention: %q", output)
+	}
+	facts, err := logging.ReadFacts(env.logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := facts.Sets[naming.BackupEntry{DirectoryName: "source", ChainID: "OPS007", Date: "2026-05-31"}.String()]; f.BadNames != 1 || f.Result != logging.ResultWarnings {
+		t.Fatalf("set fact %+v, want 1 bad name and a warning", f)
+	}
+	if r := env.ui.Results; len(r) != 1 || r[0].Warnings != 1 {
+		t.Fatalf("results %+v, want one warning", r)
+	}
+}
+
 // TestOperationRunReportsALogLeftInTemp makes the log's append to the
 // backup directory fail (its path is a directory): the backup still
 // succeeds, its result counts the problem as a warning, and the UI learns

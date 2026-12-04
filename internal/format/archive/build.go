@@ -64,6 +64,7 @@ type BuildStats struct {
 	Stored    int // files whose content is in this set's TAR
 	Links     int // symbolic links, junctions, mount points: not recorded
 	Other     int // devices, pipes, other non-files: not recorded
+	BadNames  int // names Windows can't restore (core spec 5.2.1): not recorded
 }
 
 type countingWriter struct {
@@ -184,6 +185,16 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	}
 	if b.opts.Exclude.Match(rel, isWalkedDir(path, d)) {
 		b.stats.Excluded++
+		return skipDirOrNil(path, d)
+	}
+	// Before anything opens it: Windows would strip a trailing dot or open a
+	// device. A restore couldn't create it under its name either, so it is
+	// left out like a link, with its subtree (core spec 5.2.1).
+	if manifest.CheckWindowsName(rel) != nil {
+		b.stats.BadNames++
+		if b.opts.OnLeftOut != nil {
+			b.opts.OnLeftOut(rel, badNameWords)
+		}
 		return skipDirOrNil(path, d)
 	}
 
@@ -511,8 +522,10 @@ type SourceMeasure struct {
 	// differential itself also compares the path and the NTFS change time.
 	Changed int64
 	// LeftOut counts the links and other entries the backup leaves out
-	// (core spec 6.4.1).
-	LeftOut int
+	// (core spec 6.4.1), BadNames the files and folders whose names Windows
+	// can't restore (5.2.1).
+	LeftOut  int
+	BadNames int
 	// Online counts the cloud files whose data is not on the device, and
 	// OnlineBytes their size: the backup downloads them by reading them.
 	Online      int
@@ -541,6 +554,10 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 			return nil
 		}
 		if isExcluded(path, excludes) || opts.Exclude.Match(filepath.ToSlash(rel), isWalkedDir(path, d)) {
+			return skipDirOrNil(path, d)
+		}
+		if manifest.CheckWindowsName(filepath.ToSlash(rel)) != nil {
+			m.BadNames++
 			return skipDirOrNil(path, d)
 		}
 		info, err := d.Info()

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -413,6 +414,59 @@ func isValidHash(h string) bool {
 		}
 	}
 	return true
+}
+
+// CheckWindowsName returns why Windows can't create the path p (a path
+// ValidatePath accepts) under its name, or nil (core spec 5.2.1): a control
+// character or one of < > " | ? *, a name ending with a dot or a space,
+// which Windows would strip, or a device name such as CON or COM1.txt,
+// which Windows would open as the device. A backup leaves such an entry out
+// and a restore doesn't create it. Readers don't refuse it: backups made
+// before 2.2 may hold such names, and everything else in them restores.
+func CheckWindowsName(p string) error {
+	for _, seg := range strings.Split(p, "/") {
+		for _, c := range seg {
+			switch {
+			case c < 0x20:
+				return fmt.Errorf("%q contains a control character", seg)
+			case strings.ContainsRune(`<>"|?*`, c):
+				return fmt.Errorf("%q contains %q", seg, c)
+			}
+		}
+		if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+			return fmt.Errorf("%q ends with a dot or a space", seg)
+		}
+		if isDeviceName(seg) {
+			return fmt.Errorf("%q is a device name", seg)
+		}
+	}
+	// Go's rule also covers the device names with superscript digits.
+	if !filepath.IsLocal(filepath.FromSlash(p)) {
+		return fmt.Errorf("%q is a name Windows reserves", p)
+	}
+	return nil
+}
+
+// isDeviceName reports whether Windows reserves the name seg for a device:
+// CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM and LPT with a digit 0-9 or a
+// superscript ¹ ² ³, in any case, also with an extension or spaces before
+// it. Windows 11 no longer reserves the names with an extension, earlier
+// versions do.
+func isDeviceName(seg string) bool {
+	base, _, _ := strings.Cut(seg, ".")
+	base = strings.ToUpper(strings.TrimRight(base, " "))
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	port, digit, ok := strings.Cut(base, "COM")
+	if !ok || port != "" {
+		port, digit, ok = strings.Cut(base, "LPT")
+	}
+	if !ok || port != "" {
+		return false
+	}
+	return (len(digit) == 1 && digit[0] >= '0' && digit[0] <= '9') || digit == "¹" || digit == "²" || digit == "³"
 }
 
 // ValidatePath checks that p is a clean, relative, forward-slash path that

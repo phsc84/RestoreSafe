@@ -94,6 +94,25 @@ func TestResultCardSaysWhichLinksWerentBackedUp(t *testing.T) {
 	checkWriting(t, c)
 }
 
+// TestResultCardSaysWhichNamesWindowsCantRestore: unlike a link, a name
+// Windows can't restore is a warning: renaming it backs it up (core spec
+// 5.2.1, RF-121).
+func TestResultCardSaysWhichNamesWindowsCantRestore(t *testing.T) {
+	t.Parallel()
+	facts := backupFacts()
+	docs := "Documents_ABC123_2026-09-30_DIFF004"
+	facts.Sets[docs] = logging.Fact{Set: docs, Bytes: 400 << 20, BadNames: 2}
+	c := ResultCardOf(finishedBackup(&interact.Result{Warnings: 1, LogPath: "x.log"}, nil, facts, 2))
+	if c.Tone != ToneWarning {
+		t.Fatalf("card %+v", c)
+	}
+	want := "2 files or folders in Documents weren't backed up: Windows can't restore their names. Rename them; the log names them."
+	if len(c.Lines) != 2 || c.Lines[1] != want {
+		t.Fatalf("lines %q", c.Lines)
+	}
+	checkWriting(t, c)
+}
+
 // TestResultCardNamesALogLeftInTemp: the workflow counts a log it couldn't
 // add to the backup directory as one warning; the card explains it with the
 // copy in TEMP instead of "1 other warning", also on a failed run (RF-109).

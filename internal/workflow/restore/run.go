@@ -151,9 +151,9 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 }
 
 // restoreAll restores each selected set and returns the number of files
-// that are missing from the restore points because they could not be read
-// during backup. It stops when ctx is cancelled and reports its progress to
-// rep.
+// that are missing from the restore points or restored in an older version,
+// and of names not restored (restoreEntry). It stops when ctx is cancelled
+// and reports its progress to rep.
 func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
@@ -174,7 +174,8 @@ func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporte
 // full backup base) and extracts it into the destination, checking every file against
 // its manifest hash. It returns the number of files that could not be read
 // during backup: missing from the restore point, or restored in an older
-// version (stale). A restore fact records both counts.
+// version (stale), and the files and folders not restored because Windows
+// doesn't allow their names. A restore fact records the counts.
 func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressReporter, entry naming.BackupEntry, base *naming.BackupEntry, master []byte) (int, error) {
 	if err := naming.ValidateBackupEntryName(entry.DirectoryName); err != nil {
 		return 0, err
@@ -223,8 +224,9 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] successfully restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	stale := restorepoint.ReportStaleFiles(m, entry.DirectoryName, o.log)
 	skipped := restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log)
-	if skipped+stale > 0 {
-		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale})
+	badNames := restorepoint.ReportUnrestorableNames(m, entry.DirectoryName, o.log)
+	if skipped+stale+badNames > 0 {
+		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames})
 	}
-	return skipped + stale, nil
+	return skipped + stale + badNames, nil
 }

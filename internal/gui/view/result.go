@@ -210,6 +210,11 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 			// Not a warning: RestoreSafe never follows a link (core spec 6.4.1).
 			warningLines = append(warningLines, fmt.Sprintf(pick(f.LeftOut, resultLeftOutOne, resultLeftOut), Count(f.LeftOut), setFolder(set)))
 		}
+		if f := facts.Sets[set]; f.BadNames > 0 {
+			// A warning: the user can rename them (core spec 5.2.1).
+			warningLines = append(warningLines, fmt.Sprintf(pick(f.BadNames, resultBadNameOne, resultBadNames), Count(f.BadNames), setFolder(set)))
+			explained++
+		}
 		if v, ok := facts.Verify[set]; ok && v.Result == logging.ResultFailed {
 			warningLines = append(warningLines, fmt.Sprintf(resultVerifyFailed, setFolder(set)))
 			explained++
@@ -463,6 +468,12 @@ func restoreFinished(c *ResultCard, r *flow.Run) {
 				unread = append(unread, fmt.Sprintf(restoreStaleOne, folder, full))
 			case f.Stale > 1:
 				unread = append(unread, fmt.Sprintf(restoreStale, folder, Count(f.Stale), full))
+			}
+			switch {
+			case f.BadNames == 1:
+				unread = append(unread, fmt.Sprintf(restoreBadNameOne, folder))
+			case f.BadNames > 1:
+				unread = append(unread, fmt.Sprintf(restoreBadNames, folder, Count(f.BadNames)))
 			}
 		}
 		if len(unread) > 0 {

@@ -54,8 +54,10 @@ type FolderPlan struct {
 	EstimatedBytes, AllBytes int64
 	// LeftOut counts the links and other entries the backup doesn't record;
 	// Online the cloud files that reading downloads, OnlineBytes their size
-	// (core spec 6.4.1).
+	// (core spec 6.4.1). BadNames counts the files and folders whose names
+	// Windows can't restore, which the backup leaves out too (5.2.1).
 	LeftOut     int
+	BadNames    int
 	Online      int
 	OnlineBytes int64
 	// Skipped is set for an identical duplicate of another folder, which is

@@ -228,3 +228,26 @@ func TestRestoreResultNamesUnreadFiles(t *testing.T) {
 	}
 	checkWriting(t, r)
 }
+
+// TestRestoreResultNamesNamesWindowsDoesntAllow: a backup made before 2.2
+// may hold names Windows can't create; the restore leaves them out and says
+// so per folder, as one warning (core spec 5.2.1, RF-121).
+func TestRestoreResultNamesNamesWindowsDoesntAllow(t *testing.T) {
+	t.Parallel()
+	m := restoreRun()
+	docs, pics := "Docs_ABC123_2026-09-30_DIFF002", "Pics_DEF456_2026-09-30_FULL"
+	facts := logging.RunFacts{Restored: map[string]logging.Fact{
+		docs: {Kind: logging.FactRestore, Set: docs, BadNames: 1},
+		pics: {Kind: logging.FactRestore, Set: pics, BadNames: 4},
+	}}
+	m.Done(flow.End{Result: &interact.Result{Warnings: 1}, Facts: facts, LogPath: "x.log"}, planNow.Add(18*time.Minute))
+	r := ResultCardOf(m.Current())
+	want := []string{
+		"Docs: 1 file or folder wasn't restored because Windows doesn't allow its name. Its content in the backup is intact; the log names it.",
+		"Pics: 4 files or folders weren't restored because Windows doesn't allow their names. Their content in the backup is intact; the log names them.",
+	}
+	if r == nil || r.Tone != ToneWarning || strings.Join(r.Lines[1:], "|") != strings.Join(want, "|") {
+		t.Fatalf("lines %q\nwant  %q", r.Lines, want)
+	}
+	checkWriting(t, r)
+}

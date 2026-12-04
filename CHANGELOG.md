@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - A restore or verification also checks that each file in the backup data starts where the backup's encrypted file list places it, and that nothing but padding follows the end of the data. Backups written by RestoreSafe always pass; the check makes a backup changed by someone who has its keys fail instead of restoring files from the wrong place.
 
+### Changed
+- A file or folder whose name Windows can't create, such as `aux.c`, `CON`, a name ending with a dot or a space, or one with `|`, `?` or `*`, is no longer backed up: a restore would have stripped the dot, opened a device instead of the file, or failed. Like a link, it is named in the log and counted in Create backup and on the result card, which asks you to rename it; it doesn't stop the backup or the cleanup of old backups.
+- A restore of an older backup that holds such a name restores everything else and says which files or folders it couldn't create; their content in the backup is still checked. Before, the restore could stop there or restore the file under another name.
+
 ### Fixed
 - A password or recovery code that contains an incomplete character, which pasting can produce, is no longer changed silently: such a character made two different passwords the same, or turned into a replacement character. The dialog now asks to type it in again, without counting an attempt. Passwords without such a character are read exactly as before.
 

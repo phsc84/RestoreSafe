@@ -137,8 +137,33 @@ func TestReportSkippedAndStaleFiles(t *testing.T) {
 
 	clean := &manifest.Manifest{Entries: []manifest.Entry{{Path: "ok.txt", Type: manifest.TypeFile}}}
 	log, quiet := testutil.NewLog(t, "info")
-	if ReportSkippedFiles(clean, "Docs", log) != 0 || ReportStaleFiles(clean, "Docs", log) != 0 || strings.Contains(quiet(), "Docs") {
+	if ReportSkippedFiles(clean, "Docs", log) != 0 || ReportStaleFiles(clean, "Docs", log) != 0 || ReportUnrestorableNames(clean, "Docs", log) != 0 || strings.Contains(quiet(), "Docs") {
 		t.Fatalf("a clean manifest reports nothing, got %q", quiet())
+	}
+}
+
+// A set made before 2.2 may hold names Windows can't create: the restore
+// names each, a folder once for its contents (core spec 5.2.1, RF-121).
+func TestReportUnrestorableNamesNamesEachOnce(t *testing.T) {
+	t.Parallel()
+	m := &manifest.Manifest{Entries: []manifest.Entry{
+		{Path: "dir.", Type: manifest.TypeDir},
+		{Path: "dir./in.txt", Type: manifest.TypeFile},
+		{Path: "ok", Type: manifest.TypeDir},
+		{Path: "ok/aux.c", Type: manifest.TypeFile},
+		{Path: "ok/fine.txt", Type: manifest.TypeFile},
+	}}
+	log, out := testutil.NewLog(t, "info")
+	if n := ReportUnrestorableNames(m, "Docs", log); n != 2 {
+		t.Fatalf("ReportUnrestorableNames = %d, want 2", n)
+	}
+	for _, want := range []string{"[Docs] 2 file(s) or folder(s) were not restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok/aux.c ("aux.c" is a device name)`} {
+		if !strings.Contains(out(), want) {
+			t.Fatalf("expected %q in %q", want, out())
+		}
+	}
+	if strings.Contains(out(), "in.txt") || strings.Contains(out(), "fine.txt") {
+		t.Fatalf("only the top names are listed: %q", out())
 	}
 }
 
