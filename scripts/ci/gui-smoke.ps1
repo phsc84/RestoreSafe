@@ -1,11 +1,13 @@
-# gui-smoke.ps1 - runs the GUI smoke test and the state check of
-# scripts\gui-test on a fresh setup in $Work: two source folders, a
-# password-only configuration with a recovery code, and RestoreSafe.exe built
-# from this checkout. Needs an interactive desktop (UI Automation).
+# gui-smoke.ps1 - runs the GUI smoke test, the interaction check and the
+# state check of scripts\gui-test on a fresh setup in $Work: two source
+# folders, a password-only configuration with a recovery code, and
+# RestoreSafe.exe built from this checkout. Needs an interactive desktop (UI
+# Automation).
 #
 # .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke
 #
-# Exit code 0 when both pass; screenshots are in $Work\shots and $Work\states.
+# Exit code 0 when all three pass; screenshots are in $Work\shots and
+# $Work\states.
 param([Parameter(Mandatory)][string]$Work)
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -92,6 +94,9 @@ if ($LASTEXITCODE -ne 0) {
   try { Show-Diagnostics } catch { Write-Host "Diagnostics failed: $_" }
   exit 1
 }
+& (Join-Path $gui "Check-Interactions.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
+  -ScreenshotDir (Join-Path $Work "shots")
+if ($LASTEXITCODE -ne 0) { Write-Host "Check-Interactions failed"; exit 1 }
 & (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states")
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-States failed"; exit 1 }
 exit 0

@@ -66,7 +66,7 @@ go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboar
 | test | total coverage | 6.2 step 4 |
 | race | `go test -race -timeout 45m ./...` with `CGO_ENABLED=1`, annotations as in test | 6.3 |
 | fuzz | every fuzz target for 30 s | 6.4 |
-| gui | smoke test and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
+| gui | smoke test, interaction check and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
 
 ## 5. Command line
 

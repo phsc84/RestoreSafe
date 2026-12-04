@@ -21,7 +21,7 @@ Every item in the order of the phases (section "Phases"); the details are in the
 | | RF-119 | P2 | Recovery code: typed field without a Go string, clipboard emptied on close | Done 2026-10-25 (commit "RF-119: …"). The clipboard test runs only with `RESTORESAFE_CLIPBOARD_TEST=1`; manual row CR-2 extended |
 | | RF-120 | P2 | README says what the logs reveal | Done 2026-10-25 (commit "RF-120: …"); the enrollment text is the Create backup window's note on new keys, the one screen every mode passes when keys are created |
 | | RF-126 | P2 | Lock after a network drop: recognise it, wait | Done 2026-10-25 (commit "RF-126: …"); holder line moved to offset 4096 on 2026-12-04. Owner tests passed 2026-12-04 (Mac and Windows share) |
-| 2. Safety net | RF-115 | P2 | Scripts for the GUI rows "Scripted walk possible" | Open |
+| 2. Safety net | RF-115 | P2 | Scripts for the GUI rows "Scripted walk possible" | Done 2026-12-04 (commit "RF-115: …"). `Check-Interactions.ps1` walks BP-4, CR-1 (through a verification) and both ST-2 rows on the smoke test's backups, and Cancel in the plan of BP-6; `gui-smoke.ps1` runs it between the smoke test and the state check (the `gui` job, 1 min locally). A cancelled plan writes its log ("Backup cancelled by user before start", tested in `backup`), so BP-6's "nothing written" now says so; the check compares the backup directory without logs |
 | | RF-114 | P3 | Test a full disk during a restore | Open |
 | | RF-122 | P3 | Fuzz the log reader and temporary part names | Open |
 | | RF-121 | P3 | Windows names in backup paths | Open |

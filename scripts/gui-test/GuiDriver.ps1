@@ -159,6 +159,21 @@ function Select-ListItem($list, [int]$index = 0) {
   Start-Sleep -Milliseconds 400
 }
 
+# Get-ListRows returns the rows of a list view in report view as MSAA reads
+# them: "<first column>; <Header>: <value>; ...", e.g. "Docs; Type: DIFF 2;
+# Why: ...". The header is a child of its own, so the rows are counted with
+# LVM_GETITEMCOUNT.
+function Get-ListRows($list) {
+  $n = [int][U]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
+  $acc = [Acc]::Of($list)
+  for ($i = 1; $i -le $n; $i++) { "$($acc.accName($i)); $($acc.accDescription($i))" }
+}
+
+# Labels returns the texts of the visible labels of $parent.
+function Labels($parent) {
+  [U]::Children($parent) | Where-Object { [U]::IsWindowVisible($_) -and [U]::Class($_) -eq "Static" } | ForEach-Object { [U]::Text($_) }
+}
+
 # Set-Text sets an edit control's text; the edit tells its window, as typing
 # does (EN_CHANGE).
 function Set-Text($edit, [string]$text) { [U]::SendMessage($edit, 0x000C, [IntPtr]::Zero, $text) | Out-Null }
