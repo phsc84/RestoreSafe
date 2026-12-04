@@ -65,13 +65,15 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 	}
 
 	var baseKeys *container.SectionKeys
+	var baseManifest *manifest.Manifest
 	if set.Header.IsDiff() {
 		baseKeys, err = base.SectionKeys(master)
 		if err != nil {
 			return nil, err
 		}
 		defer baseKeys.Zero()
-		_, baseSum, err := base.ReadManifest(baseKeys)
+		var baseSum string
+		baseManifest, baseSum, err = base.ReadManifest(baseKeys)
 		if err != nil {
 			return nil, fmt.Errorf("Full backup of chain %s: %w", base.Header.ChainID, err)
 		}
@@ -88,7 +90,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 	if set.Header.IsDiff() {
 		log.Info("  Reading unchanged files from the full backup (%s)", base.Header.Date)
 		err = rd.decrypt(ctx, base, baseKeys, func(tarStream io.Reader) error {
-			return r.ExtractSection(tarStream, archive.DecideFromBase(m))
+			return r.ExtractSection(tarStream, archive.DecideFromBase(m, baseManifest))
 		})
 		if err != nil {
 			return nil, err

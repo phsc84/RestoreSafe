@@ -125,16 +125,82 @@ func TestStaleFilesAndDecideFromBaseFollowTheManifest(t *testing.T) {
 		t.Fatalf("StaleFiles = %v", got)
 	}
 
-	decide := DecideFromBase(m)
-	for name, want := range map[string]Action{
-		"dir/full.txt":  ActionExtract,
-		"dir/stale.txt": ActionExtract, // the older version comes from the full backup
-		"dir/new.txt":   ActionSkip,    // superseded by the differential
-		"dir/gone.txt":  ActionSkip,    // deleted since the full backup
+	at := func(off int64) *int64 { return &off }
+	base := &manifest.Manifest{Entries: []manifest.Entry{
+		{Path: "dir", Type: manifest.TypeDir},
+		{Path: "dir/full.txt", Type: manifest.TypeFile, Origin: manifest.OriginFull, Offset: at(0)},
+		{Path: "dir/stale.txt", Type: manifest.TypeFile, Origin: manifest.OriginFull, Offset: at(1024)},
+		{Path: "dir/new.txt", Type: manifest.TypeFile, Origin: manifest.OriginFull, Offset: at(2048)},
+		{Path: "dir/gone.txt", Type: manifest.TypeFile, Origin: manifest.OriginFull, Offset: at(3072)},
+		{Path: "dir/void.txt", Type: manifest.TypeSkipped, Reason: "locked", Void: true},
+	}}
+	decide := DecideFromBase(m, base)
+	for name, want := range map[string]struct {
+		action Action
+		offset int64 // -1: no entry
+	}{
+		"dir/full.txt":  {ActionExtract, 0},
+		"dir/stale.txt": {ActionExtract, 1024}, // the older version comes from the full backup
+		"dir/new.txt":   {ActionSkip, 2048},    // superseded by the differential
+		"dir/gone.txt":  {ActionSkip, 3072},    // deleted since the full backup
+		"dir/void.txt":  {ActionSkip, -1},      // a void entry of the full backup
 	} {
 		e, action, err := decide(name)
-		if err != nil || action != want || (want == ActionExtract && (e == nil || e.Path != name)) {
-			t.Fatalf("decide(%q) = %v, %v, %v; want %v", name, e, action, err, want)
+		offset := int64(-1)
+		if e != nil && e.Offset != nil {
+			offset = *e.Offset
+		}
+		if err != nil || action != want.action || offset != want.offset || (action == ActionExtract && e.Path != name) {
+			t.Fatalf("decide(%q) = %v, %v, %v; want %v at %d", name, e, action, err, want.action, want.offset)
+		}
+	}
+	if _, _, err := decide("dir/other.txt"); err == nil || !strings.Contains(err.Error(), "not in the manifest") {
+		t.Fatalf("a TAR entry the full backup's manifest doesn't list: got %v", err)
+	}
+}
+
+// A TAR entry must start where the manifest places it, and only zeros may
+// follow the end-of-archive marker (core 7.4).
+func TestExtractSectionBindsOffsetsAndTheEndOfTheArchive(t *testing.T) {
+	t.Parallel()
+
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "a.txt"), []byte("alpha"))
+	mustWrite(t, filepath.Join(src, "b.txt"), []byte("beta"))
+	m, data := build(t, src)
+	var a *manifest.Entry
+	for i := range m.Entries {
+		if m.Entries[i].Path == "a.txt" {
+			a = &m.Entries[i]
+		}
+	}
+	if err := restore(t, m, data, t.TempDir(), true); err != nil {
+		t.Fatalf("the stream as written: %v", err)
+	}
+
+	shifted := *a.Offset + blockSize
+	a.Offset = &shifted
+	err := restore(t, m, data, t.TempDir(), true)
+	if err == nil || !strings.Contains(err.Error(), `"a.txt" starts at byte 0`) {
+		t.Fatalf("an entry shifted by one block: got %v", err)
+	}
+	*a.Offset = 0
+
+	swapped := craftTar(t, tarEntry{name: "b.txt", data: "beta", size: -1}, tarEntry{name: "a.txt", data: "alpha", size: -1})
+	if err := restore(t, m, swapped, t.TempDir(), true); err == nil || !strings.Contains(err.Error(), "the manifest places it at byte") {
+		t.Fatalf("entries in another order: got %v", err)
+	}
+
+	padded := append(append([]byte{}, data...), make([]byte, 4096)...)
+	if err := restore(t, m, padded, t.TempDir(), true); err != nil {
+		t.Fatalf("zero padding after the end of the archive: %v", err)
+	}
+	trailing := append(append([]byte{}, data...), make([]byte, 600)...)
+	trailing[len(trailing)-1] = 'x'
+	for _, verifyOnly := range []bool{true, false} {
+		err := restore(t, m, trailing, t.TempDir(), verifyOnly)
+		if err == nil || !strings.Contains(err.Error(), "continues after the end of its TAR archive") {
+			t.Fatalf("verifyOnly=%v, data after the end of the archive: got %v", verifyOnly, err)
 		}
 	}
 }

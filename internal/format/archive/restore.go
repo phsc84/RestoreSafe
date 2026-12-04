@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
 )
 
@@ -28,8 +30,9 @@ const (
 )
 
 // Decide maps a TAR entry name to the manifest entry that describes the
-// expected content and the action to take. Returning an error aborts the
-// section as corrupt.
+// expected content and the action to take; an entry with an offset binds the
+// TAR header to it, also when the action is ActionSkip. Returning an error
+// aborts the section as corrupt.
 type Decide func(name string) (*manifest.Entry, Action, error)
 
 // Restorer restores (or verifies) one restore point: the target manifest plus
@@ -96,13 +99,20 @@ func (r *Restorer) CreateDirectories() error {
 
 // ExtractSection consumes one TAR stream. Every entry is looked up with
 // decide; extracted files are written (or hashed) and checked against the
-// manifest hash and size.
+// manifest hash and size. Each header must start at the offset the manifest
+// gives it, and after the end-of-archive marker only zeros may follow (core
+// 7.4).
 func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
-	tr := tar.NewReader(tarStream)
+	// tar.Reader reads no further than it needs: once an entry's content is
+	// read to its end, the next header starts at the next block.
+	var pos atomic.Int64
+	counted := &fsx.CountingReader{R: tarStream, Total: &pos}
+	tr := tar.NewReader(counted)
 	for {
+		start := (pos.Load() + blockSize - 1) / blockSize * blockSize
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return nil
+			return r.checkZeroTail(counted)
 		}
 		if err != nil {
 			return problem.Errorf("Failed to read TAR entry: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe.")
@@ -115,6 +125,9 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 			return err
 		}
 		if action == ActionSkip {
+			if err := checkOffset(entry, hdr.Name, start); err != nil {
+				return err
+			}
 			if _, err := io.Copy(io.Discard, tr); err != nil {
 				return fmt.Errorf("Failed to read TAR entry %q: %w", hdr.Name, err)
 			}
@@ -126,6 +139,9 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 		if r.done[entry.Path] {
 			return problem.Errorf("File %q appears twice in the backup.", entry.Path).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
+		if err := checkOffset(entry, hdr.Name, start); err != nil {
+			return err
+		}
 		if hdr.Size != entry.Size {
 			return problem.Errorf("Size of %q in the backup (%d bytes) does not match the manifest (%d bytes).", entry.Path, hdr.Size, entry.Size).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
@@ -133,6 +149,38 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 			return err
 		}
 		r.done[entry.Path] = true
+	}
+}
+
+// blockSize is the TAR block size: every header starts at a multiple of it.
+const blockSize = 512
+
+// checkOffset checks that the TAR header of name, found at start, is where
+// the manifest entry places it; an entry without an offset (a void entry)
+// places nothing.
+func checkOffset(e *manifest.Entry, name string, start int64) error {
+	if e == nil || e.Offset == nil || *e.Offset == start {
+		return nil
+	}
+	return problem.Errorf("TAR entry %q starts at byte %d of the backup data, but the manifest places it at byte %d.", name, start, *e.Offset).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+}
+
+// checkZeroTail reads the rest of a data section after the end-of-archive
+// marker, which may only be zero padding.
+func (r *Restorer) checkZeroTail(rest io.Reader) error {
+	for {
+		n, err := rest.Read(r.buf)
+		for _, b := range r.buf[:n] {
+			if b != 0 {
+				return problem.New("The backup data continues after the end of its TAR archive.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("Failed to read the end of the backup data: %w", err)
+		}
 	}
 }
 
@@ -265,17 +313,26 @@ func StaleFiles(m *manifest.Manifest) []string {
 // section when restoring a differential: only files the target takes from the
 // full backup (origin "F", including stale files) are extracted and checked
 // against the target's hash; superseded, deleted, and void entries are read
-// past without being written.
-func DecideFromBase(target *manifest.Manifest) Decide {
+// past without being written. The TAR entries are bound to the base manifest
+// as DecideOwn binds them, so each header must start at the base entry's
+// offset.
+func DecideFromBase(target, base *manifest.Manifest) Decide {
+	own := DecideOwn(base)
 	byPath := make(map[string]*manifest.Entry, len(target.Entries))
 	for i := range target.Entries {
 		byPath[target.Entries[i].Path] = &target.Entries[i]
 	}
 	return func(name string) (*manifest.Entry, Action, error) {
-		if e, ok := byPath[name]; ok && e.Type == manifest.TypeFile && e.Origin == manifest.OriginFull {
-			return e, ActionExtract, nil
+		b, action, err := own(name)
+		if err != nil || action == ActionSkip {
+			return nil, ActionSkip, err
 		}
-		return nil, ActionSkip, nil
+		if e, ok := byPath[name]; ok && e.Type == manifest.TypeFile && e.Origin == manifest.OriginFull {
+			at := *e
+			at.Offset = b.Offset
+			return &at, ActionExtract, nil
+		}
+		return b, ActionSkip, nil
 	}
 }
 
