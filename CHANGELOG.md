@@ -9,6 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - A restore or verification also checks that each file in the backup data starts where the backup's encrypted file list places it, and that nothing but padding follows the end of the data. Backups written by RestoreSafe always pass; the check makes a backup changed by someone who has its keys fail instead of restoring files from the wrong place.
 
+### Fixed
+- A password or recovery code that contains an incomplete character, which pasting can produce, is no longer changed silently: such a character made two different passwords the same, or turned into a replacement character. The dialog now asks to type it in again, without counting an attempt. Passwords without such a character are read exactly as before.
+
 ## [2.1.2] - 2026-12-04
 
 ### Changed

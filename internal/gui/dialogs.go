@@ -1,6 +1,8 @@
 package gui
 
 import (
+	"errors"
+
 	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
@@ -47,6 +49,8 @@ type credentialDialog struct {
 	ok, open bool
 	// linked is set when the user chose the link.
 	linked bool
+	// invalid is set when OK found a field that isn't valid UTF-16.
+	invalid bool
 }
 
 // credentialAnswer is how the user closed a credential dialog.
@@ -60,8 +64,23 @@ type credentialAnswer struct {
 }
 
 // runCredentialDialog shows v modal to the main window until the user
-// answers.
+// answers. A field whose text isn't valid UTF-16 (a lone surrogate, core
+// spec 6.6) is refused without an answer: the dialog opens again, empty,
+// with the error under the fields, so an unlock attempt isn't used up.
 func (a *app) runCredentialDialog(v view.CredentialDialog) credentialAnswer {
+	for {
+		res, invalid := a.showCredentialDialog(v)
+		if !invalid {
+			return res
+		}
+		v = v.WithInvalidText()
+	}
+}
+
+// showCredentialDialog shows v until the user answers; invalid reports that
+// OK was chosen while a field held text that isn't valid UTF-16, and the
+// answer then has no values.
+func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswer, invalid bool) {
 	owner := a.dialogOwner()
 	t := a.theme
 	if dw, ok := handlers[owner].(*dialogWindow); ok {
@@ -69,7 +88,7 @@ func (a *app) runCredentialDialog(v view.CredentialDialog) credentialAnswer {
 	}
 	win, err := newDialogWindow(t, owner, credentialClass, v.Title)
 	if err != nil {
-		return credentialAnswer{}
+		return credentialAnswer{}, false
 	}
 	t = win.theme
 	s := t.Scale
@@ -228,7 +247,7 @@ func (a *app) runCredentialDialog(v view.CredentialDialog) credentialAnswer {
 	win.destroy()
 	win32.DeleteObject(d.codeFont)
 	a.credential = nil
-	return credentialAnswer{values: d.values, ok: d.ok, link: d.linked}
+	return credentialAnswer{values: d.values, ok: d.ok, link: d.linked}, d.invalid
 }
 
 // codeFont creates the font for a displayed code at dpi: monospaced, bold,
@@ -250,7 +269,8 @@ func codeFont(dpi uint32) (windows.Handle, error) {
 // field holds a secret, a password or a typed recovery code, masked or not:
 // each is read without a Go string and its control cleared (GUI spec 13.1),
 // on Cancel too. A displayed code is overwritten, and its copy taken off
-// the clipboard if nothing was copied since (13.3).
+// the clipboard if nothing was copied since (13.3). OK with a field that
+// isn't valid UTF-16 ends the dialog as invalid, without values.
 func (d *credentialDialog) close(ok bool) {
 	if !d.open {
 		return
@@ -262,12 +282,21 @@ func (d *credentialDialog) close(ok bool) {
 		win32.ClearSecretCopy(d.win.hwnd, d.copied)
 	}
 	for _, e := range d.edits {
-		secret := win32.ReadSecret(e)
+		secret, err := win32.ReadSecret(e)
+		if errors.Is(err, win32.ErrLoneSurrogate) && ok {
+			d.invalid = true
+		}
 		if ok {
 			d.values = append(d.values, secret)
 		} else {
 			cryptox.ZeroBytes(secret)
 		}
+	}
+	if d.invalid {
+		for _, v := range d.values {
+			cryptox.ZeroBytes(v)
+		}
+		d.values, ok = nil, false
 	}
 	d.ok = ok
 	d.open = false

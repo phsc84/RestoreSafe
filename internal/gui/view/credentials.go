@@ -41,6 +41,14 @@ type CredentialDialog struct {
 	Check string
 }
 
+// WithInvalidText is d asked again after one of its fields held text that
+// isn't valid UTF-16, a lone surrogate (core spec 6.6): the fields are empty
+// again and the error says why, in place of d's own.
+func (d CredentialDialog) WithInvalidText() CredentialDialog {
+	d.Error = fieldInvalidText
+	return d
+}
+
 // UnlockDialogOf words the question for the password or the recovery code
 // (figure 9.1); with keys other than the operation's first, it names them by
 // their backup and date (CR-1).

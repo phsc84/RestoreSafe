@@ -329,6 +329,7 @@ const (
 	recoveryStored       = "I have stored my recovery code"
 	attemptsLeft         = "%d attempts left."
 	attemptLeftOne       = "1 attempt left."
+	fieldInvalidText     = "What you entered contains an incomplete character, perhaps from pasting. Type it in again."
 )
 
 // Exported for the windows that show them without a view model.

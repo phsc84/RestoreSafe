@@ -1243,7 +1243,7 @@ Why the previous answer failed (e.g. "Wrong password." with 2 attempts left) com
 ### 13.1 Reading a password
 
 1. The password field is an edit control with `ES_PASSWORD` (Windows prevents copying its text).
-2. On OK, `GetWindowTextW` reads it into a `[]uint16` buffer the GUI allocates, which is converted to UTF-8 into a `[]byte` returned to the workflow (which zeroes it).
+2. On OK, `GetWindowTextW` reads it into a `[]uint16` buffer the GUI allocates, which is converted to UTF-8 into a `[]byte` returned to the workflow (which zeroes it). Text with a lone surrogate is not converted (core 6.6): nothing is returned, and the dialog opens again with its fields empty and "What you entered contains an incomplete character, perhaps from pasting. Type it in again." under them, which replaces any other error; an unlock attempt is not used up.
 3. The `[]uint16` buffer and every intermediate buffer are zeroed immediately.
 4. The control's text is overwritten with the same number of filler characters and then cleared, and its undo buffer is emptied, before the dialog is destroyed, so neither its buffer nor Undo keeps the password.
 
