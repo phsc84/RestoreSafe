@@ -419,8 +419,8 @@ func isValidHash(h string) bool {
 // CheckWindowsName returns why Windows can't create the path p (a path
 // ValidatePath accepts) under its name, or nil (core spec 5.2.1): a control
 // character or one of < > " | ? *, a name ending with a dot or a space,
-// which Windows would strip, or a device name such as CON or COM1.txt,
-// which Windows would open as the device. A backup leaves such an entry out
+// which Windows would strip, or a device name such as CON or COM1, which
+// Windows would open as the device. A backup leaves such an entry out
 // and a restore doesn't create it. Readers don't refuse it: backups made
 // before 2.2 may hold such names, and everything else in them restores.
 func CheckWindowsName(p string) error {
@@ -449,12 +449,10 @@ func CheckWindowsName(p string) error {
 
 // isDeviceName reports whether Windows reserves the name seg for a device:
 // CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM and LPT with a digit 0-9 or a
-// superscript ¹ ² ³, in any case, also with an extension or spaces before
-// it. Windows 11 no longer reserves the names with an extension, earlier
-// versions do.
+// superscript ¹ ² ³, in any case. Only the bare name: Windows 11, which
+// RestoreSafe requires, creates aux.c or COM1.txt as files.
 func isDeviceName(seg string) bool {
-	base, _, _ := strings.Cut(seg, ".")
-	base = strings.ToUpper(strings.TrimRight(base, " "))
+	base := strings.ToUpper(seg)
 	switch base {
 	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
 		return true

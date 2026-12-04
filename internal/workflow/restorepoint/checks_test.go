@@ -150,6 +150,7 @@ func TestReportUnrestorableNamesNamesEachOnce(t *testing.T) {
 		{Path: "dir.", Type: manifest.TypeDir},
 		{Path: "dir./in.txt", Type: manifest.TypeFile},
 		{Path: "ok", Type: manifest.TypeDir},
+		{Path: "ok/aux", Type: manifest.TypeFile},
 		{Path: "ok/aux.c", Type: manifest.TypeFile},
 		{Path: "ok/fine.txt", Type: manifest.TypeFile},
 	}}
@@ -157,7 +158,7 @@ func TestReportUnrestorableNamesNamesEachOnce(t *testing.T) {
 	if n := ReportUnrestorableNames(m, "Docs", log); n != 2 {
 		t.Fatalf("ReportUnrestorableNames = %d, want 2", n)
 	}
-	for _, want := range []string{"[Docs] 2 file(s) or folder(s) were not restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok/aux.c ("aux.c" is a device name)`} {
+	for _, want := range []string{"[Docs] 2 file(s) or folder(s) were not restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok/aux ("aux" is a device name)`} {
 		if !strings.Contains(out(), want) {
 			t.Fatalf("expected %q in %q", want, out())
 		}

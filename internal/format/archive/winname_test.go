@@ -25,7 +25,8 @@ func TestBuildTarLeavesOutNamesWindowsCantRestore(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	mustWrite(t, filepath.Join(src, "own.txt"), []byte("mine"))
-	for _, name := range []string{"trailing.", "CON", `aux.c`, `dotted.\inside.txt`} {
+	mustWrite(t, filepath.Join(src, "aux.c"), []byte("int")) // Windows 11 creates it as a file
+	for _, name := range []string{"trailing.", "CON", "aux", `dotted.\inside.txt`} {
 		mustWrite(t, verbatim(filepath.Join(src, name)), []byte("x"))
 	}
 
@@ -36,16 +37,16 @@ func TestBuildTarLeavesOutNamesWindowsCantRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(leftOut)
-	want := []string{"CON (" + badNameWords + ")", "aux.c (" + badNameWords + ")", "dotted. (" + badNameWords + ")", "trailing. (" + badNameWords + ")"}
+	want := []string{"CON (" + badNameWords + ")", "aux (" + badNameWords + ")", "dotted. (" + badNameWords + ")", "trailing. (" + badNameWords + ")"}
 	if stats.BadNames != 4 || !slices.Equal(leftOut, want) {
 		t.Fatalf("bad names %d, reported %v", stats.BadNames, leftOut)
 	}
-	if len(m.Entries) != 1 || m.Entries[0].Path != "own.txt" {
+	if len(m.Entries) != 2 || m.Entries[0].Path != "aux.c" || m.Entries[1].Path != "own.txt" {
 		t.Fatalf("entries %+v", m.Entries)
 	}
 
 	ms, err := MeasureSource(BuildOptions{SourceDir: src}, time.Time{})
-	if err != nil || ms.BadNames != 4 || ms.Total != int64(len("mine")) {
+	if err != nil || ms.BadNames != 4 || ms.Total != int64(len("mine")+len("int")) {
 		t.Fatalf("measure %+v, %v", ms, err)
 	}
 }

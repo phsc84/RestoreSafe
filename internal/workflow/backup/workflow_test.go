@@ -320,17 +320,17 @@ func TestOperationRunLogsTheLinksItLeavesOut(t *testing.T) {
 	}
 }
 
-// TestOperationRunLeavesOutNamesWindowsCantRestore: a file named aux.c is
+// TestOperationRunLeavesOutNamesWindowsCantRestore: a file named aux is
 // not backed up; the log names it, the set's fact counts it as a warning,
 // and, unlike an unreadable file, it doesn't hold back retention (core spec
 // 5.2.1, RF-121).
 func TestOperationRunLeavesOutNamesWindowsCantRestore(t *testing.T) {
 	env := newOperationEnv(t, "operation payload")
-	if err := os.WriteFile(`\\?\`+filepath.Join(env.srcDir, "aux.c"), []byte("int main;"), 0o600); err != nil {
+	if err := os.WriteFile(`\\?\`+filepath.Join(env.srcDir, "aux"), []byte("int main;"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	output := env.run(t, "OPS007")
-	if !strings.Contains(output, "Not backed up (name Windows can't restore): aux.c") || !strings.Contains(output, "1 file(s) or folder(s) are not backed up because Windows can't restore their names") {
+	if !strings.Contains(output, "Not backed up (name Windows can't restore): aux") || !strings.Contains(output, "1 file(s) or folder(s) are not backed up because Windows can't restore their names") {
 		t.Fatalf("the log doesn't name the file: %q", output)
 	}
 	if !strings.Contains(output, "Backup completed successfully") {

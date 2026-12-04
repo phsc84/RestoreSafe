@@ -51,22 +51,21 @@ func TestCheckWindowsName(t *testing.T) {
 		"name ":         "ends with a dot or a space",
 		"CON":           "device name",
 		"con":           "device name",
-		"dir/Aux.c":     "device name",
-		"NUL.tar.gz":    "device name",
-		"PRN .txt":      "device name",
+		"dir/Aux":       "device name",
+		"prn":           "device name",
 		"COM0":          "device name",
-		"lpt9.log":      "device name",
-		"COM\u00b9.txt": "device name",
+		"lpt9":          "device name",
+		"COM\u00b9":     "device name",
 		"lpt\u00b3":     "device name",
 		"CONIN$":        "device name",
-		"conout$.log":   "device name",
+		"conout$":       "device name",
 	} {
 		err := CheckWindowsName(p)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("CheckWindowsName(%q) = %v, want %q", p, err, want)
 		}
 	}
-	for _, p := range []string{"a", "dir/file.txt", "console", "CONFIG.SYS", "com10", "lpt", "COM⁴", "conin", "auxiliary.c", ".gitignore", "a b/c d", "naïve 😀.txt", "dir/..hidden"} {
+	for _, p := range []string{"a", "dir/file.txt", "console", "CONFIG.SYS", "com10", "lpt", "COM⁴", "conin", "auxiliary.c", "aux.c", "dir/NUL.tar.gz", "PRN .txt", "lpt9.log", "COM¹.txt", "conout$.log", ".gitignore", "a b/c d", "naïve 😀.txt", "dir/..hidden"} {
 		if err := CheckWindowsName(p); err != nil {
 			t.Errorf("CheckWindowsName(%q) = %v, want nil", p, err)
 		}
