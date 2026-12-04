@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Status | Living. Released with 2.1.0 (2026-10-18); the manual tests of [GUIDE-gui-test.md](GUIDE-gui-test.md) passed on 2026-10-18. 2.1.0 added the YubiKey page (10.2, decision 10), dropped the spare YubiKey (decision 11), allows one YubiKey for a backup (decision 12) and asks about an out-of-date config.yaml at start (decision 13). |
-| Planned | Later: editing the configuration and dark mode (decisions 1 and 4; moved out of 2.1.0 on 2026-10-18). |
+| Planned | Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
 | Manual tests | [GUIDE-gui-test.md](GUIDE-gui-test.md) |
 | Dependencies | None new: Win32 through `golang.org/x/sys/windows`, no cgo |
@@ -80,7 +80,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Common Controls | Version 6 via the application manifest `build/RestoreSafe.manifest`. Required for `TaskDialog`, ListView groups and themed controls. |
 | DPI | `PerMonitorV2` (application manifest). All metrics, fonts, icons and custom drawing scale with the window DPI and are recomputed on `WM_DPICHANGED`. |
 | Text | UTF-16 (`W` APIs) throughout. |
-| Theme | Light only, as of 2.1.0. Dark mode follows later (decision 4): follow the system setting live, title bar via `DWMWA_USE_IMMERSIVE_DARK_MODE`, controls via `SetWindowTheme`. High contrast mode uses system colors only (required in 2.0.0). |
+| Theme | Light only (decision 4). High contrast mode uses system colors only. |
 | Fonts | Segoe UI Variable Text (fallback: the system message font) for UI text. Icons are glyphs of Segoe Fluent Icons drawn with `DrawTextW`, so there are no image assets to scale (fallback: the text markers ✔ ⚠ ✖ ⓘ). Consolas for the log, IDs and the recovery code. |
 | State | RestoreSafe is portable and keeps no state outside the backup directory. The UI stores nothing: no registry, no settings file, no remembered window position or column widths. |
 
@@ -96,21 +96,21 @@ This document specifies RestoreSafe's window application, a status-first interfa
 
 ### 3.3 Visual language
 
-| Role | Light | Dark (later) | Use |
-|---|---|---|---|
-| Surface | `#FFFFFF` | `#1D2126` | Window content, cards |
-| Surface, secondary | `#F0F2F5` | `#252A30` | Sidebar, title bar, group headers, action bars |
-| Accent | `#0F6CBD` | `#2F7FD0` | Primary button, selection bar (accent text: `#0B5CAD` / `#6CB0F5`) |
-| Selection tint | `#E3EFFB` | `#1C3550` | Selected rows |
-| Success | `#177A3C` on `#E3F4EA` | `#5FD08A` on `#1B3626` | Protected, complete, verified |
-| Warning | `#8A5A00` on `#FDF1D3` | `#F0C15A` on `#3B2F10` | Overdue, skipped files, low space |
-| Error | `#B3261E` on `#FBE6E4` | `#FF8F88` on `#411F1D` | Unreachable, incomplete, base missing, failed |
-| Full badge | `#5B3FA6` on `#ECE7F8` | `#C1ACF5` on `#33285A` | `FULL` |
-| Differential badge | `#0B5CAD` on `#E3EFFB` | `#8CC4FA` on `#1C3550` | `DIFF n` |
-| Text, secondary | `#5A6572` | `#9AA5B1` | Captions, hints |
-| Lines | `#D8DCE2` | `#2C333B` | Card borders, dividers |
+| Role | Color | Use |
+|---|---|---|
+| Surface | `#FFFFFF` | Window content, cards |
+| Surface, secondary | `#F0F2F5` | Sidebar, title bar, group headers, action bars |
+| Accent | `#0F6CBD` | Primary button, selection bar (accent text: `#0B5CAD`) |
+| Selection tint | `#E3EFFB` | Selected rows |
+| Success | `#177A3C` on `#E3F4EA` | Protected, complete, verified |
+| Warning | `#8A5A00` on `#FDF1D3` | Overdue, skipped files, low space |
+| Error | `#B3261E` on `#FBE6E4` | Unreachable, incomplete, base missing, failed |
+| Full badge | `#5B3FA6` on `#ECE7F8` | `FULL` |
+| Differential badge | `#0B5CAD` on `#E3EFFB` | `DIFF n` |
+| Text, secondary | `#5A6572` | Captions, hints |
+| Lines | `#D8DCE2` | Card borders, dividers |
 
-The implementation may use the user's Windows accent color instead of the accent value. Semantic colors are fixed. Color is never the only carrier of meaning: every status has an icon and a text label (as the report view does today).
+The accent is this fixed value, not the user's Windows accent color, whose contrast with white text isn't guaranteed (SPEC-modernization.md, C4). Semantic colors are fixed. Color is never the only carrier of meaning: every status has an icon and a text label (as the report view does today).
 
 | Element | Size at 96 dpi |
 |---|---|
@@ -1403,7 +1403,7 @@ A release that changes the window ships only when:
 | 1 | Editing the configuration in the app | 2.0.0: read-only with **Edit config.yaml** and **Reload** instead of a restart. Later (moved out of 2.1.0 on 2026-10-18): editing in the app; it needs a YAML writer that keeps the comments of `config.yaml`, validation per field, and a Save / Discard flow. The Settings cards are laid out so their values can become controls. |
 | 2 | Backup reminder | New configuration key `reminder_days` (default 7, 0 = off), added to `config-SAMPLE.yaml`, the config validation and the README's option table. The hero turns amber when the newest complete backup is older. It's only evaluated while RestoreSafe is open; there is no background check (1). |
 | 3 | Verification history | Verify results are written as structured lines into the run's log (11.4), so "Verified <time>" and "Damaged" survive a restart and disappear with the run. |
-| 4 | Dark mode | 2.0.0: light only (Win32 common controls have no supported dark mode). Later (moved out of 2.1.0 on 2026-10-18): dark mode (the tokens in 3.3 are ready); common controls need `DarkMode_Explorer` themes and custom drawing for buttons and group boxes. |
+| 4 | Dark mode | Revised 2026-12-04: not planned, light only (SPEC-modernization.md, C2). RestoreSafe is opened now and then for a backup, restore or verification, not looked at for hours, so a light window in a dark Windows costs little. Win32 common controls have no supported dark mode: it would take custom drawing of check boxes, links and the progress bar, own dialogs instead of every `TaskDialog` (none has a dark mode), including the password and recovery-code prompts, and undocumented `uxtheme.dll` exports for menus and scroll bars, which a Windows update can break: a regression risk in security-critical dialogs for a cosmetic gain. High contrast stays supported. |
 | 5 | Deleting backups in the app | Not offered. Retention removes chains safely after each backup; manual deletion stays in Explorer, and the health check reports what it breaks. |
 | 6 | Single-file restore | Not offered (core spec 13.5). It needs the manifest, which is encrypted, so browsing would require unlocking first. |
 | 7 | Damaged backups | A damaged backup can't be restored beyond the first mismatch (core spec 7.7). Recovery mode (core spec 13.6) isn't offered. |
@@ -1418,7 +1418,7 @@ A release that changes the window ships only when:
 
 | # | Decision | Rationale |
 |---|---|---|
-| G1 | Native Win32 controls through `golang.org/x/sys/windows`, with a small in-house wrapper. No GUI framework, no WebView. | No new dependency, pure Go, instant start, low memory. Secrets can be read from controls into buffers that are zeroed (13); a WebView keeps them as immutable JavaScript strings in another process. |
+| G1 | Native Win32 controls through `golang.org/x/sys/windows`, with a small in-house wrapper. No GUI framework, no WebView. | No new dependency, pure Go, instant start, low memory. Secrets can be read from controls into buffers that are zeroed (13); a WebView keeps them as immutable JavaScript strings in another process. WinUI 3 was reviewed on 2026-12-04 and rejected (SPEC-modernization.md, C1). |
 | G2 | The GUI implements `interact.UI`; the workflows report their result through `ShowResult`. | The workflows keep their tests; the e2e tests drive them through `interacttest.Script`. |
 | G4 | The worker blocks on each question; the bridge posts it to the UI thread and waits for the answer. | Matches the synchronous `interact.UI` contract; the UI thread never blocks on the worker. |
 | G5 | Progress is coalesced: at most one pending progress message. | The window stays responsive regardless of how often progress arrives. |
