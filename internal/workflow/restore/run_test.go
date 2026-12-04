@@ -56,14 +56,13 @@ func TestRunRestoresAfterUnlockingWithThePassword(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("restore-run-pw"))
 	req := request(t, fx)
 
-	var out testutil.Output
-	s := interacttest.Answering(&out, "y", fx.Password)
+	s := interacttest.Starting(string(fx.Password))
 	if err := Run(context.Background(), s, fx.Config(), "", req); err != nil {
-		t.Fatalf("Run: %v\n%s", err, out.String())
+		t.Fatalf("Run: %v", err)
 	}
 	assertTreesEqual(t, fx.SrcDir, filepath.Join(req.Destination, fx.Entry.DirectoryName))
-	if s.LogPath == "" || !strings.Contains(out.String(), "Log file: "+s.LogPath) {
-		t.Fatalf("expected the result with the log file, got %q", out.String())
+	if s.LogPath == "" || len(s.Results) != 1 || s.Results[0].LogPath != s.LogPath {
+		t.Fatalf("expected the result with the log file %q, got %+v", s.LogPath, s.Results)
 	}
 }
 
@@ -72,12 +71,12 @@ func TestRunWritesNothingWhenTheUserDeclinesTheStart(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 	req := request(t, fx)
 
-	var out testutil.Output
-	if err := Run(context.Background(), interacttest.Answering(&out, "n", nil), fx.Config(), "", req); err != nil {
+	s := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupCancel}}
+	if err := Run(context.Background(), s, fx.Config(), "", req); err != nil {
 		t.Fatalf("a declined start is no error, got %v", err)
 	}
-	if !strings.Contains(out.String(), "Restore cancelled.") {
-		t.Fatalf("expected the cancellation to be reported, got %q", out.String())
+	if log, err := os.ReadFile(s.LogPath); err != nil || !strings.Contains(string(log), "Restore cancelled by user before start") {
+		t.Fatalf("expected the cancellation in the log, got %q (%v)", log, err)
 	}
 	if _, err := os.Stat(req.Destination); !os.IsNotExist(err) {
 		t.Fatalf("a declined restore writes nothing, but %s exists", req.Destination)
@@ -93,17 +92,16 @@ func TestRunRefusesADestinationThatHoldsTheFolderBeforeAsking(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var out testutil.Output
-	err := Run(context.Background(), &interacttest.Script{Out: &out}, fx.Config(), "", req)
+	err := Run(context.Background(), &interacttest.Script{}, fx.Config(), "", req)
 	if err == nil || !strings.Contains(err.Error(), "Restore preflight failed") {
-		t.Fatalf("expected the preflight to refuse the destination, got %v\n%s", err, out.String())
+		t.Fatalf("expected the preflight to refuse the destination, got %v", err)
 	}
 	if entries, _ := os.ReadDir(existing); len(entries) != 0 {
 		t.Fatalf("the existing folder must stay untouched, got %d entries", len(entries))
 	}
 }
 
-func TestRunRefusesWhileABackupHoldsTheDirectory(t *testing.T) {
+func TestRunWaitsForALockLeftByThisProcess(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 	lock, err := fsx.AcquireBackupLock(fx.BackupDir)
@@ -112,9 +110,16 @@ func TestRunRefusesWhileABackupHoldsTheDirectory(t *testing.T) {
 	}
 	defer lock.Release()
 
-	err = Run(context.Background(), &interacttest.Script{}, fx.Config(), "", request(t, fx))
-	if err == nil || !strings.Contains(err.Error(), "A backup is running") {
-		t.Fatalf("expected the running backup to block the restore, got %v", err)
+	// The lock's holder line names this process, which runs one operation
+	// at a time: a lock left from an earlier run, which the restore waits for
+	// until Cancel (core spec 14, refactoring plan RF-126). Another
+	// RestoreSafe's backup is refused at once (fsx tests).
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	u := &interacttest.Script{OnLockWait: cancel}
+	err = Run(ctx, u, fx.Config(), "", request(t, fx))
+	if !errors.Is(err, context.Canceled) || len(u.LockWaits) != 1 {
+		t.Fatalf("expected the restore to wait for the lock until Cancel, got %v, waits %q", err, u.LockWaits)
 	}
 }
 
@@ -123,18 +128,17 @@ func TestRunReportsADamagedPartAndTheIncompleteFolder(t *testing.T) {
 	fx := testutil.NewRestoreFixture(t, []byte("pw"))
 	damagePart(t, fx.BackupFixture)
 
-	var out testutil.Output
-	log := logging.NewOutputLogger("info", &out)
+	log, out := testutil.NewLog(t, "info")
 	infos := inventory.Read(t, fx.BackupDir)
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
-	err := op.run(context.Background(), &interacttest.Script{Out: &out}, 0)
+	err := op.run(context.Background(), &interacttest.Script{}, 0)
 	if err == nil || !strings.Contains(err.Error(), "Failed to restore directory") || !strings.Contains(err.Error(), "corrupted or modified") {
 		t.Fatalf("expected the damaged part to fail the restore, got %v", err)
 	}
-	if !strings.Contains(out.String(), "is INCOMPLETE") {
-		t.Fatalf("expected the incomplete folder to be named, got %q", out.String())
+	if !strings.Contains(out(), "is INCOMPLETE") {
+		t.Fatalf("expected the incomplete folder to be named, got %q", out())
 	}
-	lines := testutil.ErrorLines(out.String())
+	lines := testutil.ErrorLines(out())
 	if len(lines) != 2 || !strings.Contains(lines[0], "is INCOMPLETE") || !strings.HasPrefix(lines[1], "Failed to restore directory") {
 		t.Fatalf("the incomplete folder and the failure must be ERROR lines, got %q", lines)
 	}
@@ -172,20 +176,20 @@ func TestRunWarnsAboutFilesTheBackupCouldNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	logPath := filepath.Join(t.TempDir(), "2026-03-14_SKP001.log")
-	log, err := logging.NewLogger(logPath, "info", nil)
+	log, err := logging.NewLogger(logPath, "info")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out testutil.Output
 	restorePath := filepath.Join(t.TempDir(), "restore")
 	op := &operation{selected: infos, inventory: infos, backupDir: backupDir, restorePath: restorePath, logPath: logPath, masters: unlock.MasterKeys{ks.ID: master}, log: log}
-	runErr := op.run(context.Background(), &interacttest.Script{Out: &out}, 0)
+	ui := &interacttest.Script{}
+	runErr := op.run(context.Background(), ui, 0)
 	log.Close()
 	if runErr != nil {
 		t.Fatalf("restore: %v", runErr)
 	}
-	if !strings.Contains(out.String(), "Warnings: 1") {
-		t.Fatalf("expected the result to count a warning, got %q", out.String())
+	if len(ui.Results) != 1 || ui.Results[0].Warnings != 1 {
+		t.Fatalf("expected the result to count a warning, got %+v", ui.Results)
 	}
 	facts, err := logging.ReadFacts(logPath)
 	if fact := facts.Restored[entry.String()]; err != nil || fact.Result != logging.ResultWarnings || fact.Skipped != 1 {
@@ -200,22 +204,22 @@ func TestRunCancelledBeforeTheFirstSetLeavesNoFolder(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewRestoreFixture(t, []byte("pw"))
 
-	var out testutil.Output
+	log, out := testutil.NewLog(t, "info")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	infos := inventory.Read(t, fx.BackupDir)
-	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: logging.NewOutputLogger("info", &out)}
-	err := op.run(ctx, &interacttest.Script{Out: &out}, 0)
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
+	err := op.run(ctx, &interacttest.Script{}, 0)
 	if !errors.Is(err, context.Canceled) || err.Error() != job.Cancelled("Restore").Error() {
 		t.Fatalf("expected the restore to be cancelled, got %v", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName)); !os.IsNotExist(statErr) {
 		t.Fatal("a restore cancelled before its first byte must not leave an empty folder")
 	}
-	if !strings.Contains(out.String(), "Restore cancelled.") {
-		t.Fatalf("expected the cancellation in the log, got %q", out.String())
+	if !strings.Contains(out(), "Restore cancelled.") {
+		t.Fatalf("expected the cancellation in the log, got %q", out())
 	}
-	if lines := testutil.ErrorLines(out.String()); len(lines) != 0 {
+	if lines := testutil.ErrorLines(out()); len(lines) != 0 {
 		t.Fatalf("a cancellation is no error, got %q", lines)
 	}
 }
@@ -237,19 +241,19 @@ func TestRunCancelledWhileWritingMarksTheFolderIncompleteAsAWarning(t *testing.T
 	t.Parallel()
 	fx := testutil.NewRestoreFixture(t, []byte("pw"))
 
-	var out testutil.Output
+	log, out := testutil.NewLog(t, "info")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	infos := inventory.Read(t, fx.BackupDir)
-	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: logging.NewOutputLogger("info", &out)}
-	err := op.run(ctx, cancelOnRestore{Script: &interacttest.Script{Out: &out}, cancel: cancel}, 0)
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
+	err := op.run(ctx, cancelOnRestore{Script: &interacttest.Script{}, cancel: cancel}, 0)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected the restore to be cancelled, got %v", err)
 	}
-	if !strings.Contains(out.String(), "] "+logging.SeverityWarn+" -   The restore of ["+fx.Entry.DirectoryName+"] is INCOMPLETE") {
-		t.Fatalf("a cancelled folder is INCOMPLETE as a warning, got %q", out.String())
+	if !strings.Contains(out(), "] "+logging.SeverityWarn+" -   The restore of ["+fx.Entry.DirectoryName+"] is INCOMPLETE") {
+		t.Fatalf("a cancelled folder is INCOMPLETE as a warning, got %q", out())
 	}
-	if lines := testutil.ErrorLines(out.String()); len(lines) != 0 {
+	if lines := testutil.ErrorLines(out()); len(lines) != 0 {
 		t.Fatalf("a cancellation is no error, got %q", lines)
 	}
 }
@@ -289,13 +293,13 @@ func TestOperationRunRestoresFixture(t *testing.T) {
 	fx := testutil.NewRestoreFixture(t, []byte("restore-pw"))
 	infos := inventory.Read(t, fx.BackupDir)
 	logPath := filepath.Join(t.TempDir(), "restore.log")
-	var out testutil.Output
-	log, _ := logging.NewLogger(logPath, "info", &out)
+	log, _ := logging.NewLogger(logPath, "info")
 
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, logPath: logPath, masters: masterKeys(fx.BackupFixture), log: log}
-	err := op.run(context.Background(), &interacttest.Script{Out: &out}, 0)
+	err := op.run(context.Background(), &interacttest.Script{}, 0)
 	log.Close()
-	output := out.String()
+	data, _ := os.ReadFile(logPath)
+	output := string(data)
 	if err != nil {
 		t.Fatalf("operation.run: %v", err)
 	}
@@ -303,6 +307,32 @@ func TestOperationRunRestoresFixture(t *testing.T) {
 		t.Fatalf("unexpected output: %q", output)
 	}
 	assertTreesEqual(t, fx.SrcDir, filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
+}
+
+// TestOperationRunCountsALogLeftInTemp: a restore whose log can't be added
+// to the backup directory (its path is a directory) still restores, reports
+// the copy in TEMP and counts it as a warning (RF-109).
+func TestOperationRunCountsALogLeftInTemp(t *testing.T) {
+	fx := testutil.NewRestoreFixture(t, []byte("restore-pw"))
+	infos := inventory.Read(t, fx.BackupDir)
+	logPath := filepath.Join(t.TempDir(), "restore.log")
+	if err := os.Mkdir(logPath, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	log, _ := logging.NewLogger(logPath, "info")
+	ui := &interacttest.Script{}
+
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, logPath: logPath, masters: masterKeys(fx.BackupFixture), log: log}
+	if err := op.run(context.Background(), ui, 0); err != nil {
+		t.Fatalf("operation.run: %v", err)
+	}
+	if len(ui.LogFailures) != 1 || ui.LogFailures[0].Kind != interact.LogKept {
+		t.Fatalf("log failures %+v, want the copy in TEMP", ui.LogFailures)
+	}
+	t.Cleanup(func() { os.Remove(ui.LogFailures[0].Kept) })
+	if len(ui.Results) != 1 || ui.Results[0].Warnings != 1 {
+		t.Fatalf("the result doesn't count the problem: %+v", ui.Results)
+	}
 }
 
 func TestRestoreAllRestoresDifferential(t *testing.T) {
@@ -317,7 +347,7 @@ func TestRestoreAllRestoresDifferential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: logging.NewOutputLogger("info", nil)}
+	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture)}
 	_, err = op.restoreAll(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("restore differential: %v", err)
@@ -379,7 +409,7 @@ func TestRunRejectsIncompleteRequests(t *testing.T) {
 		{"no backup", Request{Destination: dest}, "No backup chosen"},
 		{"unknown backup", Request{Sets: []naming.BackupEntry{{DirectoryName: "Other", ChainID: "ZZZ999", Date: "2026-03-14"}}, Destination: dest}, "no longer in the backup directory"},
 	} {
-		err := Run(context.Background(), &interacttest.Script{Out: &bytes.Buffer{}}, cfg, "", tc.req)
+		err := Run(context.Background(), &interacttest.Script{}, cfg, "", tc.req)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: expected an error with %q, got %v", tc.name, tc.want, err)
 		}
@@ -393,9 +423,8 @@ func TestRunReturnsErrorWhenStartIsNotAnswered(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("prompt-pw"))
 
-	var out strings.Builder
 	req := Request{Sets: []naming.BackupEntry{fx.Entry}, Destination: filepath.Join(t.TempDir(), "restore")}
-	runErr := Run(context.Background(), &interacttest.Script{Out: &out}, &config.Config{BackupDirectory: fx.BackupDir}, "", req)
+	runErr := Run(context.Background(), &interacttest.Script{}, &config.Config{BackupDirectory: fx.BackupDir}, "", req)
 	if runErr == nil {
 		t.Fatal("expected an error when the start prompt gets no answer, got nil")
 	}
@@ -404,5 +433,5 @@ func TestRunReturnsErrorWhenStartIsNotAnswered(t *testing.T) {
 // entryOperation is a restore from backupDir into restorePath that logs to
 // nowhere, for tests of single sets.
 func entryOperation(backupDir, restorePath string) *operation {
-	return &operation{backupDir: backupDir, restorePath: restorePath, log: logging.NewOutputLogger("info", nil)}
+	return &operation{backupDir: backupDir, restorePath: restorePath}
 }

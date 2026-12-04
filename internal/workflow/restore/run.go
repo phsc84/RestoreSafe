@@ -42,14 +42,13 @@ type Request struct {
 // and reporting progress to it. Cancelling ctx stops the restore; the
 // returned error then matches context.Canceled.
 func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, req Request) error {
-	out := u.Output()
 	backupDir := fsx.ResolveDir(cfg.BackupDirectory, exeDir)
 	if strings.TrimSpace(req.Destination) == "" {
 		return problem.New("No restore destination chosen.").WithRemedy("Choose the folder to restore into.")
 	}
 	restorePath := req.Destination
 
-	lock, lockIssue, err := job.LockForReading(backupDir)
+	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
 	if err != nil {
 		return err
 	}
@@ -66,7 +65,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 
 	first := selectedInfos[0].Header
 	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, out)
+	log := job.OpenLogger(cfg, logPath, u)
 	warningCount := 0
 	if log.HasFile() {
 		u.LogStarted(logPath)
@@ -74,7 +73,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	if !log.HasFile() {
 		warningCount++
 	}
-	defer log.Close()
+	defer job.CloseLog(u, log)
 
 	preflight := buildRestorePreflight(selectedInfos, infos, restorePath)
 	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
@@ -96,8 +95,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 	if !confirmed {
-		log.InfoLogOnly("Restore cancelled by user before start")
-		fmt.Fprintln(out, "Restore cancelled.")
+		log.Info("Restore cancelled by user before start")
 		return nil
 	}
 
@@ -129,7 +127,6 @@ type operation struct {
 
 // run restores the selected sets; u receives the progress and the summary.
 func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) error {
-	fmt.Fprintln(u.Output())
 	job.LogStart(o.log, "Restore", o.selected)
 
 	unread, err := o.restoreAll(ctx, u)
@@ -146,6 +143,9 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 	}
 
 	o.log.Info("Restore completed successfully.")
+	if job.CloseLog(u, o.log) {
+		warningCount++
+	}
 	u.ShowResult(interact.Result{Warnings: warningCount, LogPath: o.logPath})
 	return nil
 }

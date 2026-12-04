@@ -1,8 +1,6 @@
 package flow
 
 import (
-	"io"
-
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
@@ -15,6 +13,9 @@ type Dialogs interface {
 	ConfirmBackupStart(opts interact.BackupStartOptions, answer func(interact.BackupStart, error))
 	RestorePlan(p interact.RestorePlan, answer func())
 	VerifyPlan(p interact.VerifyPlan, answer func())
+	// LockWait shows, in the open plan window, that the operation waits
+	// for the lock of the backup directory.
+	LockWait(text string, answer func())
 	// ConfirmStart asks to start "restore" or "verification".
 	ConfirmStart(action string, answer func(bool, error))
 	// ChooseUnlockMethod answers true for the recovery code. A dialog that
@@ -51,10 +52,11 @@ func NewUI(b *Bridge, d Dialogs) *UI { return &UI{b: b, d: d} }
 // Bridge returns the bridge of the operation.
 func (u *UI) Bridge() *Bridge { return u.b }
 
-func (u *UI) Output() io.Writer            { return u.b }
 func (u *UI) Progress(p interact.Progress) { u.b.Progress(p) }
 func (u *UI) ShowResult(r interact.Result) { u.b.SetResult(r) }
 func (u *UI) LogStarted(path string)       { u.b.SetLogPath(path) }
+
+func (u *UI) LogFailed(f interact.LogFailure) { u.b.SetLogFailure(f) }
 
 // ShowBackupPlan shows the plan; it returns once the plan is on screen.
 func (u *UI) ShowBackupPlan(p interact.BackupPlan) {
@@ -69,6 +71,11 @@ func (u *UI) ShowRestorePlan(p interact.RestorePlan) {
 // ShowVerifyPlan shows the plan; it returns once the plan is on screen.
 func (u *UI) ShowVerifyPlan(p interact.VerifyPlan) {
 	u.b.Ask(func(answer func(any, error)) { u.d.VerifyPlan(p, func() { answer(nil, nil) }) }, nil, nil) //nolint:errcheck
+}
+
+// WaitingForLock shows the text; it returns once it is on screen.
+func (u *UI) WaitingForLock(text string) {
+	u.b.Ask(func(answer func(any, error)) { u.d.LockWait(text, func() { answer(nil, nil) }) }, nil, nil) //nolint:errcheck
 }
 
 // ConfirmBackupStart asks whether to start the backup of the plan shown.

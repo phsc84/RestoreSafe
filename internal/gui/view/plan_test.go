@@ -74,6 +74,25 @@ func TestBackupPlanRowsAndLines(t *testing.T) {
 	checkWriting(t, v)
 }
 
+// TestBackupPlanSaysWhatTheBackupLeavesOutAndDownloads: links aren't
+// backed up, and online-only cloud files are downloaded; the plan says both
+// before the backup starts (core spec 6.4.1, RF-118).
+func TestBackupPlanSaysWhatTheBackupLeavesOutAndDownloads(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Folders[1].LeftOut, p.Folders[1].Online, p.Folders[1].OnlineBytes = 2, 7, 1300<<20
+	p.Folders[0].LeftOut, p.Folders[0].Online, p.Folders[0].OnlineBytes = 1, 1, 5<<20
+	v := BackupPlanOf(p, nil, &config.Config{}, planNow)
+	want := "Based on the full backup of 1 Sep. 1 file (5.0 MB) is only in the cloud and is downloaded for the backup. 1 link isn't backed up"
+	if v.Rows[0].Why != want {
+		t.Fatalf("row %q\nwant %q", v.Rows[0].Why, want)
+	}
+	if !strings.HasSuffix(v.Rows[1].Why, ". 7 files (1.3 GB) are only in the cloud and are downloaded for the backup. 2 links aren't backed up") || v.Rows[1].Tone != ToneNeutral {
+		t.Fatalf("row %+v", v.Rows[1])
+	}
+	checkWriting(t, v)
+}
+
 func TestBackupPlanButtons(t *testing.T) {
 	t.Parallel()
 	p := samplePlan()
@@ -118,7 +137,8 @@ func TestBackupPlanNewKeysAndRemovals(t *testing.T) {
 		set("Documents", "BBB002", 3, jul, 1<<30),
 	}
 	v := BackupPlanOf(p, nil, nil, planNow)
-	if v.KeysNote != "New keys will be created: recovery_code enabled in config.yaml. Every folder gets a full backup." {
+	// Creating keys is where the user learns what the logs reveal (core spec 10, RF-120).
+	if v.KeysNote != "New keys will be created: recovery_code enabled in config.yaml. Every folder gets a full backup. The backups are encrypted, but their logs aren't: they name your folders and every file or link that wasn't backed up." {
 		t.Fatalf("keys note %q", v.KeysNote)
 	}
 	if v.Unlock.Text != "New password, register your YubiKey (2 prompts), store a recovery code" {
@@ -147,17 +167,6 @@ func TestNewKeysConfirmNamesTheConfiguredLocks(t *testing.T) {
 	}
 }
 
-// planCapture records the backup plans the workflow shows.
-type planCapture struct {
-	*interacttest.Script
-	plans []interact.BackupPlan
-}
-
-func (c *planCapture) ShowBackupPlan(p interact.BackupPlan) {
-	c.plans = append(c.plans, p)
-	c.Script.ShowBackupPlan(p)
-}
-
 // TestBackupPlanOfARealPlan words the plan the workflow builds for the
 // scenarios, so the view reads what the workflow fills in.
 func TestBackupPlanOfARealPlan(t *testing.T) {
@@ -166,12 +175,12 @@ func TestBackupPlanOfARealPlan(t *testing.T) {
 		t.Run(string(c), func(t *testing.T) {
 			t.Parallel()
 			sc := scenario.Build(t, c)
-			ui := &planCapture{Script: &interacttest.Script{ReadLine: interacttest.Answers("n")}}
+			ui := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupCancel}}
 			backup.Run(context.Background(), ui, sc.Config, "") //nolint:errcheck
-			if len(ui.plans) == 0 {
+			if len(ui.BackupPlans) == 0 {
 				t.Fatal("no plan shown")
 			}
-			v := BackupPlanOf(ui.plans[0], &interact.BackupStartOptions{}, sc.Config, sc.Now)
+			v := BackupPlanOf(ui.BackupPlans[0], &interact.BackupStartOptions{}, sc.Config, sc.Now)
 			if len(v.Rows) == 0 || v.Unlock.Text == "" || v.Space.Text == "" || v.Afterwards.Text == "" {
 				t.Fatalf("incomplete plan view: %+v", v)
 			}

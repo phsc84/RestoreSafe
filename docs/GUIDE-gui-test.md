@@ -38,7 +38,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | BP-2 | Afterwards line names the chain retention removes; after the run exactly those files are gone from the backup directory (compare in Explorer) | |
 | BP-4 | **Full backup instead**: plan switches to full for every folder and back with **Back to plan** | Scripted walk possible. |
 | BP-4 | **New keys + full backup…**: confirmation (figure 6.2), then key setup, then full backups | |
-| CR-2 | First backup, mode 1 with recovery code: password twice, code shown on one line, can't be selected; **Copy** puts the whole code on the clipboard (one line with dashes), the button then reads Copied, and the code doesn't appear in the clipboard history (Win+V); **Continue** stays disabled (and Enter does nothing) until **I have stored my recovery code** is ticked, then continues without a retype step; the title has no "Step n of N"; closing it with × or Esc ends the backup as cancelled, with nothing written | The smoke test enters the password and reads the code; Copy and the clipboard history by hand. |
+| CR-2 | First backup, mode 1 with recovery code: password twice, code shown on one line, can't be selected; **Copy** puts the whole code on the clipboard (one line with dashes), the button then reads Copied, and the code doesn't appear in the clipboard history (Win+V); after **Continue**, pasting in Notepad pastes nothing; copy the code, copy something else, **Continue**: that something else stays on the clipboard (`RESTORESAFE_CLIPBOARD_TEST=1 go test -run ClearSecretCopy ./internal/gui/win32` checks the same); typing a recovery code at unlock and cancelling leaves nothing for Undo; **Continue** stays disabled (and Enter does nothing) until **I have stored my recovery code** is ticked, then continues without a retype step; the title has no "Step n of N"; closing it with × or Esc ends the backup as cancelled, with nothing written | The smoke test enters the password and reads the code; Copy and the clipboard history by hand. |
 | CR-2 | Mode 2 with `recovery_code: false`: password twice, two Windows prompts to register the YubiKey (a YubiKey without a PIN is asked to create one), then the recovery code shows anyway | Needs a YubiKey. |
 | CR-2 | Mode 3 (YubiKey only): no password dialog, "Follow the Windows Security prompt" shows | Needs a YubiKey. |
 | CR-1 | Wrong password: "Wrong password. 2 attempts left." under the field; the right one continues | Scripted walk possible. |
@@ -115,8 +115,8 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 | ID | Check | Hints |
 |---|---|---|
 | YK-1 | **YubiKey** sits at the bottom of the sidebar, below a line, in modes 2 and 3, and in mode 1 while older backups need a YubiKey; it is hidden in mode 1 without such backups. Changing the mode and **Reload** while the page is shown switches to Settings | |
-| YK-1 | `Ctrl+4` opens the page while the item is shown, and does nothing while it is hidden; the arrow keys skip the hidden item | |
-| YK-3 | Plug the YubiKey in and pull it out with the page shown: within about half a second the hero and the Checks card follow, and "YubiKey connected" on the Keys card of Create backup too. **Check again** and `F5` check again | |
+| YK-1 | The arrow keys of the sidebar reach the item while it is shown and skip it while it is hidden | |
+| YK-3 | Plug the YubiKey in and pull it out with the page shown: within about half a second the hero and the Checks card follow, and "YubiKey connected" on the Keys card of Create backup too. **Check again** checks again | |
 | YK-4 | Checks card: Windows, YubiKey, FIDO2, Firmware and Your keys in the words of the summary in Technical details; the notes under Windows and YubiKey; icon, label and text on one line | |
 | YK-4 | Two YubiKeys connected: YubiKey in red ("2 connected…"), the hero on Create backup "More than one YubiKey is connected", **Back up now…** disabled; restore and verify still possible. Pulling one out ends it | Needs two YubiKeys (decision 12). |
 | YK-5 | **Test YubiKey…** with YubiKey keys: the PIN and one touch, then "Your YubiKey opens your backups" with the time, and Your keys "…: your YubiKey answered" | |
@@ -150,7 +150,7 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 
 | ID | Check | Hints |
 |---|---|---|
-| 3.2 | Keyboard only: `Ctrl+1` to `Ctrl+3`, `Ctrl+4` while the YubiKey page is in the sidebar, `Ctrl+B`, `F5`, Tab order on every page, `Enter` and `Esc` in every dialog, a full backup and restore without the mouse | |
+| 3.2 | Keyboard only: the sidebar with the arrow keys, Tab order on every page, `Enter` and `Esc` in every dialog, a full backup and restore without the mouse | |
 | 15 | Access keys are unique per page and dialog; hidden pages don't react to them | `Accessibility.ps1` |
 | 15 | Narrator: sidebar, hero state, card contents, list rows with status, step trail, progress, credential fields are announced in a sensible order | |
 

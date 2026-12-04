@@ -1,9 +1,8 @@
 // Package interact defines the interface between the backup, restore, and
 // verify workflows and the user. The workflows never read input or show
 // anything themselves: every question goes through a UI method, as a type
-// that carries what a frontend needs to word it (questions.go), and the
-// lines for the user (what the log file records, too) are written to
-// UI.Output, which the window shows in its log pane. The window application
+// that carries what a frontend needs to word it (questions.go), and what an
+// operation did goes to its log file. The window application
 // implements it; interacttest.Script implements it for the tests of the
 // workflows.
 //
@@ -16,10 +15,7 @@
 // returning ErrCancelled.
 package interact
 
-import (
-	"errors"
-	"io"
-)
+import "errors"
 
 // ErrCancelled indicates that the user cancelled a question.
 var ErrCancelled = errors.New("cancelled")
@@ -61,19 +57,28 @@ type BackupStartOptions struct {
 type UI interface {
 	ProgressReporter
 
-	// Output receives the text the user should see besides reports and
-	// questions: log lines, notices, and results.
-	Output() io.Writer
-
 	// ShowBackupPlan, ShowRestorePlan and ShowVerifyPlan show what the
 	// operation will do, before its start is confirmed.
 	ShowBackupPlan(p BackupPlan)
 	ShowRestorePlan(p RestorePlan)
 	ShowVerifyPlan(p VerifyPlan)
 
+	// WaitingForLock reports, before the plan, that the operation waits for
+	// the lock of the backup directory, which is probably left by this PC
+	// after a lost connection; text says so. The workflow tries again until
+	// the lock is free, the wait ends or the context is cancelled. It
+	// returns once the text is shown.
+	WaitingForLock(text string)
+
 	// LogStarted reports the log file the operation writes, as soon as it
 	// is open: a frontend can offer it even when the operation fails.
 	LogStarted(path string)
+	// LogFailed reports a problem with the log file itself: it could not be
+	// opened, lines could not be written, or the run's lines stayed in a
+	// copy in TEMP. An operation that completes reports it before
+	// ShowResult and counts it in Result.Warnings; one that fails reports it
+	// before it returns.
+	LogFailed(f LogFailure)
 
 	// ShowResult shows the outcome of an operation that completed. It is
 	// called last, before the workflow returns without error.

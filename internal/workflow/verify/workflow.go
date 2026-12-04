@@ -35,10 +35,9 @@ type Request struct {
 // Cancelling ctx stops the verification; the returned error then matches
 // context.Canceled.
 func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, req Request) error {
-	out := u.Output()
 	backupDir := fsx.ResolveDir(cfg.BackupDirectory, exeDir)
 
-	lock, lockIssue, err := job.LockForReading(backupDir)
+	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
 	if err != nil {
 		return err
 	}
@@ -55,7 +54,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 
 	first := selectedInfos[0].Header
 	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, out)
+	log := job.OpenLogger(cfg, logPath, u)
 	warningCount := 0
 	if log.HasFile() {
 		u.LogStarted(logPath)
@@ -63,7 +62,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	if !log.HasFile() {
 		warningCount++
 	}
-	defer log.Close()
+	defer job.CloseLog(u, log)
 
 	preflight := job.SelectionPreflight(selectedInfos, infos)
 	details := verifyPreflightReport(cfg, backupDir, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
@@ -82,8 +81,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 	if !confirmed {
-		log.InfoLogOnly("Verification cancelled by user before start")
-		fmt.Fprintln(out, "Verification cancelled.")
+		log.Info("Verification cancelled by user before start")
 		return nil
 	}
 
@@ -112,8 +110,6 @@ type operation struct {
 
 // run verifies the selected sets; u receives the progress and the summary.
 func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) error {
-	out := u.Output()
-	fmt.Fprintln(out)
 	job.LogStart(o.log, "Verification", o.selected)
 
 	skipped, err := o.verifyAll(ctx, u)
@@ -130,6 +126,9 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 	}
 
 	o.log.Info("Verification completed successfully.")
+	if job.CloseLog(u, o.log) {
+		warningCount++
+	}
 	u.ShowResult(interact.Result{Warnings: warningCount, LogPath: o.logPath})
 	return nil
 }

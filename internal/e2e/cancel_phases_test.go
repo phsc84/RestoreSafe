@@ -53,7 +53,7 @@ func TestCancelAtEachPhase(t *testing.T) {
 				cfg.RetentionKeep = 1
 				// Two runs, so that a third has an old chain to clean up.
 				for i, pw := range [][]string{{password, password}, {password}} {
-					s := useScript(t, []string{"y"}, pw...)
+					s := useScript(t, yes, pw...)
 					if err := backup.Run(context.Background(), s.ui, cfg, ""); err != nil {
 						t.Fatalf("backup %d: %v", i+1, err)
 					}
@@ -61,7 +61,7 @@ func TestCancelAtEachPhase(t *testing.T) {
 
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				s := useScript(t, []string{"y"}, password)
+				s := useScript(t, yes, password)
 				o, hit := cancelAt(s, phase, cancel)
 				var err error
 				dest := filepath.Join(root, "Restore")
@@ -92,11 +92,11 @@ func TestCancelAtEachPhase(t *testing.T) {
 				switch {
 				case op == "restore" && phase == interact.PhaseUnlocking && !os.IsNotExist(statErr):
 					t.Error("a restore cancelled before writing must leave no folder")
-				case phase == interact.PhaseRestoring && !strings.Contains(s.out.String(), "INCOMPLETE"):
-					t.Errorf("a restore cancelled while writing must be marked INCOMPLETE: %s", s.out.String())
+				case phase == interact.PhaseRestoring && !strings.Contains(s.output(), "INCOMPLETE"):
+					t.Errorf("a restore cancelled while writing must be marked INCOMPLETE: %s", s.output())
 				}
-				if strings.Contains(s.out.String(), "] "+logging.SeverityError+" - ") {
-					t.Errorf("a cancellation is no error: %s", s.out.String())
+				if strings.Contains(s.output(), "] "+logging.SeverityError+" - ") {
+					t.Errorf("a cancellation is no error: %s", s.output())
 				}
 			})
 		}

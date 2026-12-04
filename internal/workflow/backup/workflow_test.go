@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/testutil/inventory"
+	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
 
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
@@ -33,7 +35,7 @@ func runBackupDirectory(t *testing.T, level string) (string, string) {
 	}
 
 	logPath := filepath.Join(backupDir, fmt.Sprintf("test-%d.log", time.Now().UnixNano()))
-	logger, err := logging.NewLogger(logPath, level, nil)
+	logger, err := logging.NewLogger(logPath, level)
 	if err != nil {
 		t.Fatalf("failed to create logger: %v", err)
 	}
@@ -146,17 +148,16 @@ func TestRunCancelsBackupWhenUserEntersN(t *testing.T) {
 		BackupDirectory:   backupDir,
 		SourceDirectories: []string{sourceDir},
 	}
-	var out strings.Builder
-	runErr := Run(context.Background(), &interacttest.Script{Out: &out, ReadLine: interacttest.Answers("n")}, cfg, "")
-	output := out.String()
+	ui := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupCancel}}
+	runErr := Run(context.Background(), ui, cfg, "")
 	if runErr != nil {
 		t.Fatalf("expected nil error on cancel, got: %v", runErr)
 	}
-	if !strings.Contains(output, "Backup cancelled.") {
-		t.Fatalf("expected 'Backup cancelled.' in output, got: %q", output)
+	if log, err := os.ReadFile(ui.LogPath); err != nil || !strings.Contains(string(log), "Backup cancelled by user before start") {
+		t.Fatalf("expected the cancellation in the log, got: %q (%v)", log, err)
 	}
-	if !strings.Contains(output, "new keys will be created") {
-		t.Fatalf("expected key plan in preflight, got: %q", output)
+	if len(ui.BackupPlans) != 1 || !ui.BackupPlans[0].Keys.New {
+		t.Fatalf("expected a plan with new keys, got: %+v", ui.BackupPlans)
 	}
 }
 
@@ -168,7 +169,7 @@ func TestRemoveLeftoverTempPartsDeletesOnlyTempParts(t *testing.T) {
 	for _, p := range []string{temp, keep, other} {
 		createFile(t, p, "x")
 	}
-	removeLeftoverTempParts(dir, logging.NewOutputLogger("info", nil))
+	removeLeftoverTempParts(dir, nil)
 	assertNotExists(t, temp)
 	assertExists(t, keep)
 	assertExists(t, other)
@@ -194,10 +195,10 @@ func TestNewRunIDAvoidsUsedIDs(t *testing.T) {
 
 func TestRemoveLeftoverTempPartsWarnsWhenItCannotLook(t *testing.T) {
 	t.Parallel()
-	var out testutil.Output
-	removeLeftoverTempParts(filepath.Join(t.TempDir(), "missing"), logging.NewOutputLogger("info", &out))
-	if !strings.Contains(out.String(), "Failed to look for leftovers") {
-		t.Fatalf("expected a warning for an unreadable directory, got %q", out.String())
+	log, out := testutil.NewLog(t, "info")
+	removeLeftoverTempParts(filepath.Join(t.TempDir(), "missing"), log)
+	if !strings.Contains(out(), "Failed to look for leftovers") {
+		t.Fatalf("expected a warning for an unreadable directory, got %q", out())
 	}
 }
 
@@ -208,8 +209,8 @@ type operationEnv struct {
 	logger    *logging.Logger
 	cfg       *config.Config
 	sources   []plan.Source
-	// out receives what the operation writes to its UI and logger.
-	out testutil.Output
+	// ui is the UI of the last run.
+	ui *interacttest.Script
 }
 
 func newOperationEnv(t *testing.T, payload string) *operationEnv {
@@ -225,7 +226,7 @@ func newOperationEnv(t *testing.T, payload string) *operationEnv {
 	}
 	env.sources = plan.ResolveSources([]string{env.srcDir}, "")
 	env.logPath = filepath.Join(env.backupDir, "operation.log")
-	logger, err := logging.NewLogger(env.logPath, "info", &env.out)
+	logger, err := logging.NewLogger(env.logPath, "info")
 	if err != nil {
 		t.Fatalf("failed to create logger: %v", err)
 	}
@@ -238,12 +239,17 @@ func (env *operationEnv) run(t *testing.T, id naming.BackupID) string {
 	t.Helper()
 	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
 	op := &operation{cfg: env.cfg, log: env.logger, logPath: env.logPath, backupDir: env.backupDir, date: "2026-05-31", runID: id, keySet: ks, master: master}
-	err := op.run(context.Background(), &interacttest.Script{Out: &env.out}, env.sources, nil)
+	env.ui = &interacttest.Script{}
+	err := op.run(context.Background(), env.ui, env.sources, nil)
 	env.logger.Close()
 	if err != nil {
 		t.Fatalf("backup run failed: %v", err)
 	}
-	return env.out.String()
+	log, err := os.ReadFile(env.logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(log)
 }
 
 // TestOperationRunWritesCompleteSet exercises the operation half of the
@@ -276,20 +282,12 @@ func TestOperationRunVerifiesAfterBackup(t *testing.T) {
 	}
 }
 
-func TestOperationRunPrintsLogFileLast(t *testing.T) {
+func TestOperationRunShowsTheResultWithItsLog(t *testing.T) {
 	env := newOperationEnv(t, "operation payload")
-	output := env.run(t, "OPS004")
+	env.run(t, "OPS004")
 
-	successIndex := strings.Index(output, "Backup completed successfully")
-	logFileIndex := strings.LastIndex(output, "Log file:")
-	if successIndex == -1 || logFileIndex == -1 {
-		t.Fatalf("expected completion and log file lines, got: %q", output)
-	}
-	if successIndex > logFileIndex {
-		t.Fatalf("expected success before log file, got: %q", output)
-	}
-	if !strings.HasSuffix(strings.TrimSpace(output), "Log file: "+env.logPath) {
-		t.Fatalf("expected log file line to be last, got: %q", output)
+	if r := env.ui.Results; len(r) != 1 || r[0].LogPath != env.logPath || r[0].Warnings != 0 {
+		t.Fatalf("expected one result with the log file, got: %+v", r)
 	}
 	info := inventory.Find(t, env.backupDir, naming.BackupEntry{DirectoryName: "source", ChainID: "OPS004", Date: "2026-05-31"})
 	if !info.Complete() {
@@ -297,6 +295,60 @@ func TestOperationRunPrintsLogFileLast(t *testing.T) {
 	}
 	if temps, _ := catalog.ListTempParts(env.backupDir); len(temps) != 0 {
 		t.Fatalf("temporary parts left behind: %v", temps)
+	}
+}
+
+// TestOperationRunLogsTheLinksItLeavesOut: a junction inside the source is
+// not backed up; the log names it and the set's fact counts it, which the
+// result card reads (core spec 6.4.1, RF-118).
+func TestOperationRunLogsTheLinksItLeavesOut(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	link := filepath.Join(env.srcDir, "linked")
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, t.TempDir()).CombinedOutput(); err != nil {
+		t.Fatalf("mklink /J: %v: %s", err, out)
+	}
+	output := env.run(t, "OPS006")
+	if !strings.Contains(output, "Not backed up (link): linked") || !strings.Contains(output, "1 link(s) or other entries are not backed up") {
+		t.Fatalf("the log doesn't name the link: %q", output)
+	}
+	facts, err := logging.ReadFacts(env.logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := facts.Sets[naming.BackupEntry{DirectoryName: "source", ChainID: "OPS006", Date: "2026-05-31"}.String()]; f.LeftOut != 1 || f.Result != logging.ResultOK {
+		t.Fatalf("set fact %+v, want 1 left out and no warning", f)
+	}
+}
+
+// TestOperationRunReportsALogLeftInTemp makes the log's append to the
+// backup directory fail (its path is a directory): the backup still
+// succeeds, its result counts the problem as a warning, and the UI learns
+// where the run's lines are, before the result (RF-109).
+func TestOperationRunReportsALogLeftInTemp(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	if err := os.Mkdir(env.logPath, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+	op := &operation{cfg: env.cfg, log: env.logger, logPath: env.logPath, backupDir: env.backupDir, date: "2026-05-31", runID: "OPS005", keySet: ks, master: master}
+	ui := &interacttest.Script{}
+	if err := op.run(context.Background(), ui, env.sources, nil); err != nil {
+		t.Fatalf("backup run failed: %v", err)
+	}
+	if len(ui.LogFailures) != 1 {
+		t.Fatalf("log failures = %+v, want one", ui.LogFailures)
+	}
+	f := ui.LogFailures[0]
+	t.Cleanup(func() { os.Remove(f.Kept) })
+	if f.Kind != interact.LogKept || f.Kept == "" {
+		t.Fatalf("failure = %+v, want the copy in TEMP", f)
+	}
+	data, err := os.ReadFile(f.Kept)
+	if err != nil || !strings.Contains(string(data), "Backup completed successfully") {
+		t.Fatalf("the copy in TEMP lacks the run's lines: %v", err)
+	}
+	if len(ui.Results) != 1 || ui.Results[0].Warnings != 1 {
+		t.Fatalf("the result doesn't count the problem as a warning: %+v", ui.Results)
 	}
 }
 
@@ -317,7 +369,7 @@ func TestVerifyBackupAfterWriteReportsCorruptPart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	failures, _ := verifyBackupAfterWrite(context.Background(), nil, fx.BackupDir, []naming.BackupEntry{fx.Entry}, fx.Master, logging.NewOutputLogger("info", nil))
+	failures, _ := verifyBackupAfterWrite(context.Background(), nil, fx.BackupDir, []naming.BackupEntry{fx.Entry}, fx.Master, nil)
 	if failures != 1 {
 		t.Fatalf("expected 1 verification failure, got %d", failures)
 	}

@@ -26,7 +26,7 @@ RestoreSafe is a standalone Windows 64-bit tool that turns your directories into
 
 A plain copy of your files is only as safe as the place where it lies. RestoreSafe makes the backup itself safe, so the place no longer matters:
 
-- **Stolen or leaked backups are useless.** File contents, file names, folders, sizes, and times are encrypted with AES-256-GCM. A thief, a cloud provider, or anyone with access to your cloud account sees only encrypted `.enc` files (see [What is not encrypted](#what-is-not-encrypted) for the few readable details). To open them, they need one of your unlock methods: your password, your YubiKey, or your recovery code.
+- **Stolen or leaked backups are useless.** File contents, file names, folders, sizes, and times are encrypted with AES-256-GCM. A thief, a cloud provider, or anyone with access to your cloud account sees encrypted `.enc` files and, next to them, the logs, which are not encrypted (see [What is not encrypted](#what-is-not-encrypted) for what the logs and the backups reveal). To open them, they need one of your unlock methods: your password, your YubiKey, or your recovery code.
 - **Guessing your password is expensive.** Argon2id key derivation makes every password guess cost time and memory, and with a YubiKey a password alone is not enough.
 - **Tampering is detected.** Every part of a backup is authenticated: the encrypted data, the locked boxes with the master key, the header, and the order and completeness of the data. Someone who modifies, swaps, reorders, or cuts off any part of a backup file - or a disk or upload error that does - cannot produce a backup that RestoreSafe accepts. Restore and verify stop and report the damage instead of giving you altered files.
 - **Every file is checked.** Each backup contains an encrypted list of all its files with their SHA-256 checksums. Restore and verify check every file against it, so you know that what you get back is exactly what you backed up.
@@ -141,7 +141,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 
 | Option | Default | Purpose |
 |---|---|---|
-| `retention_keep` | `3` in `config-SAMPLE.yaml`; `0` when the line is missing | Number of backup chains kept per source directory (0 = keep all) |
+| `retention_keep` | `3` in `config-SAMPLE.yaml`; `0` when the line is missing | Number of backup chains kept per source directory: 0 keeps all, otherwise at least 2, so a backup disk or NAS that loses power right after a backup still holds the previous chain. A 1 is used as 2, with a warning to fix it |
 | `differential.enabled` | `true` | Create differential backups when a usable full backup exists |
 | `differential.full_backup_interval_days` | `30` | Create a new full backup when the last one is this many days old |
 | `differential.max_size_percent` | `50` | Create a new full backup when the last differential reached this percentage of the full backup |
@@ -172,17 +172,17 @@ RestoreSafe 2.0 uses a new backup format. **2.0 cannot restore backups created b
 
 ## Usage
 
-Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar or with `Ctrl+1` to `Ctrl+3`, and a fourth while you use a YubiKey:
+Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar, and a fourth while you use a YubiKey:
 
 - **Create backup** - whether your folders are protected, and **Back up now…**. The status at the top is green when every folder has a recent complete backup, amber for a warning (e.g. your last backup is older than `reminder_days`), and red for an error (e.g. the backup directory is not reachable); it names the problem and offers the action that fixes it. Below: your folders with the date of their newest backup and the type of the next one (and a note when the last backup failed or was cancelled); the backup directory and its free space; and your keys.
 - **Restore backup** - every backup run with its backup sets and a **Show log** link, and **Restore…** and **Verify…** for the selected run. Clicking a run or any of its folders selects the run; to act on a single folder, choose it in the folder filter at the top.
 - **Settings** - what `config.yaml` says, in words; **Edit config.yaml** and **Reload**.
-- **YubiKey** - at the bottom of the sidebar (`Ctrl+4`), while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
+- **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
-RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup) or `F5` (which also reads `config.yaml` again), and when you return to it after five minutes.
+RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes.
 
 ### Create a backup
-Click **Back up now…** (`Ctrl+B`). The Create backup window shows, for every folder, whether it gets a full or a differential backup and why, the space needed (for a differential an estimate of the files changed since the full backup), how you will unlock, and what retention removes afterwards (see [Screenshots](#screenshots)). Then choose:
+Click **Back up now…**. The Create backup window shows, for every folder, whether it gets a full or a differential backup and why, the space needed (for a differential an estimate of the files changed since the full backup), how you will unlock, and what retention removes afterwards (see [Screenshots](#screenshots)). Then choose:
 
 - **Start** - back up as planned
 - **Full backup instead** - full backups for every folder (offered when a differential is planned); **Back to plan** returns
@@ -266,6 +266,14 @@ Everything inside a backup is encrypted: the contents of your files, their names
 - the time the backup was made and the RestoreSafe version;
 - the boxes: for each, its kind (password, YubiKey, recovery code), the salt and settings of its key derivation, and for a YubiKey the ID of its registered credential;
 - the total size of the backup files, as for any file.
+
+**The logs are not encrypted.** Each backup run writes a log next to its backups (`YYYY-MM-DD_RUNID.log`), which RestoreSafe reads to show what happened. It names:
+
+- the paths of your source folders (for example `C:\Users\Anna\Documents`);
+- every file or folder that couldn't be read and is missing from a backup, and every link that wasn't backed up, with its path inside the folder;
+- with `log_level: "debug"`, more file paths.
+
+So whoever can read your backup directory can read these names, though not the files themselves. Keep the backup directory where only you can read it (a NAS share of your own, a cloud folder you don't share). If a name must not be known, rename the file or leave it out of the backup with `exclude`.
 
 ### Your unlock methods
 

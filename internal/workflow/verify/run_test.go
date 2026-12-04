@@ -15,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/testutil/inventory"
+	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/unlock"
@@ -34,13 +35,12 @@ func TestRunVerifiesAfterUnlockingWithThePassword(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("verify-run-pw"))
 
-	var out testutil.Output
-	s := interacttest.Answering(&out, "y", fx.Password)
+	s := interacttest.Starting(string(fx.Password))
 	if err := Run(context.Background(), s, fx.Config(), "", Request{Sets: []naming.BackupEntry{fx.Entry}}); err != nil {
-		t.Fatalf("Run: %v\n%s", err, out.String())
+		t.Fatalf("Run: %v", err)
 	}
-	if s.LogPath == "" || !strings.Contains(out.String(), "Log file: "+s.LogPath) {
-		t.Fatalf("expected the result with the log file, got %q", out.String())
+	if s.LogPath == "" || len(s.Results) != 1 || s.Results[0].LogPath != s.LogPath {
+		t.Fatalf("expected the result with the log file %q, got %+v", s.LogPath, s.Results)
 	}
 	facts, err := logging.ReadFacts(s.LogPath)
 	if fact := facts.Verify[fx.Entry.String()]; err != nil || len(facts.Verify) != 1 || fact.Result != logging.ResultOK {
@@ -52,13 +52,26 @@ func TestRunStopsWhenTheUserDeclinesTheStart(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 
-	var out testutil.Output
-	s := interacttest.Answering(&out, "n", nil) // no password: unlocking would fail
+	s := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupCancel}} // no password: unlocking would fail
 	if err := Run(context.Background(), s, fx.Config(), "", Request{Sets: []naming.BackupEntry{fx.Entry}}); err != nil {
 		t.Fatalf("a declined start is no error, got %v", err)
 	}
-	if !strings.Contains(out.String(), "Verification cancelled.") {
-		t.Fatalf("expected the cancellation to be reported, got %q", out.String())
+	if log, err := os.ReadFile(s.LogPath); err != nil || !strings.Contains(string(log), "Verification cancelled by user before start") {
+		t.Fatalf("expected the cancellation in the log, got %q (%v)", log, err)
+	}
+}
+
+func TestRunEndsWhenTheKeysDoNotUnlock(t *testing.T) {
+	t.Parallel()
+	fx := testutil.NewBackupFixture(t, []byte("pw"))
+
+	s := interacttest.Starting("wrong password", "wrong password", "wrong password")
+	if err := Run(context.Background(), s, fx.Config(), "", Request{Sets: []naming.BackupEntry{fx.Entry}}); err == nil {
+		t.Fatal("a wrong password must end the verification")
+	}
+	facts, err := logging.ReadFacts(s.LogPath)
+	if err != nil || len(facts.Verify) != 0 {
+		t.Fatalf("nothing is verified without the keys, got %+v (%v)", facts.Verify, err)
 	}
 }
 
@@ -76,15 +89,14 @@ func TestRunRefusesADifferentialWithoutItsFullBackupBeforeAsking(t *testing.T) {
 		}
 	}
 
-	var out testutil.Output
-	s := &interacttest.Script{Out: &out} // any question would fail with "no scripted answer"
+	s := &interacttest.Script{} // any question would fail with "no scripted answer"
 	err = Run(context.Background(), s, fx.Config(), "", Request{Sets: []naming.BackupEntry{diff}})
 	if err == nil || !strings.Contains(err.Error(), "Verification preflight failed") {
-		t.Fatalf("expected the preflight to refuse the differential, got %v\n%s", err, out.String())
+		t.Fatalf("expected the preflight to refuse the differential, got %v", err)
 	}
 }
 
-func TestRunRefusesWhileABackupHoldsTheDirectory(t *testing.T) {
+func TestRunWaitsForALockLeftByThisProcess(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 	lock, err := fsx.AcquireBackupLock(fx.BackupDir)
@@ -93,9 +105,16 @@ func TestRunRefusesWhileABackupHoldsTheDirectory(t *testing.T) {
 	}
 	defer lock.Release()
 
-	err = Run(context.Background(), &interacttest.Script{}, fx.Config(), "", Request{Sets: []naming.BackupEntry{fx.Entry}})
-	if err == nil || !strings.Contains(err.Error(), "A backup is running") {
-		t.Fatalf("expected the running backup to block the verification, got %v", err)
+	// The lock's holder line names this process, which runs one operation
+	// at a time: a lock left from an earlier run, which the verification waits for
+	// until Cancel (core spec 14, refactoring plan RF-126). Another
+	// RestoreSafe's backup is refused at once (fsx tests).
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	u := &interacttest.Script{OnLockWait: cancel}
+	err = Run(ctx, u, fx.Config(), "", Request{Sets: []naming.BackupEntry{fx.Entry}})
+	if !errors.Is(err, context.Canceled) || len(u.LockWaits) != 1 {
+		t.Fatalf("expected the verification to wait for the lock until Cancel, got %v, waits %q", err, u.LockWaits)
 	}
 }
 
@@ -113,7 +132,7 @@ func TestVerifyAllReportsADamagedPartAndLogsTheFailure(t *testing.T) {
 	}
 
 	logPath := filepath.Join(t.TempDir(), "verify.log")
-	log, err := logging.NewLogger(logPath, "info", nil)
+	log, err := logging.NewLogger(logPath, "info")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +157,7 @@ func TestRunReportsACancelledVerificationWithoutAFailureFact(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 
 	logPath := filepath.Join(t.TempDir(), "verify.log")
-	log, err := logging.NewLogger(logPath, "info", nil)
+	log, err := logging.NewLogger(logPath, "info")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,13 +194,13 @@ func TestVerifyDifferentialRestorePoint(t *testing.T) {
 	if items[0].Err != nil || items[0].Base == nil || items[0].Base.Entry != fx.Entry {
 		t.Fatalf("differential must find its full backup: %+v", items[0])
 	}
-	var out testutil.Output
-	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: logging.NewOutputLogger("info", &out)}
+	log, out := testutil.NewLog(t, "info")
+	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
 	_, err = op.verifyAll(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("verify differential: %v", err)
 	}
-	if output := out.String(); !strings.Contains(output, "2 file(s), 1 directory(s)") || !strings.Contains(output, "Reading unchanged files from the full backup") {
+	if output := out(); !strings.Contains(output, "2 file(s), 1 directory(s)") || !strings.Contains(output, "Reading unchanged files from the full backup") {
 		t.Fatalf("expected the complete restore point to be verified: %q", output)
 	}
 }
@@ -189,14 +208,14 @@ func TestVerifyDifferentialRestorePoint(t *testing.T) {
 func TestOperationRunVerifiesFixture(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("verify-pw"))
 	logPath := filepath.Join(t.TempDir(), "verify.log")
-	var out testutil.Output
-	log, _ := logging.NewLogger(logPath, "info", &out)
+	log, _ := logging.NewLogger(logPath, "info")
 
 	infos := inventory.Read(t, fx.BackupDir)
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, logPath: logPath, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
-	err := op.run(context.Background(), &interacttest.Script{Out: &out}, 0)
+	err := op.run(context.Background(), &interacttest.Script{}, 0)
 	log.Close()
-	output := out.String()
+	data, _ := os.ReadFile(logPath)
+	output := string(data)
 	if err != nil {
 		t.Fatalf("operation.run: %v", err)
 	}
@@ -208,7 +227,7 @@ func TestOperationRunVerifiesFixture(t *testing.T) {
 func TestVerifyEntryRejectsWrongKey(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("right"))
 	wrong, _ := cryptox.RandomBytes(cryptox.KeyLen)
-	_, err := (&operation{backupDir: fx.BackupDir, log: logging.NewOutputLogger("info", nil)}).verifyEntry(context.Background(), nil, fx.Entry, nil, wrong)
+	_, err := (&operation{backupDir: fx.BackupDir}).verifyEntry(context.Background(), nil, fx.Entry, nil, wrong)
 	if err == nil || !strings.Contains(err.Error(), "corrupted or modified") {
 		t.Fatalf("expected authentication failure, got %v", err)
 	}
@@ -221,10 +240,10 @@ func TestVerifyAllVerifiesSeveralSets(t *testing.T) {
 	if len(infos) != 2 {
 		t.Fatalf("expected 2 sets, got %d", len(infos))
 	}
-	var out testutil.Output
-	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: logging.NewOutputLogger("info", &out)}
+	log, out := testutil.NewLog(t, "info")
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
 	_, err := op.verifyAll(context.Background(), nil)
-	output := out.String()
+	output := out()
 	if err != nil || strings.Count(output, "successfully verified") != 2 {
 		t.Fatalf("expected both sets verified, err=%v output=%q", err, output)
 	}
@@ -233,7 +252,7 @@ func TestVerifyAllVerifiesSeveralSets(t *testing.T) {
 func TestVerifyEntryReturnsErrorWhenNoPartsFound(t *testing.T) {
 	t.Parallel()
 	entry := naming.BackupEntry{DirectoryName: "Ghost", ChainID: "GHO001", Date: "2026-03-14"}
-	_, err := (&operation{backupDir: t.TempDir(), log: logging.NewOutputLogger("info", nil)}).verifyEntry(context.Background(), nil, entry, nil, make([]byte, 32))
+	_, err := (&operation{backupDir: t.TempDir()}).verifyEntry(context.Background(), nil, entry, nil, make([]byte, 32))
 	if err == nil || !strings.Contains(err.Error(), "No part files found") {
 		t.Fatalf("expected no-parts error, got %v", err)
 	}
@@ -266,8 +285,7 @@ func TestRunReturnsErrorWhenStartIsNotAnswered(t *testing.T) {
 	t.Parallel()
 	fx := testutil.NewBackupFixture(t, []byte("pw"))
 
-	var out strings.Builder
-	runErr := Run(context.Background(), &interacttest.Script{Out: &out}, &config.Config{BackupDirectory: fx.BackupDir, LogLevel: "info"}, "", Request{Sets: []naming.BackupEntry{fx.Entry}})
+	runErr := Run(context.Background(), &interacttest.Script{}, &config.Config{BackupDirectory: fx.BackupDir, LogLevel: "info"}, "", Request{Sets: []naming.BackupEntry{fx.Entry}})
 	if runErr == nil {
 		t.Fatal("expected an error when the start prompt gets no answer, got nil")
 	}

@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2] - 2026-12-04
+
+### Changed
+- The README and the Create backup window, when it creates new keys, say that the logs next to your backups are not encrypted and which names they reveal: your source folders and every file or link that wasn't backed up.
+- `retention_keep` keeps at least 2 chains (0 still keeps all). Old chains are deleted right after a new backup; if the backup disk or NAS loses power at that moment, the new backup can be damaged, and with 1 chain no backup would be left. A `retention_keep: 1` is used as 2: Create backup and the Retention card on Settings show a warning until `config.yaml` says 2 or more.
+
+### Removed
+- The keyboard shortcuts `Ctrl+1` to `Ctrl+4`, `Ctrl+B` and `F5`. The pages are in the sidebar, **Back up now…** and **Refresh** are on the page; access keys, `Tab`, `Enter` and `Esc` work as before.
+
+### Fixed
+- On Restore backup, the line below the list names a backup set of an older day without the time of its run, as it already did for today and yesterday: "Documents, differential 3 of Sun 27 Sep".
+- A backup directory on a network drive (for example a NAS) that is still locked by a PC that was switched off or crashed during a run no longer makes the next backup, restore or verification fail with "Another RestoreSafe window is backing up, restoring or verifying". RestoreSafe says that the lock was probably left after a lost connection and tries again every 5 seconds for up to 5 minutes, since the NAS releases such a lock within a few minutes; **Cancel** stops waiting. A backup that runs on another PC is named, with the time it started.
+- A source folder that is a junction or symbolic link (for example a Documents folder redirected to another drive) is backed up again. Until now, its backup was empty and reported as successful.
+- Links inside a source folder (junctions, symbolic links, mount points), which RestoreSafe never follows, are no longer left out without a word: the log names each, and the result card counts them per folder. The Create backup window says how many a folder has, and how many of its cloud files (OneDrive, iCloud) are only online and are downloaded for the backup.
+- The recovery code is handled as carefully as a password: a code typed to unlock is read and cleared like a password, also when you cancel, and a code you copied when it was created is taken off the clipboard when you continue, unless you copied something else since. The dialog says so.
+- When the log of a backup, restore or verification can't be saved in the backup directory, the result card now says so and names the copy in the TEMP folder, which **Show log** opens. Before, this was reported nowhere, and the copy in TEMP was the only one. A log that can't be created, or that misses lines, is reported the same way.
+
+### Dependencies
+- Go 1.27.4 (was 1.27.2).
+- `golang.org/x/crypto` 0.59.0 (was 0.58.0), `golang.org/x/sys` 0.50.0 (was 0.49.0), `go.yaml.in/yaml/v3` 3.0.6 (was 3.0.5).
+
 ## [2.1.1] - 2026-10-19
 
 ### Fixed

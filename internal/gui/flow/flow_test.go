@@ -2,7 +2,6 @@ package flow
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -23,6 +22,7 @@ type fakeDialogs struct {
 	// What the restore and verification dialogs got and answer.
 	restorePlans []interact.RestorePlan
 	verifyPlans  []interact.VerifyPlan
+	lockWaits    []string
 	actions      []string
 	confirmStart bool
 	codes        [][]byte
@@ -44,6 +44,10 @@ func (f *fakeDialogs) RestorePlan(p interact.RestorePlan, answer func()) {
 }
 func (f *fakeDialogs) VerifyPlan(p interact.VerifyPlan, answer func()) {
 	f.verifyPlans = append(f.verifyPlans, p)
+	answer()
+}
+func (f *fakeDialogs) LockWait(text string, answer func()) {
+	f.lockWaits = append(f.lockWaits, text)
 	answer()
 }
 func (f *fakeDialogs) ConfirmStart(action string, answer func(bool, error)) {
@@ -95,15 +99,13 @@ func newTestUI(t *testing.T, d Dialogs) *UI {
 	return NewUI(b, d)
 }
 
-// The dialogs get the workflow's question as it is: output written in
-// between (log lines, notices) does not change it (refactoring 2.0 RF-26).
+// The dialogs get the workflow's question as it is (refactoring 2.0 RF-26).
 func TestUIPasswordPassesTheQuestionOn(t *testing.T) {
 	t.Parallel()
 	d := &fakeDialogs{password: func(interact.SecretQuestion) ([]byte, error) { return []byte("pw"), nil }}
 	u := newTestUI(t, d)
 	wrong := errors.New("Wrong password.")
 	retry := interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}}
-	fmt.Fprintln(u.Output(), "[2026-09-30 09:12:03] INFO  - a log line")
 	if _, err := u.Password(retry); err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +167,9 @@ func TestUIRestoreAndVerifyReachTheDialogs(t *testing.T) {
 	if len(d.restorePlans) != 1 || d.restorePlans[0].Destination != "E:/Restore" || len(d.verifyPlans) != 1 || d.verifyPlans[0].Bytes != 42 {
 		t.Fatalf("plans: restore %+v, verify %+v", d.restorePlans, d.verifyPlans)
 	}
+	if u.WaitingForLock("locked, waiting"); len(d.lockWaits) != 1 || d.lockWaits[0] != "locked, waiting" {
+		t.Fatalf("lock wait: %q", d.lockWaits)
+	}
 
 	d.confirmStart = false
 	if started, err := u.ConfirmStart("verification"); err != nil || started {
@@ -200,6 +205,34 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	}
 	if u.Bridge().LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.Bridge().TakeProgress().Done != 7 {
 		t.Fatal("log path or progress lost")
+	}
+}
+
+// TestUILogFailureReachesTheRun: the first problem with the log stays, the
+// run's lines are read from the copy in TEMP, and the machine keeps the
+// failure for the result card (RF-109).
+func TestUILogFailureReachesTheRun(t *testing.T) {
+	t.Parallel()
+	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
+	b := u.Bridge()
+	u.LogStarted("D:/Backups/2026-09-30_ABC123.log")
+	if b.LogFailure() != nil || b.RunLog() != "D:/Backups/2026-09-30_ABC123.log" {
+		t.Fatalf("before a failure: %+v, %q", b.LogFailure(), b.RunLog())
+	}
+	u.LogFailed(interact.LogFailure{Kind: interact.LogKept, Err: errors.New("access denied"), Kept: `C:\Temp\restoresafe-1.log`})
+	u.LogFailed(interact.LogFailure{Kind: interact.LogIncomplete})
+	if f := b.LogFailure(); f == nil || f.Kind != interact.LogKept {
+		t.Fatalf("failure %+v, want the first one", f)
+	}
+	if b.RunLog() != `C:\Temp\restoresafe-1.log` {
+		t.Fatalf("run log %q, want the copy in TEMP", b.RunLog())
+	}
+
+	var m Machine
+	m.Start(OpBackup)
+	m.Done(End{Err: errors.New("disk full"), LogPath: b.LogPath(), LogFailure: b.LogFailure()}, time.Now())
+	if r := m.Current(); r.LogFailure == nil || r.LogFailure.Kept != `C:\Temp\restoresafe-1.log` {
+		t.Fatalf("run %+v", r)
 	}
 }
 
