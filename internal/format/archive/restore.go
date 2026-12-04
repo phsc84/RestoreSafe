@@ -136,6 +136,10 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 	}
 }
 
+// testHookRestoreWriter, nil outside tests, wraps the file a restore writes,
+// so a test can make the destination fail like a full disk.
+var testHookRestoreWriter func(f io.Writer) io.Writer
+
 func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	hasher := sha256.New()
 	if r.verifyOnly {
@@ -156,7 +160,11 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	if err != nil {
 		return problem.Errorf("Failed to create file %q: %w.", p, err).WithRemedy("Check write permissions in the restore destination.")
 	}
-	_, copyErr := io.CopyBuffer(io.MultiWriter(f, hasher), content, r.buf)
+	var out io.Writer = f
+	if testHookRestoreWriter != nil {
+		out = testHookRestoreWriter(f)
+	}
+	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
 	closeErr := f.Close()
 	if copyErr != nil {
 		return fmt.Errorf("Failed to write file %q: %w", p, copyErr)

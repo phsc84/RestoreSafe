@@ -212,6 +212,53 @@ func (w *failingWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// fullDisk writes n bytes to w, then fails like a full disk.
+type fullDisk struct {
+	w io.Writer
+	n int
+}
+
+func (d *fullDisk) Write(p []byte) (int, error) {
+	if len(p) <= d.n {
+		d.n -= len(p)
+		return d.w.Write(p)
+	}
+	k, err := d.w.Write(p[:d.n])
+	d.n = 0
+	if err != nil {
+		return k, err
+	}
+	return k, errDiskFull
+}
+
+// A full disk during a restore (fault matrix in internal/e2e): the write
+// error ends the section, and no later file is created. The restore workflow
+// marks any such error INCOMPLETE (e2e TestDamagedSetIsRefused/bit in data).
+// Not parallel: it sets a test hook.
+func TestRestoreStopsWhenTheDestinationIsFull(t *testing.T) {
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "a.bin"), bytes.Repeat([]byte{7}, 200_000))
+	mustWrite(t, filepath.Join(src, "b.txt"), []byte("after a"))
+	m, tarData := build(t, src)
+	t.Cleanup(func() { testHookRestoreWriter = nil })
+
+	// At the first byte, and in the middle of a.bin.
+	for _, n := range []int{0, 100_000} {
+		testHookRestoreWriter = func(f io.Writer) io.Writer { return &fullDisk{w: f, n: n} }
+		dest := t.TempDir()
+		err := restore(t, m, tarData, dest, false)
+		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "Failed to write file") || !strings.Contains(err.Error(), "a.bin") {
+			t.Fatalf("destination full after %d bytes: expected the write error naming a.bin, got %v", n, err)
+		}
+		if fi, err := os.Stat(filepath.Join(dest, "a.bin")); err != nil || fi.Size() != int64(n) {
+			t.Errorf("destination full after %d bytes: a.bin should hold what was written, got %v", n, err)
+		}
+		if _, err := os.Stat(filepath.Join(dest, "b.txt")); !os.IsNotExist(err) {
+			t.Errorf("destination full after %d bytes: the restore must stop before b.txt, got %v", n, err)
+		}
+	}
+}
+
 func TestBuildTarStopsWhenTheOutputFails(t *testing.T) {
 	t.Parallel()
 

@@ -9,9 +9,10 @@
 //
 //	Fault                               Backup                                         Restore                                       Verify
 //	----------------------------------  ---------------------------------------------  --------------------------------------------  ----------------------------------------
-//	Disk full during a part             setwriter.TestWriteFailingInASecondPart-       not simulated: a write error ends the         –
-//	                                    RemovesAllParts (a write error after part 1;   restore like a damaged data section (bit in
-//	                                    a full disk fails the same writer)             data below): INCOMPLETE
+//	Disk full during a part             setwriter.TestWriteFailingInASecondPart-       archive.TestRestoreStopsWhenTheDestination-   –
+//	                                    RemovesAllParts (a write error after part 1;   IsFull (the write error ends the restore);
+//	                                    a full disk fails the same writer)             any such error is marked INCOMPLETE, as in
+//	                                                                                   TestDamagedSetIsRefused/bit in data
 //	Part deleted                        plan.TestFoldersUseNewestCompleteFullAsBase    TestDamagedSetIsRefused/part deleted          TestDamagedSetIsRefused/part deleted
 //	                                    (a broken set is never a base)
 //	Part truncated                      as above                                       TestDamagedSetIsRefused/part truncated        TestDamagedSetIsRefused/part truncated
