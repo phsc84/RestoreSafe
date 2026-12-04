@@ -115,8 +115,8 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 | ID | Check | Hints |
 |---|---|---|
 | YK-1 | **YubiKey** sits at the bottom of the sidebar, below a line, in modes 2 and 3, and in mode 1 while older backups need a YubiKey; it is hidden in mode 1 without such backups. Changing the mode and **Reload** while the page is shown switches to Settings | |
-| YK-1 | `Ctrl+4` opens the page while the item is shown, and does nothing while it is hidden; the arrow keys skip the hidden item | |
-| YK-3 | Plug the YubiKey in and pull it out with the page shown: within about half a second the hero and the Checks card follow, and "YubiKey connected" on the Keys card of Create backup too. **Check again** and `F5` check again | |
+| YK-1 | The arrow keys of the sidebar reach the item while it is shown and skip it while it is hidden | |
+| YK-3 | Plug the YubiKey in and pull it out with the page shown: within about half a second the hero and the Checks card follow, and "YubiKey connected" on the Keys card of Create backup too. **Check again** checks again | |
 | YK-4 | Checks card: Windows, YubiKey, FIDO2, Firmware and Your keys in the words of the summary in Technical details; the notes under Windows and YubiKey; icon, label and text on one line | |
 | YK-4 | Two YubiKeys connected: YubiKey in red ("2 connected…"), the hero on Create backup "More than one YubiKey is connected", **Back up now…** disabled; restore and verify still possible. Pulling one out ends it | Needs two YubiKeys (decision 12). |
 | YK-5 | **Test YubiKey…** with YubiKey keys: the PIN and one touch, then "Your YubiKey opens your backups" with the time, and Your keys "…: your YubiKey answered" | |
@@ -150,7 +150,7 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 
 | ID | Check | Hints |
 |---|---|---|
-| 3.2 | Keyboard only: `Ctrl+1` to `Ctrl+3`, `Ctrl+4` while the YubiKey page is in the sidebar, `Ctrl+B`, `F5`, Tab order on every page, `Enter` and `Esc` in every dialog, a full backup and restore without the mouse | |
+| 3.2 | Keyboard only: the sidebar with the arrow keys, Tab order on every page, `Enter` and `Esc` in every dialog, a full backup and restore without the mouse | |
 | 15 | Access keys are unique per page and dialog; hidden pages don't react to them | `Accessibility.ps1` |
 | 15 | Narrator: sidebar, hero state, card contents, list rows with status, step trail, progress, credential fields are announced in a sensible order | |
 

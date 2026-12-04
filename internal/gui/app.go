@@ -73,7 +73,6 @@ type app struct {
 	dpi     uint32
 	theme   *widget.Theme
 	page    int
-	modal   win32.HWND     // open credential dialog, if any
 	plan    *planDialog    // open Create backup window, if any
 	restore *restoreDialog // open Restore backup window, if any
 	verify  *verifyDialog  // open Verify window, if any
@@ -166,9 +165,6 @@ func Run(opts Options) error {
 			continue
 		}
 		if a.verify != nil && win32.IsDialogMessage(a.verify.win.hwnd, &msg) {
-			continue
-		}
-		if msg.Message == win32.WM_KEYDOWN && a.shortcut(msg.WParam) {
 			continue
 		}
 		if !win32.IsDialogMessage(a.hwnd, &msg) {

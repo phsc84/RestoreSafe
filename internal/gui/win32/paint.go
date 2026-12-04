@@ -224,8 +224,6 @@ func IsWindow(hwnd HWND) bool {
 const (
 	WM_ACTIVATEAPP = 0x001C
 	VK_TAB         = 0x09
-	VK_CONTROL     = 0x11
-	VK_F5          = 0x74
 	WS_THICKFRAME  = 0x00040000
 )
 

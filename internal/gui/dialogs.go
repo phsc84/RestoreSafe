@@ -198,7 +198,6 @@ func (a *app) runCredentialDialog(v view.CredentialDialog) credentialAnswer {
 	// A DPI change scales the controls in place: rebuilding would lose
 	// what was typed.
 	win.onDpi = func(old widget.Scale) { d.rescale(old, win.theme) }
-	a.modal = win.hwnd
 	win32.Enable(owner, false)
 	win32.ShowWindow(win.hwnd, win32.SW_SHOWNORMAL)
 	switch {
@@ -229,7 +228,6 @@ func (a *app) runCredentialDialog(v view.CredentialDialog) credentialAnswer {
 	win.destroy()
 	win32.DeleteObject(d.codeFont)
 	a.credential = nil
-	a.modal = 0
 	return credentialAnswer{values: d.values, ok: d.ok, link: d.linked}
 }
 

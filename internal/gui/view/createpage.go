@@ -99,7 +99,7 @@ type CreatePage struct {
 	Folders FoldersCard
 	Storage StorageCard
 	Keys    KeysCard
-	// Refresh takes a new snapshot of the machine (F5).
+	// Refresh takes a new snapshot of the machine.
 	Refresh Button
 }
 

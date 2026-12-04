@@ -132,26 +132,6 @@ func (a *app) restyleShell() {
 	a.shell.yubiKey.restyle()
 }
 
-// shortcut handles the keyboard shortcuts of GUI spec 3.2; it reports whether
-// it handled the key.
-func (a *app) shortcut(vk uintptr) bool {
-	if a.modal != 0 || a.plan != nil || a.restore != nil || a.verify != nil {
-		return false
-	}
-	ctrl := win32.KeyDown(win32.VK_CONTROL)
-	switch {
-	case ctrl && vk >= '1' && vk <= '4':
-		a.showPage(int(vk - '1')) // the YubiKey page only while it is visible
-	case ctrl && vk == 'B':
-		a.do(view.ActionBackUp)
-	case vk == win32.VK_F5:
-		a.do(view.ActionCheckAgain)
-	default:
-		return false
-	}
-	return true
-}
-
 // do runs the action of a button or link.
 func (a *app) do(action view.Action) {
 	switch action {

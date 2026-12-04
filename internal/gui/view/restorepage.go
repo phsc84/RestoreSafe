@@ -98,7 +98,7 @@ type RestorePage struct {
 	Lines     []InfoLine
 	Columns   []string
 	Groups    []RunGroup
-	// Refresh takes a new snapshot of the machine (F5), as on Create backup.
+	// Refresh takes a new snapshot of the machine, as on Create backup.
 	Refresh Button
 }
 
