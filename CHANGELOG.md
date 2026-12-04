@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.2] - 2026-12-04
 
 ### Changed
 - The README and the Create backup window, when it creates new keys, say that the logs next to your backups are not encrypted and which names they reveal: your source folders and every file or link that wasn't backed up.
