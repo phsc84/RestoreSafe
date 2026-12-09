@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.3] - Unreleased
+
+### Security
+- Built with Go 1.27.5, which fixes security issues in `encoding/json` (used by RestoreSafe) and other packages of the standard library.
+
+### Dependencies
+- Go 1.27.5 (was 1.27.4).
+- `golang.org/x/crypto` 0.61.0 (was 0.59.0).
+- `golang.org/x/sys` 0.51.0 (was 0.50.0).
+
 ## [2.1.2] - 2026-12-04
 
 ### Changed
