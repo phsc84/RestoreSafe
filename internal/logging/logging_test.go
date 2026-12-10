@@ -158,3 +158,33 @@ func TestCloseKeepsTheTempFileWhenTheLogCannotBeWritten(t *testing.T) {
 		t.Fatalf("a second Close reported %v", err)
 	}
 }
+
+// Until Close, the run's lines are in the file LivePath names, so a
+// frontend can show them while the run lasts; the log file gets them at
+// Close, and the live file is gone then.
+func TestLivePathHoldsTheLinesUntilClose(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "2026-12-10_X1PCDB.log")
+	l, err := logging.NewLogger(path, "info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Info("Backup started")
+	live := l.LivePath()
+	data, err := os.ReadFile(live)
+	if err != nil || !strings.Contains(string(data), "Backup started") {
+		t.Fatalf("live file %q: %q, %v", live, data, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the log file must not exist before Close: %v", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(live); !os.IsNotExist(err) {
+		t.Fatalf("the live file must be gone after Close: %v", err)
+	}
+	if (*logging.Logger)(nil).LivePath() != "" {
+		t.Fatal("a logger without a file has no live file")
+	}
+}

@@ -83,6 +83,16 @@ func NewLogger(logPath string, levelStr string) (*Logger, error) {
 	return logger, nil
 }
 
+// LivePath returns the file in TEMP that holds the run's lines until Close
+// appends them to the log file: what a frontend shows while the run lasts.
+// "" for a logger without a file.
+func (l *Logger) LivePath() string {
+	if l == nil {
+		return ""
+	}
+	return l.actualPath
+}
+
 // HasFile reports whether the logger writes a log file; a nil logger, the
 // logger of a run whose log file could not be opened, does not.
 func (l *Logger) HasFile() bool {

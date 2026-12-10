@@ -6,7 +6,6 @@ package gui
 
 import (
 	"context"
-	"fmt"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -327,7 +326,7 @@ func (a *app) open(path string, isFile bool) {
 		err = win32.ShellOpenWith(a.hwnd, "notepad.exe", `"`+path+`"`)
 	}
 	if err != nil {
-		win32.MessageBox(a.hwnd, fmt.Sprintf("Cannot open %s: %v", filepath.ToSlash(path), err), "RestoreSafe", win32.MB_OK|win32.MB_ICONERROR)
+		win32.MessageBox(a.hwnd, cannotOpen(path, err), "RestoreSafe", win32.MB_OK|win32.MB_ICONERROR)
 	}
 }
 

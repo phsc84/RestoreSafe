@@ -198,7 +198,7 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	if u.Bridge().FinalResult() != nil || u.Bridge().LogPath() != "" {
 		t.Fatal("a new operation has no result and no log")
 	}
-	u.LogStarted("D:/Backups/2026-09-30_ABC123.log")
+	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", `C:\Temp\restoresafe-1-2026-09-30_ABC123.log`)
 	u.Progress(interact.Progress{Item: "Docs", Done: 7})
 	u.ShowResult(interact.Result{Warnings: 2})
 	if r := u.Bridge().FinalResult(); r == nil || r.Warnings != 2 {
@@ -206,6 +206,9 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	}
 	if u.Bridge().LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.Bridge().TakeProgress().Done != 7 {
 		t.Fatal("log path or progress lost")
+	}
+	if path, live := u.Bridge().LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
+		t.Fatalf("live log %q, %q", path, live)
 	}
 }
 
@@ -216,7 +219,7 @@ func TestUILogFailureReachesTheRun(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
 	b := u.Bridge()
-	u.LogStarted("D:/Backups/2026-09-30_ABC123.log")
+	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", "")
 	if b.LogFailure() != nil || b.RunLog() != "D:/Backups/2026-09-30_ABC123.log" {
 		t.Fatalf("before a failure: %+v, %q", b.LogFailure(), b.RunLog())
 	}

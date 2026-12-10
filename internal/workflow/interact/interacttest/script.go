@@ -36,9 +36,11 @@ type Script struct {
 	RecoveryCodes []string
 	// Results are the results shown.
 	Results []interact.Result
-	// LogPath is the log file the workflow reported; LogFailures are the
-	// problems with it the workflow reported.
+	// LogPath is the log file the workflow reported, LiveLog the file in
+	// TEMP that holds the run's lines until it ends; LogFailures are the
+	// problems with the log file the workflow reported.
 	LogPath     string
+	LiveLog     string
 	LogFailures []interact.LogFailure
 	// LockWaits are the texts of WaitingForLock; OnLockWait, when set, is
 	// called after each, e.g. to cancel the wait.
@@ -161,8 +163,8 @@ func (s *Script) WaitingForLock(text string) {
 	}
 }
 
-// LogStarted records the log file.
-func (s *Script) LogStarted(path string) { s.LogPath = path }
+// LogStarted records the log file and its live copy.
+func (s *Script) LogStarted(path, live string) { s.LogPath, s.LiveLog = path, live }
 
 // LogFailed records a problem with the log file.
 func (s *Script) LogFailed(f interact.LogFailure) { s.LogFailures = append(s.LogFailures, f) }

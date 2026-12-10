@@ -54,7 +54,7 @@ func (u *UI) Bridge() *Bridge { return u.b }
 
 func (u *UI) Progress(p interact.Progress) { u.b.Progress(p) }
 func (u *UI) ShowResult(r interact.Result) { u.b.SetResult(r) }
-func (u *UI) LogStarted(path string)       { u.b.SetLogPath(path) }
+func (u *UI) LogStarted(path, live string) { u.b.SetLogPath(path, live) }
 
 func (u *UI) LogFailed(f interact.LogFailure) { u.b.SetLogFailure(f) }
 

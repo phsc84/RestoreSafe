@@ -28,6 +28,8 @@ type Bridge struct {
 	progPosted bool
 	result     *interact.Result
 	logPath    string
+	// liveLog is the file in TEMP with the run's lines until it ends.
+	liveLog    string
 	logFailure *interact.LogFailure
 }
 
@@ -151,11 +153,21 @@ func (b *Bridge) FinalResult() *interact.Result {
 	return b.result
 }
 
-// SetLogPath records the log file of the operation (interact.UI.LogStarted).
-func (b *Bridge) SetLogPath(path string) {
+// SetLogPath records the log file of the operation and the file in TEMP
+// that holds its lines until it ends (interact.UI.LogStarted).
+func (b *Bridge) SetLogPath(path, live string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.logPath = path
+	b.logPath, b.liveLog = path, live
+}
+
+// LiveLog returns the files that hold the operation's lines while it runs:
+// the log file, which may not exist yet or holds earlier runs' lines, and
+// the file in TEMP with this run's lines.
+func (b *Bridge) LiveLog() (path, live string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.logPath, b.liveLog
 }
 
 // LogPath returns the recorded log file, or "".

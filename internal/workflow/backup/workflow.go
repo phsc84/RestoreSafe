@@ -70,7 +70,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 		return err
 	}
 	defer job.CloseLog(u, log)
-	u.LogStarted(logPath)
+	u.LogStarted(logPath, log.LivePath())
 	for _, a := range cfg.Adjusted {
 		// The hero asks to fix the file (CONFIG_ADJUSTED); the log records
 		// which value each run used.

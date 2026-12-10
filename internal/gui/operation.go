@@ -233,8 +233,13 @@ func (a *app) runLogPath() string {
 }
 
 // showRunLog shows the log of the operation in the log window (GUI spec
-// BR-7), as it is when opened.
+// BR-7), as it is when opened: while it runs, its lines are still in TEMP.
 func (a *app) showRunLog() {
+	if a.run != nil && a.run.b.LogFailure() == nil {
+		path, live := a.run.b.LiveLog()
+		a.showLiveLog(a.hwnd, path, live, "")
+		return
+	}
 	a.showLog(a.hwnd, a.runLogPath(), "")
 }
 

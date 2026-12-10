@@ -28,6 +28,9 @@ func TestOpenSelectionConfirmAndUnlock(t *testing.T) {
 	if len(sel.Selected) != 1 || sel.First().Entry != fx.Entry || len(sel.Inventory) == 0 || sel.Warnings != 0 {
 		t.Fatalf("selection %+v", sel)
 	}
+	if u.LiveLog == "" || u.LiveLog != sel.Log.LivePath() {
+		t.Fatalf("the UI must learn the live file, got %q", u.LiveLog)
+	}
 	if u.LogPath != sel.LogPath || sel.LogPath != naming.LogFileName(fx.BackupDir, sel.First().Header.Date, naming.BackupID(sel.First().Header.RunID)) {
 		t.Fatalf("log %q, UI told %q", sel.LogPath, u.LogPath)
 	}

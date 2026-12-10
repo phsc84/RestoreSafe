@@ -56,7 +56,7 @@ func OpenSelection(ctx context.Context, u interact.UI, cfg *config.Config, backu
 	s := &Selection{BackupDir: backupDir, Inventory: infos, Selected: selected, LogPath: logPath, lock: lock, lockIssue: lockIssue, u: u}
 	s.Log = OpenLogger(cfg, logPath, u)
 	if s.Log.HasFile() {
-		u.LogStarted(logPath)
+		u.LogStarted(logPath, s.Log.LivePath())
 	} else {
 		s.Warnings++
 	}
