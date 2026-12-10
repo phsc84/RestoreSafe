@@ -103,6 +103,11 @@ const (
 
 	CW_USEDEFAULT = ^0x7fffffff
 
+	// Class styles: repaint the whole window when its width (H) or height
+	// (V) changes, not only the part a resize uncovers.
+	CS_VREDRAW = 0x0001
+	CS_HREDRAW = 0x0002
+
 	SW_SHOWNORMAL = 1
 
 	WM_DESTROY        = 0x0002
