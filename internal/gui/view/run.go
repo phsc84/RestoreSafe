@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
@@ -217,10 +218,22 @@ func RunFolders(r *flow.Run) map[string]FolderProgress {
 			states[f.Name] = FolderProgress{Text: folderWaiting, Tone: ToneSecondary, Badge: planBadge(f)}
 		}
 	}
+	// The type the backup wrote, which the plan's can differ from: a
+	// differential whose full backup can't be used becomes a full backup.
+	written := func(name string, e naming.BackupEntry) {
+		if s, ok := states[name]; ok && e.DirectoryName != "" {
+			s.Badge = badgeOf(e)
+			states[name] = s
+		}
+	}
 	for _, f := range r.Finished {
 		set(f.Name, fmt.Sprintf(folderDone, Size(f.Bytes)), ToneSuccess, GlyphCheck)
+		written(f.Name, f.Set)
 	}
 	p := r.Progress
+	if p.Phase == interact.PhaseBackingUp {
+		written(p.Item, p.Set)
+	}
 	if p.Phase != interact.PhaseBackingUp || p.Item == "" {
 		return states
 	}

@@ -3,6 +3,7 @@ package flow
 import (
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
@@ -156,7 +157,7 @@ func (r *Run) finishStep() {
 	case p.Total > 0:
 		bytes = p.Total
 	}
-	r.Finished = append(r.Finished, FolderDone{Name: p.Item, Bytes: bytes})
+	r.Finished = append(r.Finished, FolderDone{Name: p.Item, Bytes: bytes, Set: p.Set})
 }
 
 // FolderDone is a folder a backup has backed up or a restore restored.
@@ -165,6 +166,10 @@ type FolderDone struct {
 	// Bytes is the size of the backup set a backup wrote, or of the folder
 	// a restore read.
 	Bytes int64
+	// Set is the backup set a backup wrote, zero for a restore: a full
+	// backup where the plan named a differential whose full backup
+	// couldn't be used.
+	Set naming.BackupEntry
 }
 
 // CancelAction is what a click on Cancel does.

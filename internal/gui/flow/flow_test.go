@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -376,13 +377,14 @@ func TestMachineRecordsTheFoldersBackedUp(t *testing.T) {
 	m.Start(OpBackup)
 	m.Confirmed(now)
 	m.Progressed(interact.Progress{Phase: interact.PhaseUnlocking}, now)
-	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Docs", Done: 90, Total: 100}, now)
+	docs := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-09-30"}
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Docs", Set: docs, Done: 90, Total: 100}, now)
 	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 2, Count: 2, Item: "Pics", Done: 7}, now)
-	if f := m.Current().Finished; len(f) != 1 || f[0] != (FolderDone{"Docs", 100}) {
+	if f := m.Current().Finished; len(f) != 1 || f[0] != (FolderDone{Name: "Docs", Bytes: 100, Set: docs}) {
 		t.Fatalf("after the first folder: %+v", f)
 	}
 	m.Done(End{Result: &interact.Result{}}, now)
-	if f := m.Current().Finished; len(f) != 2 || f[1] != (FolderDone{"Pics", 7}) {
+	if f := m.Current().Finished; len(f) != 2 || f[1] != (FolderDone{Name: "Pics", Bytes: 7}) {
 		t.Fatalf("a successful run finishes its last folder: %+v", f)
 	}
 

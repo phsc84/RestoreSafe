@@ -394,7 +394,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 	if rep != nil {
 		total = archive.SourceSize(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher})
 	}
-	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Total: total}
+	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total}
 	stopReport := job.TrackProgress(rep, progress, &done)
 	defer func() {
 		if stopReport != nil {

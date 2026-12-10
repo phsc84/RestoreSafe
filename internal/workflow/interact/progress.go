@@ -1,5 +1,7 @@
 package interact
 
+import "github.com/phsc84/restoresafe/internal/format/naming"
+
 // Phase is the part of an operation that is running.
 type Phase int
 
@@ -33,6 +35,10 @@ type Progress struct {
 	// Written is the size of the backup set a backup step wrote, in its last
 	// report; 0 before, and for other operations.
 	Written int64
+	// Set is the backup set a backup step writes, as the step decided it: a
+	// differential the plan named becomes a full backup (DiffNumber 0) when
+	// its full backup can't be used. Zero for other operations.
+	Set naming.BackupEntry
 	// Phase is the part of the operation; Index and Count are the position
 	// of Item in it (1 of 3), both 0 when the phase has no items.
 	Phase        Phase

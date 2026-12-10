@@ -406,3 +406,51 @@ func TestVerifyBackupAfterWriteReportsCorruptPart(t *testing.T) {
 		t.Fatalf("expected backup files to be kept (%d), got %d", len(parts), len(remaining))
 	}
 }
+
+// recordProgress records the progress reports a Script drops.
+type recordProgress struct {
+	*interacttest.Script
+	reports *[]interact.Progress
+}
+
+func (r recordProgress) Progress(p interact.Progress) { *r.reports = append(*r.reports, p) }
+
+// A differential whose full backup is gone when the backup reaches it (the
+// owner deleted its files after the plan was shown) becomes a full backup,
+// and the progress says which set is written, so the window shows FULL, not
+// the plan's DIFF.
+func TestOperationRunReportsAFullBackupWhenTheBaseIsGone(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	env.run(t, "OPS010")
+	infos, err := catalog.Inventory(env.backupDir)
+	if err != nil || len(infos) != 1 {
+		t.Fatalf("inventory: %v, %d sets", err, len(infos))
+	}
+	base := infos[0]
+	for _, p := range base.Parts {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	log, out := testutil.NewLog(t, "info")
+	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+	op := &operation{cfg: env.cfg, log: log, logPath: env.logPath, backupDir: env.backupDir, date: "2026-06-01", runID: "OPS011", keySet: ks, master: master}
+	plans := map[string]*plan.Folder{env.sources[0].BackupName: {Base: &base, DiffNumber: 1, Reason: "the full backup is recent"}}
+	var reports []interact.Progress
+	if err := op.run(context.Background(), recordProgress{Script: &interacttest.Script{}, reports: &reports}, env.sources, plans); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out(), "cannot be used as base") {
+		t.Fatalf("the log must say why: %q", out())
+	}
+	var written []naming.BackupEntry
+	for _, p := range reports {
+		if p.Phase == interact.PhaseBackingUp {
+			written = append(written, p.Set)
+		}
+	}
+	if len(written) == 0 || written[len(written)-1].IsDiff() || written[len(written)-1].ChainID != "OPS011" {
+		t.Fatalf("the progress must name the full backup written, got %+v", written)
+	}
+}

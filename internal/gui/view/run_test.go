@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
@@ -147,5 +148,25 @@ func TestProgressCardWhilePlanning(t *testing.T) {
 	}
 	if f := RunFolders(m.Current()); f["Documents"].Badge.Text != "DIFF 4" || f["Pictures"].Badge.Text != "FULL" {
 		t.Fatalf("planned types %+v", f)
+	}
+}
+
+// A differential whose full backup can't be used when the backup reaches
+// it (deleted after the plan was shown) becomes a full backup: the folder's
+// row says so while it runs and when it is done, as the log does.
+func TestRunFoldersShowTheTypeTheBackupWrote(t *testing.T) {
+	t.Parallel()
+	m := &flow.Machine{}
+	m.Start(flow.OpBackup)
+	m.PlanShown(samplePlan())
+	m.Confirmed(planNow)
+	full := naming.BackupEntry{DirectoryName: "Documents", ChainID: "NEW123", Date: "2026-09-30"}
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Documents", Set: full, Done: 1, Total: 2}, planNow)
+	if f := RunFolders(m.Current()); f["Documents"].Badge.Text != "FULL" {
+		t.Fatalf("while it runs: %+v", f["Documents"])
+	}
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 2, Count: 2, Item: "Pictures", Done: 1, Total: 2}, planNow)
+	if f := RunFolders(m.Current()); f["Documents"].Badge.Text != "FULL" || f["Documents"].Glyph != GlyphCheck || f["Pictures"].Badge.Text != "FULL" {
+		t.Fatalf("once it is done: %+v", f)
 	}
 }
