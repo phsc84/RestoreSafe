@@ -37,7 +37,7 @@ func SelectionOf(p RestorePage, runID naming.BackupID, set string) ActionBar {
 				bar.Text = fmt.Sprintf(selectionLogOnly, capitalize(g.When))
 				return bar
 			}
-			bar.Text = fmt.Sprintf(selectionRun, g.When, folderPhrase(len(g.Rows)))
+			bar.Text = fmt.Sprintf(selectionRun, g.When, plural(len(g.Rows), folderOne, folderMany))
 			bar.What = g.When
 			unusable := ""
 			for _, row := range g.Rows {

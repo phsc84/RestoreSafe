@@ -171,7 +171,7 @@ func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, 
 		Cancel:  Button{Text: buttonCancel, Action: ActionCancel, Enabled: true},
 	}
 	if n > 0 {
-		v.Heading = fmt.Sprintf(restoreHeading, folderPhrase(n), when)
+		v.Heading = fmt.Sprintf(restoreHeading, plural(n, folderOne, folderMany), when)
 	}
 	if note := UnrestorableNote(choices); note != "" {
 		v.Issues = append(v.Issues, IssueLine{Text: note, Tone: ToneWarning, Glyph: GlyphWarning})

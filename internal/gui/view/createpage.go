@@ -158,7 +158,7 @@ func heroOf(s *health.Snapshot, cfg *config.Config, now time.Time) Hero {
 	p := problems[0]
 	h := problemHero(p, s, cfg, now, backUp)
 	if n := len(problems) - 1; n > 0 {
-		h.Line += more(n)
+		h.Line += plural(n, heroMoreOne, heroMore)
 	}
 	if slices.ContainsFunc(problems, func(p health.Problem) bool { return p.Status == interact.StatusError }) {
 		h.Tone, h.Glyph = ToneError, GlyphError
@@ -304,13 +304,6 @@ func faultWords(p health.Problem) string {
 	return faultDamaged
 }
 
-func more(n int) string {
-	if n == 1 {
-		return heroMoreOne
-	}
-	return fmt.Sprintf(heroMore, n)
-}
-
 func folderCount(s *health.Snapshot) string {
 	n := 0
 	for _, f := range s.Folders {
@@ -318,10 +311,7 @@ func folderCount(s *health.Snapshot) string {
 			n++
 		}
 	}
-	if n == 1 {
-		return folderOne
-	}
-	return fmt.Sprintf(folderMany, n)
+	return plural(n, folderOne, folderMany)
 }
 
 func newestRun(s *health.Snapshot) *catalog.BackupRunSummary {

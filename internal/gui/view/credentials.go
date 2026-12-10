@@ -204,8 +204,5 @@ func unlockError(a interact.Attempt) string {
 	if msg == "" {
 		return ""
 	}
-	if a.Left == 1 {
-		return msg + " " + attemptLeftOne
-	}
-	return msg + " " + fmt.Sprintf(attemptsLeft, a.Left)
+	return msg + " " + plural(a.Left, attemptLeftOne, attemptsLeft)
 }

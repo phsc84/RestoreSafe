@@ -118,7 +118,7 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 	default:
 		chains := keepAllChains
 		if cfg.RetentionKeep > 0 {
-			chains = fmt.Sprintf(keepNChains, chainCount(cfg.RetentionKeep))
+			chains = fmt.Sprintf(keepNChains, plural(cfg.RetentionKeep, chainOne, chainMany))
 		}
 		diffs := keepAllDiffs
 		if d.RetentionKeepDifferentials > 0 {
@@ -132,7 +132,7 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 	// Keeping everything is only the default when the file doesn't choose;
 	// say so, and what is recommended.
 	if slices.Contains(cfg.MissingKeys, "retention_keep") {
-		p.Retention.Rows[0].Value += fmt.Sprintf(keepDefault, chainCount(recommendedKeep))
+		p.Retention.Rows[0].Value += fmt.Sprintf(keepDefault, plural(recommendedKeep, chainOne, chainMany))
 	}
 	// A value Load replaced with a safe one: a warning to fix the file
 	// (CONFIG_ADJUSTED).

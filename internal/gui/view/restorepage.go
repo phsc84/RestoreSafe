@@ -167,15 +167,8 @@ func retentionLine(s *health.Snapshot, now time.Time) *InfoLine {
 	for _, g := range removalGroups(s.Retention) {
 		groups = append(groups, g.text(now))
 	}
-	text := fmt.Sprintf(nextRemoves, backupCount(len(s.Retention)), Size(bytes), strings.Join(groups, "; "))
+	text := fmt.Sprintf(nextRemoves, plural(len(s.Retention), oldBackupOne, oldBackupMany), Size(bytes), strings.Join(groups, "; "))
 	return &InfoLine{Text: text, Tone: ToneInfo, Glyph: GlyphInfo}
-}
-
-func chainCount(n int) string {
-	if n == 1 {
-		return chainOne
-	}
-	return fmt.Sprintf(chainMany, n)
 }
 
 // AddProblemHint adds a line to a successful result card when other backups
@@ -343,7 +336,7 @@ func keySetsByRun(s *health.Snapshot) map[naming.BackupID]time.Time {
 
 // runHeader words a run: "Today, 09:12 · 3 folders · 3.4 GB · 1 warning".
 func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, newKeys bool) (string, Tone, Glyph) {
-	parts := []string{capitalize(when), folderPhrase(folders), Size(bytes)}
+	parts := []string{capitalize(when), plural(folders, folderOne, folderMany), Size(bytes)}
 	tone, glyph := ToneNeutral, GlyphNone
 	if b := facts.Backup; b != nil {
 		switch {
@@ -353,11 +346,8 @@ func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, ne
 		case b.Result == logging.ResultFailed:
 			parts = append(parts, runPartFailed)
 			tone, glyph = ToneError, GlyphError
-		case b.Warnings == 1:
-			parts = append(parts, warningOne)
-			tone, glyph = ToneWarning, GlyphWarning
-		case b.Warnings > 1:
-			parts = append(parts, fmt.Sprintf(warningMany, b.Warnings))
+		case b.Warnings > 0:
+			parts = append(parts, plural(b.Warnings, warningOne, warningMany))
 			tone, glyph = ToneWarning, GlyphWarning
 		}
 	}

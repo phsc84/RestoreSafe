@@ -30,7 +30,7 @@ type VerifyPlanView struct {
 // folder filter left out.
 func VerifyPlanOf(p interact.VerifyPlan, what string, hidden int, now time.Time) VerifyPlanView {
 	v := VerifyPlanView{
-		Heading: fmt.Sprintf(verifyHeading, folderPhrase(len(p.Sets)), what),
+		Heading: fmt.Sprintf(verifyHeading, plural(len(p.Sets), folderOne, folderMany), what),
 		Folders: Table{Name: PlanColumnFolder, Columns: []Column{
 			{Title: PlanColumnFolder, Fill: true}, {Title: PlanColumnType, Width: 80}, {Title: PlanColumnAbout, Width: 80, Right: true},
 		}},

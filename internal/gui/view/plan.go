@@ -67,7 +67,7 @@ type BackupPlanView struct {
 func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg *config.Config, now time.Time) BackupPlanView {
 	v := BackupPlanView{
 		Title:   planTitle,
-		Heading: fmt.Sprintf(planHeading, folderPhrase(backedUpCount(p)), Path(p.BackupDir)),
+		Heading: fmt.Sprintf(planHeading, plural(backedUpCount(p), folderOne, folderMany), Path(p.BackupDir)),
 		Space:   spaceLine(p),
 		Unlock:  PlanLine{Label: planUnlock, Text: unlockText(p.Keys)},
 		Details: Button{Text: linkShowDetails, Action: ActionShowDetails, Enabled: true},
@@ -160,6 +160,15 @@ func pick(n int, one, many string) string {
 	return many
 }
 
+// plural returns one for n == 1, else many with n: plural(n, folderOne,
+// folderMany) is "1 folder" or "3 folders".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
+}
+
 // backedUpCount counts the folders the plan backs up.
 func backedUpCount(p interact.BackupPlan) int {
 	n := 0
@@ -169,13 +178,6 @@ func backedUpCount(p interact.BackupPlan) int {
 		}
 	}
 	return n
-}
-
-func folderPhrase(n int) string {
-	if n == 1 {
-		return folderOne
-	}
-	return fmt.Sprintf(folderMany, n)
 }
 
 // spaceLine compares the space the run needs with the free space; the
@@ -245,9 +247,9 @@ func afterwards(p interact.BackupPlan, cfg *config.Config, now time.Time) (PlanL
 	case len(groups) == 0:
 		parts = append(parts, keptText(cfg))
 	case p.VerifyAfter:
-		parts = append(parts, fmt.Sprintf(afterRemoveIfOK, backupCount(len(p.Removes)), Size(total)))
+		parts = append(parts, fmt.Sprintf(afterRemoveIfOK, plural(len(p.Removes), oldBackupOne, oldBackupMany), Size(total)))
 	default:
-		parts = append(parts, fmt.Sprintf(afterRemove, backupCount(len(p.Removes)), Size(total)))
+		parts = append(parts, fmt.Sprintf(afterRemove, plural(len(p.Removes), oldBackupOne, oldBackupMany), Size(total)))
 	}
 	line.Text = strings.Join(parts, " ")
 	var lines []string
@@ -268,13 +270,6 @@ func keptText(cfg *config.Config) string {
 		return fmt.Sprintf(afterKeepChains, cfg.RetentionKeep)
 	}
 	return afterNothing
-}
-
-func backupCount(n int) string {
-	if n == 1 {
-		return oldBackupOne
-	}
-	return fmt.Sprintf(oldBackupMany, n)
 }
 
 // removal is the part of one chain that retention removes.
