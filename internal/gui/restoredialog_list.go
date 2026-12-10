@@ -80,7 +80,7 @@ func (w *restoreDialog) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		switch {
 		case !f.Enabled:
 			cd.ClrText = uint32(pal.TextSecondary)
-		case cd.SubItem == 1 && !selected:
+		case cd.SubItem == 1:
 			return win32.CDRF_NOTIFYPOSTPAINT
 		case cd.SubItem == 3 && !selected:
 			if c, ok := w.view.Checks[f.Set]; ok && w.choices.Checked[f.Set] {
@@ -91,10 +91,7 @@ func (w *restoreDialog) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		}
 		return win32.CDRF_DODEFAULT
 	case win32.CDDS_ITEMPOSTPAINT | win32.CDDS_SUBITEM:
-		cell := win32.ListSubItemRect(w.list, int(cd.ItemSpec), 1)
-		widget.FillRect(cd.HDC, cell, pal.Surface)
-		fore, back := badgeColors(pal, f.Badge.Kind)
-		widget.DrawBadge(cd.HDC, t, cell, f.Badge.Text, fore, back)
+		drawBadgeCell(cd.HDC, t, w.list, int(cd.ItemSpec), 1, f.Badge)
 	}
 	return win32.CDRF_DODEFAULT
 }

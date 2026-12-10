@@ -221,19 +221,14 @@ func (tb *table) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		}
 		c := r.Cells[col]
 		cd.ClrText = uint32(toneColor(pal, c.Tone))
-		if c.Badge != nil && win32.ListSelected(tb.hwnd) != int(cd.ItemSpec) {
-			// The selection highlight shows the badge's text.
+		if c.Badge != nil {
 			return win32.CDRF_NOTIFYPOSTPAINT
 		}
 	case win32.CDDS_ITEMPOSTPAINT | win32.CDDS_SUBITEM:
 		if !ok || col >= len(r.Cells) || r.Cells[col].Badge == nil {
 			return win32.CDRF_DODEFAULT
 		}
-		b := r.Cells[col].Badge
-		cell := win32.ListSubItemRect(tb.hwnd, int(cd.ItemSpec), col)
-		widget.FillRect(cd.HDC, cell, pal.Surface)
-		fore, back := badgeColors(pal, b.Kind)
-		widget.DrawBadge(cd.HDC, t, cell, b.Text, fore, back)
+		drawBadgeCell(cd.HDC, t, tb.hwnd, int(cd.ItemSpec), col, *r.Cells[col].Badge)
 	}
 	return win32.CDRF_DODEFAULT
 }
