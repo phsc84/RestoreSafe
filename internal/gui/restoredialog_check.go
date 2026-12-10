@@ -9,8 +9,8 @@ import (
 
 // startCheck checks the choices after delayMs, or now.
 func (w *restoreDialog) startCheck(delayMs uint32) {
-	w.plan, w.checkErr, w.planErr = nil, nil, nil
-	w.checking = true
+	w.choices.Plan, w.choices.Err, w.planErr = nil, nil, nil
+	w.choices.Checking = true
 	w.checkSeq++
 	if delayMs > 0 {
 		win32.SetTimer(w.win.hwnd, checkTimerID, delayMs)
@@ -24,13 +24,15 @@ func (w *restoreDialog) startCheck(delayMs uint32) {
 // free space may be on a slow drive.
 func (w *restoreDialog) runCheck() {
 	a := w.a
-	if v := view.RestoreViewOf(w.folders, w.checked, w.when, w.dest, nil, nil, false); v.Hint != "" && !v.Checking {
+	unchecked := w.choices
+	unchecked.Plan, unchecked.Err, unchecked.Checking = nil, nil, false
+	if v := view.RestoreViewOf(unchecked); v.Hint != "" && !v.Checking {
 		// Nothing to check yet: no folder checked, an empty or relative path.
-		w.checking = false
+		w.choices.Checking = false
 		w.update()
 		return
 	}
-	seq, dest, sets := w.checkSeq, w.dest, view.Chosen(w.folders, w.checked)
+	seq, dest, sets := w.checkSeq, w.choices.Dest, view.Chosen(w.choices.Folders, w.choices.Checked)
 	cfg, backupDir, infos := a.opts.Config, a.backupDir, a.snapshot.Sets
 	go func() {
 		plan, err := restore.PlanDestination(cfg, backupDir, infos, sets, dest)
@@ -55,12 +57,12 @@ func (w *restoreDialog) destChecked(c *destCheck) {
 	if c == nil || c.seq != w.checkSeq || w.starting {
 		return
 	}
-	w.checking = false
+	w.choices.Checking = false
 	if c.err != nil {
-		w.plan, w.checkErr = nil, c.err
+		w.choices.Plan, w.choices.Err = nil, c.err
 	} else {
 		plan := c.plan
-		w.plan, w.checkErr = &plan, nil
+		w.choices.Plan, w.choices.Err = &plan, nil
 	}
 	w.update()
 }
@@ -69,7 +71,7 @@ func (w *restoreDialog) destChecked(c *destCheck) {
 // check.
 func (w *restoreDialog) setPlan(p interact.RestorePlan) {
 	w.checkSeq++ // a check still running is older
-	w.plan, w.checkErr, w.checking = &p, nil, false
+	w.choices.Plan, w.choices.Err, w.choices.Checking = &p, nil, false
 	w.lockWait = ""
 	w.update()
 }

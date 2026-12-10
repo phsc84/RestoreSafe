@@ -65,7 +65,7 @@ func (w *restoreDialog) layout() {
 // listHeights returns the table's height in pixels as its rows (up to
 // restoreMaxRows) or the splitter want it, and the least it shows.
 func (w *restoreDialog) listHeights() (want, least int32) {
-	n := max(len(w.folders), 1)
+	n := max(len(w.choices.Folders), 1)
 	least = w.rowsHeight(min(n, tableMinRows))
 	want = w.rowsHeight(min(n, restoreMaxRows))
 	if w.listHeight > 0 {

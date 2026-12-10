@@ -18,12 +18,12 @@ func (w *restoreDialog) buildList() {
 	win32.SetAccessibleName(lv, view.PlanColumnFolder)
 	w.list = lv
 	w.filling = true
-	for i, f := range w.folders {
+	for i, f := range w.choices.Folders {
 		item := win32.ListAddItem(lv, f.Folder, uintptr(i+1))
 		win32.ListSetText(lv, item, 1, f.Badge.Text)
 		win32.ListSetText(lv, item, 2, f.About)
 		win32.ListSetText(lv, item, 3, view.CheckNone)
-		win32.ListSetChecked(lv, item, f.Enabled && w.checked[f.Set])
+		win32.ListSetChecked(lv, item, f.Enabled && w.choices.Checked[f.Set])
 	}
 	w.filling = false
 }
@@ -39,15 +39,15 @@ func (w *restoreDialog) notify(hdr *win32.NMHdr) uintptr {
 			return 0
 		}
 		i := int(win32.ListParam(w.list, int(n.Item))) - 1
-		if (n.NewState^n.OldState)&win32.LVIS_STATEIMAGEMASK != 0 && i >= 0 && i < len(w.folders) {
-			f := w.folders[i]
+		if (n.NewState^n.OldState)&win32.LVIS_STATEIMAGEMASK != 0 && i >= 0 && i < len(w.choices.Folders) {
+			f := w.choices.Folders[i]
 			checked := win32.ListChecked(w.list, int(n.Item))
 			if checked && !f.Enabled {
 				win32.ListSetChecked(w.list, int(n.Item), false)
 				return 0
 			}
-			if w.checked[f.Set] != checked {
-				w.checked[f.Set] = checked
+			if w.choices.Checked[f.Set] != checked {
+				w.choices.Checked[f.Set] = checked
 				w.startCheck(0)
 			}
 		}
@@ -69,10 +69,10 @@ func (w *restoreDialog) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		return win32.CDRF_NOTIFYSUBITEMDRAW
 	}
 	i := int(cd.ItemParam) - 1
-	if i < 0 || i >= len(w.folders) {
+	if i < 0 || i >= len(w.choices.Folders) {
 		return win32.CDRF_DODEFAULT
 	}
-	f := w.folders[i]
+	f := w.choices.Folders[i]
 	selected := win32.ListSelected(w.list) == int(cd.ItemSpec)
 	switch cd.DrawStage {
 	case win32.CDDS_ITEMPREPAINT | win32.CDDS_SUBITEM:
@@ -83,7 +83,7 @@ func (w *restoreDialog) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		case cd.SubItem == 1 && !selected:
 			return win32.CDRF_NOTIFYPOSTPAINT
 		case cd.SubItem == 3 && !selected:
-			if c, ok := w.view.Checks[f.Set]; ok && w.checked[f.Set] {
+			if c, ok := w.view.Checks[f.Set]; ok && w.choices.Checked[f.Set] {
 				cd.ClrText = uint32(toneColor(pal, c.Tone))
 			} else {
 				cd.ClrText = uint32(pal.TextSecondary)

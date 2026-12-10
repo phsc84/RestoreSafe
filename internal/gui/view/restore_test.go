@@ -61,7 +61,7 @@ func TestRestorePointAndFolders(t *testing.T) {
 		t.Fatalf("chosen %v: a disabled folder does not count", got)
 	}
 	// The folder that can't be restored is named above the other issues.
-	v := RestoreViewOf([]FolderChoice{*pics, *docsDiff}, map[naming.BackupEntry]bool{pics.Set: true}, "today, 09:12", "", nil, nil, false)
+	v := RestoreViewOf(RestoreChoices{Folders: []FolderChoice{*pics, *docsDiff}, Checked: map[naming.BackupEntry]bool{pics.Set: true}, When: "today, 09:12"})
 	if len(v.Issues) != 1 || v.Issues[0].Tone != ToneWarning || !strings.Contains(v.Issues[0].Text, "Docs can't be restored") {
 		t.Fatalf("issues %+v", v.Issues)
 	}
@@ -83,7 +83,7 @@ func TestRestoreView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := RestoreViewOf(choices, checked, "today, 09:12", dest, &plan, nil, false)
+	v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today, 09:12", Dest: dest, Plan: &plan})
 	if v.Heading != "Restore 2 folders from the backup of today, 09:12" || !v.Start.Enabled || v.Start.Text != "&Start" || v.Cancel.Text != "Cancel" || v.Hint != "" || len(v.Issues) != 0 {
 		t.Fatalf("free destination %+v", v)
 	}
@@ -104,7 +104,7 @@ func TestRestoreView(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, sets, dest)
-	v = RestoreViewOf(choices, checked, "today, 09:12", dest, &plan, nil, false)
+	v = RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today, 09:12", Dest: dest, Plan: &plan})
 	var docs naming.BackupEntry
 	for _, c := range choices {
 		if c.Folder == "Docs" {
@@ -124,25 +124,25 @@ func TestRestoreView(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, sets, dest)
-	v = RestoreViewOf(choices, checked, "today, 09:12", dest, &plan, nil, false)
+	v = RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today, 09:12", Dest: dest, Plan: &plan})
 	if v.Start.Enabled || v.Checks[docs].Text != "Already exists" || !strings.Contains(v.Tips[docs], `Docs (incomplete)`) {
 		t.Fatalf("a leftover (incomplete) folder blocks Start and is named: %+v", v)
 	}
 
 	// Hints while there is nothing to check.
 	none := map[naming.BackupEntry]bool{}
-	if v := RestoreViewOf(choices, none, "today, 09:12", dest, nil, nil, false); v.Heading != "Restore from the backup of today, 09:12" || v.Hint != "Choose at least one folder." || v.Start.Enabled {
+	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: none, When: "today, 09:12", Dest: dest}); v.Heading != "Restore from the backup of today, 09:12" || v.Hint != "Choose at least one folder." || v.Start.Enabled {
 		t.Fatalf("nothing checked %+v", v)
 	}
 	for _, tc := range []struct{ dest, hint string }{{"", "Enter or browse"}, {`Restore`, "full path"}} {
-		if v := RestoreViewOf(choices, checked, "today", tc.dest, nil, nil, false); v.Start.Enabled || !strings.Contains(v.Hint, tc.hint) {
+		if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: tc.dest}); v.Start.Enabled || !strings.Contains(v.Hint, tc.hint) {
 			t.Fatalf("%q: %+v", tc.dest, v)
 		}
 	}
-	if v := RestoreViewOf(choices, checked, "today", dest, nil, nil, true); !v.Checking || v.Start.Enabled || v.Hint != "Checking…" || v.HintTone != ToneSecondary {
+	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: dest, Checking: true}); !v.Checking || v.Start.Enabled || v.Hint != "Checking…" || v.HintTone != ToneSecondary {
 		t.Fatalf("while checking %+v", v)
 	}
-	if v := RestoreViewOf(choices, checked, "today", dest, nil, problem.New("No access.").WithRemedy("Check the path."), false); v.HintTone != ToneError || v.Hint != "No access. Check the path." || v.Start.Enabled {
+	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: dest, Err: problem.New("No access.").WithRemedy("Check the path.")}); v.HintTone != ToneError || v.Hint != "No access. Check the path." || v.Start.Enabled {
 		t.Fatalf("check failed %+v", v)
 	}
 	checkWriting(t, v)

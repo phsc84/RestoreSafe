@@ -158,10 +158,25 @@ type RestoreView struct {
 // CheckNone is the Check cell of a folder that isn't checked.
 const CheckNone = "-"
 
-// RestoreViewOf words the choices: the run's folders, which are checked,
-// the run's date when, the destination dest and its check (plan, or err
-// why there is none; checking while it runs).
-func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, when, dest string, plan *interact.RestorePlan, err error, checking bool) RestoreView {
+// RestoreChoices are what the Restore backup window holds and words: the
+// run's folders and which are checked, the run's date, the destination, and
+// the check of them.
+type RestoreChoices struct {
+	Folders []FolderChoice
+	Checked map[naming.BackupEntry]bool
+	// When is the run's date, e.g. "today, 09:12"; Dest the destination as
+	// typed.
+	When, Dest string
+	// Plan is the check of the choices (restore.PlanDestination), Err why
+	// there is none, and Checking is set while it runs.
+	Plan     *interact.RestorePlan
+	Err      error
+	Checking bool
+}
+
+// RestoreViewOf words the choices c.
+func RestoreViewOf(c RestoreChoices) RestoreView {
+	choices, checked, when, dest, plan, err, checking := c.Folders, c.Checked, c.When, c.Dest, c.Plan, c.Err, c.Checking
 	n := len(Chosen(choices, checked))
 	v := RestoreView{
 		Heading: fmt.Sprintf(restoreHeadingNone, when),
