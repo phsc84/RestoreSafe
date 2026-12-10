@@ -82,7 +82,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | RW-9 | Progress and result show only on the card at the top of Restore backup, as for Verify; no window stays in front during the restore | |
 | RW-8 | Full and differential restore; restored files compared byte for byte with the sources, including timestamps and attributes | The smoke test compares hashes; timestamps and attributes by hand. |
 | RW-8 | Restore of a backup with skipped files: amber lines "not in this backup" and "older version" | Needs a differential made while a file was held open. |
-| RW-8 | `Damaged`, and a restore of about 1 GB cancelled halfway: "Restore incomplete" in red, naming the folder; Explorer shows `<name> (incomplete)` and no folder under the final name; a completed restore leaves `<name>` only | |
+| RW-8 | `Damaged`: "Restore incomplete" in red, naming the folder; a restore of about 1 GB cancelled halfway: "Restore cancelled", neutral (BR-7), naming the folder as partial; in both cases Explorer shows `<name> (incomplete)` and no folder under the final name; a completed restore leaves `<name>` only | |
 | CR-1 | Restore unlocked with the recovery code only | |
 
 ## 5. Cancel and close
