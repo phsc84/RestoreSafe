@@ -44,6 +44,7 @@ Every item in the order of the phases (section "Phases"); the details are in the
 | | RF-100 | P3 | One way to draw table cells | Open |
 | | RF-101 | P2 | Pages laid out on a stack | Open |
 | 6. Title bar | RF-130 | P3 | The title bar takes the sidebar's color (SPEC-modernization Part B) | Open |
+| 7. Dependencies (2.2.0) | RF-131 | P3 | yaml v3 to v4 (`go.yaml.in/yaml/v4`) | Open |
 
 ## 1. Purpose
 
@@ -325,6 +326,14 @@ Acceptance: the AST test of SPEC-modernization A.4 (the three wrappers carry the
 Change: SPEC-modernization TB-1 to TB-6 and B.2: `DwmSetWindowAttribute` in `win32` (pointer converted in the `Proc.Call`, PA-4), `widget.ApplyFrame`, called where the windows are created after phase 5 and again when high contrast is switched. GUI spec 3.1 Theme row, GUIDE-gui-test rows of B.3, CHANGELOG (B.4).
 Acceptance: the automated test of B.3 (palette colors in light, the default in high contrast, through a fake of the DWM call). **Owner, before the release that ships it:** the manual tests of B.3: every window opens with the light-gray title bar without a flash; high contrast on and off with a dialog open; the accent-color-on-title-bars setting; 100 %, 150 % and 200 % and moving between monitors. About 20 to 30 minutes.
 
+**RF-131 (P3) yaml v3 to v4.** Added 2026-12-10 (owner). Evidence: `go.mod` requires `go.yaml.in/yaml/v3` v3.0.6. With go-yaml v4.0.0 (December 2026), v3 is frozen and gets security fixes only; bug fixes and new features go into v4 (`go.yaml.in/yaml/v4`). RestoreSafe uses little of the package: `internal/config` (`config.go`, `keys.go`, `keys_test.go`) parses into a `yaml.Node` with `yaml.Unmarshal`, decodes with `Node.Decode`, and walks the nodes (`Kind`, `Style&FlowStyle`, `Line`, `Column`, `Content`). It writes no YAML through the package (`Update`, GUI spec ST-10, edits lines and takes comments from `config-SAMPLE.yaml` by line), has no `UnmarshalYAML` hook, no `KnownFields` (gone with RF-110) and no assertion on `*yaml.TypeError`, so the breaking points of the v3-to-v4 migration guide (node-based unmarshalers, dump formatting, `*yaml.LoadErrors`) don't apply.
+Change:
+- Import path `go.yaml.in/yaml/v4` in the three files; `go get go.yaml.in/yaml/v4@v4.0.0`, `go mod tidy`; `go.yaml.in/yaml/v3` leaves `go.mod` (it may stay in the graph through a test dependency).
+- Keep the classic `Unmarshal`; no move to `Load`. In v4, `Unmarshal` is `Load` with `WithV3Defaults()` and the legacy handling of content after the document, so a file with a second document (`---`) loads as today. `Load` would reject it: a user-visible change, which standing constraint 2 rules out for a refactoring item.
+- `syntaxError` keeps matching both spellings: v4's scanner says "did not find expected hexadecimal number", which the existing `hexadecimal number` branch already matches (the `hexdecimal` branch can go if no v4 path still uses it).
+Acceptance: `go test -race ./internal/config` including the fuzz seeds, the whole suite and e2e unchanged; `go mod tidy -diff`, `govulncheck`, staticcheck clean. Compare the messages for a few broken files before and after (tab indentation, a missing colon, a Windows path with backslashes in double quotes, a string for an integer setting, a second document): the backslash hint still appears, and any change in yaml's wording is named in the CHANGELOG. `retiredLines`, `lastLine` and `sampleComments` depend on node line numbers, and with them `Update`: the cases of `keys_test.go` cover them; an `Update` of an old file is also checked by hand. Manual: start with `config-SAMPLE.yaml`, with a file holding a retired key (notice), and with a broken file (error with remedy).
+Changelog, only if a message changed: `2.2.0 — Changed: the YAML library is go-yaml v4; error messages for an invalid config.yaml are worded differently.`
+
 ## Phases
 
 | Phase | Items | When | Why then |
@@ -336,6 +345,7 @@ Acceptance: the automated test of B.3 (palette colors in light, the default in h
 | 4. Workflows and view | RF-103, RF-104, RF-105 | After phase 3 | Small structural changes in tested packages; RF-105 gives the Restore backup window the value phase 5 builds on. |
 | 5. The window | RF-102, RF-98, RF-99, RF-100, RF-101 | Last, one item per commit, each followed by the GUI scripts and the rows it names | The largest diffs, in the package with the least coverage, so they come after the safety net of phase 2 and don't conflict with the fixes. RF-102 first (it touches the code RF-119 changed), then the plan window (RF-98), the table sizer (RF-99) and the cell drawing (RF-100), which the pages (RF-101) use. |
 | 6. Title bar | RF-130 | After phase 5 (owner, 2026-12-04) | A visible change, not a restructuring, taken into this round because it is small and touches the same code: it hooks into the creation of every window, which RF-98 and RF-101 gather in fewer places; done before them, phase 5 would carry it through every rewrite. |
+| 7. Dependencies | RF-131 | Before 2.2.0 is released, in a commit of its own, not mixed with the KDF feature (SPEC-kdf) | v3 gets no more bug fixes; doing it before the release keeps 2.2.0 on a maintained YAML parser, and a commit of its own keeps a changed error message traceable to the update. Independent of phases 2 to 6. |
 
 Each phase ends with the baseline commands of SPEC-refactoring section 4 and their results in this plan (SPEC-refactoring 7).
 
