@@ -37,12 +37,18 @@ const (
 // credentialDialog is the open credential dialog (GUI spec 9); the GUI shows
 // at most one at a time.
 type credentialDialog struct {
-	win      *dialogWindow
+	win *dialogWindow
+	// v is what the dialog shows; its Code is the secret Copy copies.
+	v        view.CredentialDialog
+	st       *stack
 	edits    []win32.HWND
 	fields   []view.Field
 	values   [][]byte
 	code     win32.HWND
 	codeFont windows.Handle
+	// The buttons and the checkbox; cancel, copyButton and check are 0
+	// when the dialog has none.
+	okButton, cancel, copyButton, check win32.HWND
 	// copied is the clipboard's sequence number after Copy put the code
 	// on it, 0 while it didn't.
 	copied   uint32
@@ -90,89 +96,77 @@ func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswe
 	if err != nil {
 		return credentialAnswer{}, false
 	}
-	t = win.theme
-	s := t.Scale
-	pal := t.Palette
-	d := &credentialDialog{win: win, fields: v.Fields, open: true}
+	d := &credentialDialog{win: win, v: v, fields: v.Fields, open: true}
 	a.credential = d
-	var copyButton, okButton, check win32.HWND
-	// checked is whether OK may close the dialog: the checkbox, if any, is
-	// ticked. OK is disabled until then, and Enter does nothing.
-	checked := func() bool { return check == 0 || win32.IsChecked(check) }
-	win.onCommand = func(id uint16) {
-		switch id {
-		case idCredentialOK:
-			if !checked() {
-				return
-			}
-			d.close(true)
-		case idCredentialCheck:
-			win32.Enable(okButton, checked())
-		case idCredentialCancel, win32.IDCANCEL:
-			d.close(false)
-		case idCredentialLink:
-			d.linked = true
-			d.close(false)
-		case idCredentialCopy:
-			// Into a password manager, say; out of the clipboard history.
-			if seq, err := win32.CopySecret(win.hwnd, v.Code); err == nil {
-				d.copied = seq
-				win32.SetText(copyButton, view.ButtonCopied)
-			}
-		}
-	}
+	win.onCommand = d.command
 	win.defID = func() uint16 {
-		if checked() {
+		if d.checked() {
 			return idCredentialOK
 		}
 		return 0
 	}
+	// A DPI change scales the controls in place: rebuilding would lose
+	// what was typed.
+	win.onDpi = func(old widget.Scale) { d.rescale(old, win.theme) }
+	d.build()
+	d.layout()
+	d.run(owner)
+	win.destroy()
+	win32.DeleteObject(d.codeFont)
+	a.credential = nil
+	return credentialAnswer{values: d.values, ok: d.ok, link: d.linked}, d.invalid
+}
 
-	panel := win.panel
+// checked is whether OK may close the dialog: the checkbox, if any, is
+// ticked. OK is disabled until then, and Enter does nothing.
+func (d *credentialDialog) checked() bool { return d.check == 0 || win32.IsChecked(d.check) }
+
+// command handles the dialog's buttons, checkbox and link.
+func (d *credentialDialog) command(id uint16) {
+	switch id {
+	case idCredentialOK:
+		if !d.checked() {
+			return
+		}
+		d.close(true)
+	case idCredentialCheck:
+		win32.Enable(d.okButton, d.checked())
+	case idCredentialCancel, win32.IDCANCEL:
+		d.close(false)
+	case idCredentialLink:
+		d.linked = true
+		d.close(false)
+	case idCredentialCopy:
+		// Into a password manager, say; out of the clipboard history.
+		if seq, err := win32.CopySecret(d.win.hwnd, d.v.Code); err == nil {
+			d.copied = seq
+			win32.SetText(d.copyButton, view.ButtonCopied)
+		}
+	}
+}
+
+// build creates the dialog's controls in the order they show: the intro
+// and hint, the code to store, the checkbox, the fields, the error, the
+// link and the note, then the buttons.
+func (d *credentialDialog) build() {
+	v, t, panel := d.v, d.win.theme, d.win.panel
+	s, pal := t.Scale, t.Palette
 	st := newStack(t, panel, s.Px(credentialWidth-2*credentialMargin))
+	d.st = st
 	st.para(v.Intro, widget.TextBody, pal.Text, view.GlyphNone)
 	if v.Hint != "" {
 		st.gap(4)
 		st.para(v.Hint, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
 	}
 	if v.Code != nil {
-		st.gap(12)
-		font, err := codeFont(uint32(s))
-		if err == nil {
-			d.codeFont = font
-		}
-		// A static control: the code is copied only with the Copy button
-		// (GUI spec 13.3). SetSecretText zeroes its UTF-16 copy; the control
-		// keeps its own until the window is destroyed.
-		h, _ := win32.CreateWindow(0, "STATIC", "", win32.WS_CHILD|win32.WS_VISIBLE|win32.SS_NOPREFIX|win32.SS_CENTER, 0, 0, 0, 0, panel.HWND(), 0)
-		panel.Adopt(h)
-		win32.SetSecretText(h, v.Code)
-		if font != 0 {
-			win32.SetFont(h, font)
-		}
-		d.code = h
-		st.row(codeLineHeight, cell{hwnd: h, fill: true})
-		st.gap(8)
+		d.buildCode()
 	}
 	if v.Check != "" {
 		st.gap(4)
-		check = panel.Checkbox(v.Check, idCredentialCheck)
-		st.row(checkLineHeight, cell{hwnd: check, fill: true})
+		d.check = panel.Checkbox(v.Check, idCredentialCheck)
+		st.row(checkLineHeight, cell{hwnd: d.check, fill: true})
 	}
-	for _, f := range v.Fields {
-		st.gap(10)
-		st.row(fieldLabelHeight, cell{hwnd: panel.Label(f.Label, widget.TextSmall, pal.Text), fill: true})
-		style := uint32(win32.WS_TABSTOP | win32.WS_BORDER | win32.ES_AUTOHSCROLL)
-		if f.Masked {
-			style |= win32.ES_PASSWORD
-		}
-		e, _ := win32.CreateWindow(0, "EDIT", "", win32.WS_CHILD|win32.WS_VISIBLE|style, 0, 0, 0, 0, panel.HWND(), 0)
-		panel.Adopt(e)
-		win32.SetFont(e, t.Fonts.Get(widget.TextBody))
-		win32.SetAccessibleName(e, f.Label)
-		d.edits = append(d.edits, e)
-		st.row(widget.EditHeight, cell{hwnd: e, fill: true})
-	}
+	d.buildFields()
 	if v.Error != "" {
 		st.gap(8)
 		st.para(v.Error, widget.TextSmall, pal.Error, view.GlyphError)
@@ -187,45 +181,94 @@ func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswe
 		st.para(v.Note, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
 	}
 
-	okButton = panel.PrimaryButton(v.OK, idCredentialOK)
-	win32.Enable(okButton, checked())
-	var cancel win32.HWND
+	d.okButton = panel.PrimaryButton(v.OK, idCredentialOK)
+	win32.Enable(d.okButton, d.checked())
 	if v.Cancel != "" {
-		cancel = panel.Button(v.Cancel, idCredentialCancel)
+		d.cancel = panel.Button(v.Cancel, idCredentialCancel)
 	}
 	if v.Code != nil {
-		copyButton = panel.Button(view.ButtonCopy, idCredentialCopy)
+		d.copyButton = panel.Button(view.ButtonCopy, idCredentialCopy)
 	}
+}
+
+// buildCode adds the code to store on one line.
+func (d *credentialDialog) buildCode() {
+	st, panel := d.st, d.win.panel
+	st.gap(12)
+	font, err := codeFont(uint32(d.win.theme.Scale))
+	if err == nil {
+		d.codeFont = font
+	}
+	// A static control: the code is copied only with the Copy button
+	// (GUI spec 13.3). SetSecretText zeroes its UTF-16 copy; the control
+	// keeps its own until the window is destroyed.
+	h, _ := win32.CreateWindow(0, "STATIC", "", win32.WS_CHILD|win32.WS_VISIBLE|win32.SS_NOPREFIX|win32.SS_CENTER, 0, 0, 0, 0, panel.HWND(), 0)
+	panel.Adopt(h)
+	win32.SetSecretText(h, d.v.Code)
+	if font != 0 {
+		win32.SetFont(h, font)
+	}
+	d.code = h
+	st.row(codeLineHeight, cell{hwnd: h, fill: true})
+	st.gap(8)
+}
+
+// buildFields adds each field with its label: a password masked, a typed
+// recovery code not. Both are read as secrets (close).
+func (d *credentialDialog) buildFields() {
+	st, t, panel := d.st, d.win.theme, d.win.panel
+	for _, f := range d.v.Fields {
+		st.gap(10)
+		st.row(fieldLabelHeight, cell{hwnd: panel.Label(f.Label, widget.TextSmall, t.Palette.Text), fill: true})
+		style := uint32(win32.WS_TABSTOP | win32.WS_BORDER | win32.ES_AUTOHSCROLL)
+		if f.Masked {
+			style |= win32.ES_PASSWORD
+		}
+		e, _ := win32.CreateWindow(0, "EDIT", "", win32.WS_CHILD|win32.WS_VISIBLE|style, 0, 0, 0, 0, panel.HWND(), 0)
+		panel.Adopt(e)
+		win32.SetFont(e, t.Fonts.Get(widget.TextBody))
+		win32.SetAccessibleName(e, f.Label)
+		d.edits = append(d.edits, e)
+		st.row(widget.EditHeight, cell{hwnd: e, fill: true})
+	}
+}
+
+// layout sizes the dialog to its content and puts the buttons in the row
+// at the bottom: Cancel and OK at the right, Copy at the left.
+func (d *credentialDialog) layout() {
+	t := d.win.theme
+	s := t.Scale
 	margin := s.Px(credentialMargin)
 	buttonsH := s.Px(widget.ButtonHeight)
 	w := s.Px(credentialWidth)
-	h := margin + st.height() + 2*margin + buttonsH
-	win.resize(w, h, true)
-	st.place(margin, margin, st.width)
+	h := margin + d.st.height() + 2*margin + buttonsH
+	d.win.resize(w, h, true)
+	d.st.place(margin, margin, d.st.width)
 	row := widget.NewArea(s, win32.Rect{Left: margin, Top: h - margin - buttonsH, Right: w - margin, Bottom: h - margin})
-	if cancel != 0 {
-		win32.SetWindowPos(cancel, row.RightPx(max(buttonWidth(t, cancel), s.Px(dialogButton))))
+	if d.cancel != 0 {
+		win32.SetWindowPos(d.cancel, row.RightPx(max(buttonWidth(t, d.cancel), s.Px(dialogButton))))
 		row.Right(8)
 	}
-	win32.SetWindowPos(okButton, row.RightPx(max(buttonWidth(t, okButton), s.Px(dialogButton))))
-	if copyButton != 0 {
+	win32.SetWindowPos(d.okButton, row.RightPx(max(buttonWidth(t, d.okButton), s.Px(dialogButton))))
+	if d.copyButton != 0 {
 		r := row.Rest()
-		r.Right = r.Left + max(buttonWidth(t, copyButton), s.Px(dialogButton))
-		win32.SetWindowPos(copyButton, r)
+		r.Right = r.Left + max(buttonWidth(t, d.copyButton), s.Px(dialogButton))
+		win32.SetWindowPos(d.copyButton, r)
 	}
+}
 
-	// A DPI change scales the controls in place: rebuilding would lose
-	// what was typed.
-	win.onDpi = func(old widget.Scale) { d.rescale(old, win.theme) }
+// run shows the dialog modal to owner and handles its messages until it
+// closes. A WM_QUIT closes it and goes on to the main loop.
+func (d *credentialDialog) run(owner win32.HWND) {
 	win32.Enable(owner, false)
-	win32.ShowWindow(win.hwnd, win32.SW_SHOWNORMAL)
+	win32.ShowWindow(d.win.hwnd, win32.SW_SHOWNORMAL)
 	switch {
 	case len(d.edits) > 0:
 		win32.SetFocus(d.edits[0])
-	case check != 0:
-		win32.SetFocus(check)
+	case d.check != 0:
+		win32.SetFocus(d.check)
 	default:
-		win32.SetFocus(okButton)
+		win32.SetFocus(d.okButton)
 	}
 
 	var msg win32.Msg
@@ -237,17 +280,13 @@ func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswe
 			d.close(false)
 			break
 		}
-		if !win32.IsDialogMessage(win.hwnd, &msg) {
+		if !win32.IsDialogMessage(d.win.hwnd, &msg) {
 			win32.TranslateAndDispatch(&msg)
 		}
 	}
 	// Enable the owner before the dialog disappears, so the activation
 	// returns to it and not to another application.
 	win32.Enable(owner, true)
-	win.destroy()
-	win32.DeleteObject(d.codeFont)
-	a.credential = nil
-	return credentialAnswer{values: d.values, ok: d.ok, link: d.linked}, d.invalid
 }
 
 // codeFont creates the font for a displayed code at dpi: monospaced, bold,
