@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bytes"
 	"fmt"
@@ -61,6 +62,9 @@ func TestRunRestoresAfterUnlockingWithThePassword(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	assertTreesEqual(t, fx.SrcDir, filepath.Join(req.Destination, fx.Entry.DirectoryName))
+	if _, err := os.Stat(naming.IncompleteRestoreDir(filepath.Join(req.Destination, fx.Entry.DirectoryName))); !os.IsNotExist(err) {
+		t.Fatalf("a complete restore keeps no (incomplete) folder, got %v", err)
+	}
 	if s.LogPath == "" || len(s.Results) != 1 || s.Results[0].LogPath != s.LogPath {
 		t.Fatalf("expected the result with the log file %q, got %+v", s.LogPath, s.Results)
 	}
@@ -138,6 +142,7 @@ func TestRunReportsADamagedPartAndTheIncompleteFolder(t *testing.T) {
 	if !strings.Contains(out(), "is INCOMPLETE") {
 		t.Fatalf("expected the incomplete folder to be named, got %q", out())
 	}
+	assertLeftIncomplete(t, filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
 	lines := testutil.ErrorLines(out())
 	if len(lines) != 2 || !strings.Contains(lines[0], "is INCOMPLETE") || !strings.HasPrefix(lines[1], "Failed to restore directory") {
 		t.Fatalf("the incomplete folder and the failure must be ERROR lines, got %q", lines)
@@ -213,8 +218,10 @@ func TestRunCancelledBeforeTheFirstSetLeavesNoFolder(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || err.Error() != job.Cancelled("Restore").Error() {
 		t.Fatalf("expected the restore to be cancelled, got %v", err)
 	}
-	if _, statErr := os.Stat(filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName)); !os.IsNotExist(statErr) {
-		t.Fatal("a restore cancelled before its first byte must not leave an empty folder")
+	for _, dir := range []string{filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName), naming.IncompleteRestoreDir(filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))} {
+		if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
+			t.Fatalf("a restore cancelled before its first byte must not leave a folder, found %s", dir)
+		}
 	}
 	if !strings.Contains(out(), "Restore cancelled.") {
 		t.Fatalf("expected the cancellation in the log, got %q", out())
@@ -253,6 +260,7 @@ func TestRunCancelledWhileWritingMarksTheFolderIncompleteAsAWarning(t *testing.T
 	if !strings.Contains(out(), "] "+logging.SeverityWarn+" -   The restore of ["+fx.Entry.DirectoryName+"] is INCOMPLETE") {
 		t.Fatalf("a cancelled folder is INCOMPLETE as a warning, got %q", out())
 	}
+	assertLeftIncomplete(t, filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
 	if lines := testutil.ErrorLines(out()); len(lines) != 0 {
 		t.Fatalf("a cancellation is no error, got %q", lines)
 	}
@@ -434,4 +442,122 @@ func TestRunReturnsErrorWhenStartIsNotAnswered(t *testing.T) {
 // nowhere, for tests of single sets.
 func entryOperation(backupDir, restorePath string) *operation {
 	return &operation{backupDir: backupDir, restorePath: restorePath}
+}
+
+// assertLeftIncomplete checks that a failed or cancelled restore into dir
+// left "<dir> (incomplete)" and nothing under the final name (core spec
+// 7.2.1, RF-128).
+func assertLeftIncomplete(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := os.Stat(naming.IncompleteRestoreDir(dir)); err != nil {
+		t.Fatalf("expected %s (incomplete): %v", dir, err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("a restore that didn't complete must not use the final name %s: %v", dir, err)
+	}
+}
+
+// An "(incomplete)" folder an earlier restore left blocks the restore in the
+// preflight, naming it, and when it appears after the preflight, before
+// anything is written (core spec 7.2.1, RF-128).
+func TestRunRefusesTheIncompleteFolderOfAnEarlierRestore(t *testing.T) {
+	t.Parallel()
+	fx := testutil.NewRestoreFixture(t, []byte("pw"))
+	leftover := naming.IncompleteRestoreDir(filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
+	if err := os.MkdirAll(leftover, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	infos := inventory.Read(t, fx.BackupDir)
+	items := buildRestorePreflight(infos, infos, fx.RestoreRoot)
+	if len(items) != 1 || items[0].OutputDirCode != interact.CodeRestoreTargetExists || items[0].ExistingDir != leftover || !strings.Contains(items[0].OutputDirErr.Error(), "(incomplete)") {
+		t.Fatalf("preflight %+v", items)
+	}
+
+	log, _ := testutil.NewLog(t, "info")
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
+	err := op.run(context.Background(), &interacttest.Script{}, 0)
+	if err == nil || !strings.Contains(err.Error(), "already exists") || !strings.Contains(err.Error(), "(incomplete)") {
+		t.Fatalf("expected the leftover folder to stop the restore, got %v", err)
+	}
+	if entries, _ := os.ReadDir(leftover); len(entries) != 0 {
+		t.Fatalf("the leftover folder must stay untouched, got %d entries", len(entries))
+	}
+}
+
+// makeFinalOnRestore creates the final folder while the restore writes into
+// its "(incomplete)" folder, as another program could.
+type makeFinalOnRestore struct {
+	*interacttest.Script
+	dir string
+}
+
+func (m makeFinalOnRestore) Progress(p interact.Progress) {
+	if p.Phase == interact.PhaseRestoring {
+		_ = os.MkdirAll(m.dir, 0o750)
+	}
+}
+
+// A complete restore whose folder can't be renamed (here: a folder took the
+// final name meanwhile, which is never replaced) stays complete in its
+// "(incomplete)" folder: a warning with the path, not a failure (core spec
+// 7.2.1, RF-128).
+func TestRunKeepsACompleteRestoreThatCantBeRenamed(t *testing.T) {
+	t.Parallel()
+	fx := testutil.NewRestoreFixture(t, []byte("pw"))
+	final := filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName)
+
+	log, out := testutil.NewLog(t, "info")
+	infos := inventory.Read(t, fx.BackupDir)
+	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
+	u := &interacttest.Script{}
+	if err := op.run(context.Background(), makeFinalOnRestore{Script: u, dir: final}, 0); err != nil {
+		t.Fatalf("a complete restore that can't be renamed is no failure, got %v", err)
+	}
+	assertTreesEqual(t, fx.SrcDir, naming.IncompleteRestoreDir(final))
+	if entries, _ := os.ReadDir(final); len(entries) != 0 {
+		t.Fatalf("the folder that took the final name must stay untouched, got %d entries", len(entries))
+	}
+	if len(u.Results) != 1 || u.Results[0].Warnings != 1 || !strings.Contains(out(), "couldn't be renamed") {
+		t.Fatalf("expected one warning, got %+v in %q", u.Results, out())
+	}
+	logFile := filepath.Join(t.TempDir(), "run.log")
+	if err := os.WriteFile(logFile, []byte(out()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	facts, err := logging.ReadFacts(logFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := facts.Restored[fx.Entry.String()]; f.Kept != naming.IncompleteRestoreDir(final) || f.Result != logging.ResultWarnings {
+		t.Fatalf("restore fact %+v", f)
+	}
+}
+
+// renameWhenFree tries again while a file in the folder is held open, as a
+// virus scanner does, and gives up after renameTimeout. Not parallel: it
+// shortens the timing.
+func TestRenameWhenFreeWaitsForAHeldFile(t *testing.T) {
+	wait, timeout := renameWait, renameTimeout
+	renameWait, renameTimeout = 10*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { renameWait, renameTimeout = wait, timeout })
+
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "Docs (incomplete)"), filepath.Join(dir, "Docs")
+	if err := os.MkdirAll(from, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	held := filepath.Join(from, "scanned.txt")
+	if err := os.WriteFile(held, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := filelock.Hold(t, held)
+	start := time.Now()
+	if err := renameWhenFree(from, to); err == nil || time.Since(start) < renameTimeout {
+		t.Fatalf("expected the rename to fail after %v, got %v after %v", renameTimeout, err, time.Since(start))
+	}
+	go func() { time.Sleep(50 * time.Millisecond); release() }()
+	renameTimeout = 5 * time.Second
+	if err := renameWhenFree(from, to); err != nil {
+		t.Fatalf("the rename must succeed once the file is free, got %v", err)
+	}
 }

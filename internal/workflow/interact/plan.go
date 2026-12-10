@@ -126,6 +126,10 @@ type RestoreSetPlan struct {
 	// OutputCode classifies OutputProblem: RESTORE_TARGET_EXISTS or
 	// RESTORE_TARGET_INVALID.
 	OutputCode Code
+	// ExistingDir is the folder that exists with RESTORE_TARGET_EXISTS:
+	// OutputDir, or the "(incomplete)" folder of an earlier restore (core
+	// spec 7.2.1).
+	ExistingDir string
 }
 
 // RestorePlan is what a restore will do, shown before the start is

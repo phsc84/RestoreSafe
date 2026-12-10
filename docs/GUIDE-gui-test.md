@@ -76,13 +76,13 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | RW-5 | Folder, Type, About and Check columns; a folder whose full backup is missing (`BaseMissing`) is disabled and named in the warning line; an unchecked folder shows "-" | |
 | RW-5 | The splitter below the table makes it taller and shorter, not below its rows (at most three) | |
 | RW-6 | Space and Unlock worded as in the Create backup window; the hints ("Choose at least one folder.", "Enter a full path…", "Checking…") replace them while there is nothing to check | |
-| RW-6a | Existing target folders show "Already exists" in red, are named once below with the remedy and disable Start; renaming them in Explorer and changing the path unblocks | |
+| RW-6a | Existing target folders show "Already exists" in red, are named once below with the remedy and disable Start; renaming them in Explorer and changing the path unblocks. The same for a "<name> (incomplete)" folder an earlier restore left, which the tooltip names | |
 | RW-6b | Start closes the window and goes straight to the password, as Verify does; cancelling it ends the restore without a result card; nothing exists in the destination before the password is entered | |
 | RW-6b | A folder created in the destination after the check: Start ends before the password and the window shows it in red | |
 | RW-9 | Progress and result show only on the card at the top of Restore backup, as for Verify; no window stays in front during the restore | |
 | RW-8 | Full and differential restore; restored files compared byte for byte with the sources, including timestamps and attributes | The smoke test compares hashes; timestamps and attributes by hand. |
 | RW-8 | Restore of a backup with skipped files: amber lines "not in this backup" and "older version" | Needs a differential made while a file was held open. |
-| RW-8 | `Damaged`: "Restore incomplete" in red, naming the folder | |
+| RW-8 | `Damaged`, and a restore of about 1 GB cancelled halfway: "Restore incomplete" in red, naming the folder; Explorer shows `<name> (incomplete)` and no folder under the final name; a completed restore leaves `<name>` only | |
 | CR-1 | Restore unlocked with the recovery code only | |
 
 ## 5. Cancel and close

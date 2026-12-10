@@ -115,6 +115,20 @@ func TestRestoreView(t *testing.T) {
 		t.Fatalf("an existing folder blocks Start: %+v", v)
 	}
 
+	// So does the "(incomplete)" folder an earlier restore left, which the
+	// tooltip names (core spec 7.2.1, RF-128).
+	if err := os.Remove(filepath.Join(dest, "Docs")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dest, "Docs (incomplete)"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, sets, dest)
+	v = RestoreViewOf(choices, checked, "today, 09:12", dest, &plan, nil, false)
+	if v.Start.Enabled || v.Checks[docs].Text != "Already exists" || !strings.Contains(v.Tips[docs], `Docs (incomplete)`) {
+		t.Fatalf("a leftover (incomplete) folder blocks Start and is named: %+v", v)
+	}
+
 	// Hints while there is nothing to check.
 	none := map[naming.BackupEntry]bool{}
 	if v := RestoreViewOf(choices, none, "today, 09:12", dest, nil, nil, false); v.Heading != "Restore from the backup of today, 09:12" || v.Hint != "Choose at least one folder." || v.Start.Enabled {
@@ -201,7 +215,7 @@ func TestRestoreProgressAndResults(t *testing.T) {
 	f.Progressed(interact.Progress{Phase: interact.PhaseRestoring, Index: 1, Count: 2, Item: "Docs", Done: 1, Total: 2}, planNow)
 	f.Done(flow.End{Err: problem.New(`Failed to restore directory "Docs": checksum mismatch.`).WithRemedy("Verify.")}, planNow)
 	r = ResultCardOf(f.Current())
-	want := `Failed to restore directory "Docs": checksum mismatch.|D:\Restore\Docs is incomplete; don't use it as a full copy.|Pics wasn't restored.|Verify this backup, or restore from an older one.`
+	want := `Failed to restore directory "Docs": checksum mismatch.|D:\Restore\Docs (incomplete) holds only part of the backup; don't use it as a full copy.|Pics wasn't restored.|Verify this backup, or restore from an older one.`
 	if r == nil || r.Title != "Restore incomplete" || r.Tone != ToneError || strings.Join(r.Lines, "|") != want {
 		t.Fatalf("failed %+v", r)
 	}
@@ -225,6 +239,26 @@ func TestRestoreResultNamesUnreadFiles(t *testing.T) {
 	}
 	if r == nil || r.Tone != ToneWarning || strings.Join(r.Lines[1:], "|") != strings.Join(want, "|") {
 		t.Fatalf("lines %q\nwant  %q", r.Lines, want)
+	}
+	checkWriting(t, r)
+}
+
+// TestRestoreResultNamesAFolderThatCouldntBeRenamed: the restore is
+// complete, but another program held a file in its folder, which keeps its
+// "(incomplete)" name: a warning with what to rename (core spec 7.2.1,
+// RF-128).
+func TestRestoreResultNamesAFolderThatCouldntBeRenamed(t *testing.T) {
+	t.Parallel()
+	m := restoreRun()
+	docs := "Docs_ABC123_2026-09-30_DIFF002"
+	facts := logging.RunFacts{Restored: map[string]logging.Fact{
+		docs: {Kind: logging.FactRestore, Set: docs, Kept: `D:\Restore\Docs (incomplete)`},
+	}}
+	m.Done(flow.End{Result: &interact.Result{Warnings: 1}, Facts: facts, LogPath: "x.log"}, planNow.Add(18*time.Minute))
+	r := ResultCardOf(m.Current())
+	want := `Docs is restored and every file matched, but its folder couldn't be renamed; the log says why. Rename D:\Restore\Docs (incomplete) to Docs.`
+	if r == nil || r.Tone != ToneWarning || len(r.Lines) != 2 || r.Lines[1] != want {
+		t.Fatalf("lines %q\nwant %q", r.Lines, want)
 	}
 	checkWriting(t, r)
 }

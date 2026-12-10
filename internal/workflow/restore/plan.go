@@ -28,7 +28,7 @@ func restorePlan(items []restorePreflightItem, restorePath string, ks *container
 		p.FreeBytes = int64(free)
 	}
 	for _, item := range items {
-		sp := interact.RestoreSetPlan{SetPlan: item.SetPlan(), OutputDir: item.OutputDir}
+		sp := interact.RestoreSetPlan{SetPlan: item.SetPlan(), OutputDir: item.OutputDir, ExistingDir: item.ExistingDir}
 		if item.OutputDirErr != nil {
 			sp.OutputProblem, sp.OutputRemedy = problem.Split(item.OutputDirErr)
 			sp.OutputCode = item.OutputDirCode

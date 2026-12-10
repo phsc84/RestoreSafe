@@ -22,6 +22,9 @@ type restorePreflightItem struct {
 	OutputDirErr error // output directory error (already exists, invalid name)
 	// OutputDirCode classifies OutputDirErr.
 	OutputDirCode interact.Code
+	// ExistingDir is the folder that exists: OutputDir, or its "(incomplete)"
+	// folder left by an earlier restore.
+	ExistingDir string
 }
 
 // selections returns the chosen sets of items.
@@ -42,12 +45,25 @@ func buildRestorePreflight(selected, inventory []catalog.SetInfo, restorePath st
 		item := restorePreflightItem{SelectionItem: sel, OutputDir: filepath.Join(restorePath, entry.DirectoryName)}
 		if nameErr := naming.ValidateBackupEntryName(entry.DirectoryName); nameErr != nil {
 			item.OutputDirErr, item.OutputDirCode = nameErr, interact.CodeRestoreTargetInvalid
-		} else if _, err := os.Stat(item.OutputDir); err == nil {
-			item.OutputDirErr, item.OutputDirCode = problem.New("Restore directory already exists.").WithRemedy("Choose a different restore destination or rename/delete the existing restore directory."), interact.CodeRestoreTargetExists
+		} else if dir := existingRestoreDir(item.OutputDir); dir != "" {
+			item.ExistingDir = dir
+			item.OutputDirErr, item.OutputDirCode = problem.Errorf("Restore directory already exists: %s.", filepath.ToSlash(dir)).WithRemedy("Choose a different restore destination or rename/delete the existing restore directory."), interact.CodeRestoreTargetExists
 		}
 		items = append(items, item)
 	}
 	return items
+}
+
+// existingRestoreDir returns the folder a restore into dir can't create
+// because it exists: dir itself, or the "(incomplete)" folder an earlier
+// restore left; "" when there is none.
+func existingRestoreDir(dir string) string {
+	for _, d := range []string{dir, naming.IncompleteRestoreDir(dir)} {
+		if _, err := os.Lstat(d); err == nil {
+			return d
+		}
+	}
+	return ""
 }
 
 // restorePreflightReport describes the restore: the selected backups (with

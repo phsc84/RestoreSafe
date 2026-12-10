@@ -199,6 +199,14 @@ var reservedWindowsNames = map[string]struct{}{
 	"LPT6": {}, "LPT7": {}, "LPT8": {}, "LPT9": {},
 }
 
+// IncompleteSuffix marks the folder a restore writes into until every file
+// is checked (core spec 7.2.1); a failed restore keeps it.
+const IncompleteSuffix = " (incomplete)"
+
+// IncompleteRestoreDir returns the folder a restore into dir writes to
+// until it is complete: "<dir> (incomplete)".
+func IncompleteRestoreDir(dir string) string { return dir + IncompleteSuffix }
+
 // ValidateBackupEntryName checks that a parsed backup directory name is safe to
 // use as a single path component when constructing restore output directories.
 //

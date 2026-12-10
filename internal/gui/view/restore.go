@@ -200,6 +200,9 @@ func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, 
 	exists := 0
 	for _, s := range plan.Sets {
 		dir := Path(s.OutputDir)
+		if s.ExistingDir != "" {
+			dir = Path(s.ExistingDir)
+		}
 		check := TableCell{Text: destNew, Tone: ToneSuccess}
 		switch {
 		case s.OutputCode == interact.CodeRestoreTargetExists:

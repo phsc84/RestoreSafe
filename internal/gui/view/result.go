@@ -475,6 +475,9 @@ func restoreFinished(c *ResultCard, r *flow.Run) {
 			case f.BadNames > 1:
 				unread = append(unread, fmt.Sprintf(restoreBadNames, folder, Count(f.BadNames)))
 			}
+			if f.Kept != "" {
+				unread = append(unread, fmt.Sprintf(restoreNotRenamed, folder, Path(f.Kept), folder))
+			}
 		}
 		if len(unread) > 0 {
 			explained++ // the workflow counts unread files as one warning
@@ -521,7 +524,7 @@ func restoreKeptLines(r *flow.Run) []string {
 			name := s.Set.DirectoryName
 			switch {
 			case name == current:
-				lines = append(lines, fmt.Sprintf(restoreIncompleteDir, Path(s.OutputDir)))
+				lines = append(lines, fmt.Sprintf(restoreIncompleteDir, Path(naming.IncompleteRestoreDir(s.OutputDir))))
 			case !done[name]:
 				missing = append(missing, name)
 			}

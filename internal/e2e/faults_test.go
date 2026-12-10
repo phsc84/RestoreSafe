@@ -170,12 +170,15 @@ func TestDamagedSetIsRefused(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), f.want) {
 				t.Errorf("restore: got %v, want %q", err, f.want)
 			}
-			_, statErr := os.Stat(filepath.Join(dest, "Documents"))
+			_, finalErr := os.Stat(filepath.Join(dest, "Documents"))
+			_, workErr := os.Stat(filepath.Join(dest, "Documents (incomplete)"))
 			switch {
-			case f.preflight && !os.IsNotExist(statErr):
+			case !os.IsNotExist(finalErr):
+				t.Error("a restore that failed must never use the final name (core 7.2.1)")
+			case f.preflight && !os.IsNotExist(workErr):
 				t.Error("a set refused in the preflight must leave nothing behind")
-			case !f.preflight && !strings.Contains(s.output(), "INCOMPLETE"):
-				t.Errorf("a partial restore must be marked INCOMPLETE: %s", s.output())
+			case !f.preflight && (workErr != nil || !strings.Contains(s.output(), "INCOMPLETE")):
+				t.Errorf("a partial restore must stay in Documents (incomplete) (%v) and be marked INCOMPLETE: %s", workErr, s.output())
 			}
 		})
 	}

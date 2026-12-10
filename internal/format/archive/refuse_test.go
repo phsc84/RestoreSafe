@@ -218,6 +218,25 @@ func TestExtractReportsContentCutOffInsideAFile(t *testing.T) {
 		if !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("verifyOnly=%v: expected the cut-off content to be reported, got %v", verifyOnly, err)
 		}
+		if _, err := os.Stat(filepath.Join(dest, "a.txt")); !os.IsNotExist(err) {
+			t.Fatalf("verifyOnly=%v: the cut-off a.txt must not be left (core 7.7), got %v", verifyOnly, err)
+		}
+	}
+}
+
+// A file whose content fails its checksum is deleted, so no file with wrong
+// content stays under its real name (core spec 7.7).
+func TestExtractDeletesAFileThatFailsItsChecksum(t *testing.T) {
+	t.Parallel()
+
+	m := alphaManifest(t)
+	dest := t.TempDir()
+	err := restore(t, m, craftTar(t, tarEntry{name: "a.txt", data: "alphx", size: -1}), dest, false)
+	if err == nil || !strings.Contains(err.Error(), "does not match its checksum") {
+		t.Fatalf("expected the checksum error, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "a.txt")); !os.IsNotExist(err) {
+		t.Fatalf("a.txt with wrong content must be deleted, got %v", err)
 	}
 }
 
@@ -298,7 +317,8 @@ func (d *fullDisk) Write(p []byte) (int, error) {
 }
 
 // A full disk during a restore (fault matrix in internal/e2e): the write
-// error ends the section, and no later file is created. The restore workflow
+// error ends the section, the partly written file is deleted, and no later
+// file is created. The restore workflow
 // marks any such error INCOMPLETE (e2e TestDamagedSetIsRefused/bit in data).
 // Not parallel: it sets a test hook.
 func TestRestoreStopsWhenTheDestinationIsFull(t *testing.T) {
@@ -316,8 +336,8 @@ func TestRestoreStopsWhenTheDestinationIsFull(t *testing.T) {
 		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "Failed to write file") || !strings.Contains(err.Error(), "a.bin") {
 			t.Fatalf("destination full after %d bytes: expected the write error naming a.bin, got %v", n, err)
 		}
-		if fi, err := os.Stat(filepath.Join(dest, "a.bin")); err != nil || fi.Size() != int64(n) {
-			t.Errorf("destination full after %d bytes: a.bin should hold what was written, got %v", n, err)
+		if _, err := os.Stat(filepath.Join(dest, "a.bin")); !os.IsNotExist(err) {
+			t.Errorf("destination full after %d bytes: the partly written a.bin must be deleted (core 7.7), got %v", n, err)
 		}
 		if _, err := os.Stat(filepath.Join(dest, "b.txt")); !os.IsNotExist(err) {
 			t.Errorf("destination full after %d bytes: the restore must stop before b.txt, got %v", n, err)

@@ -216,13 +216,21 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	}
 	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
 	closeErr := f.Close()
-	if copyErr != nil {
-		return fmt.Errorf("Failed to write file %q: %w", p, copyErr)
+	err = nil
+	switch {
+	case copyErr != nil:
+		err = fmt.Errorf("Failed to write file %q: %w", p, copyErr)
+	case closeErr != nil:
+		err = fmt.Errorf("Failed to close file %q: %w", p, closeErr)
+	default:
+		err = r.checkHash(e, hasher.Sum(nil))
 	}
-	if closeErr != nil {
-		return fmt.Errorf("Failed to close file %q: %w", p, closeErr)
-	}
-	if err := r.checkHash(e, hasher.Sum(nil)); err != nil {
+	if err != nil {
+		// No file with wrong or missing content stays under its real name
+		// (core spec 7.7).
+		if rmErr := os.Remove(p); rmErr != nil {
+			return errors.Join(err, fmt.Errorf("Failed to delete the incomplete file %q: %w", p, rmErr))
+		}
 		return err
 	}
 	if err := setTimes(p, e.CreationTime, e.ModTime); err != nil {
