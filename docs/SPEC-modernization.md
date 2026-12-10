@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-04. Part A: [PLAN-refactoring](PLAN-refactoring.md) RF-129 (phase 2b), not implemented. Part B: RF-130 (phase 6, after the window's restructuring), not implemented. Part C: recorded in SPEC-gui on 2026-12-04. |
+| Status | Agreed 2026-12-04. Part A: [PLAN-refactoring](PLAN-refactoring.md) RF-129 (phase 2b), implemented 2026-12-10, not released. Part B: RF-130 (phase 6, after the window's restructuring), not implemented. Part C: recorded in SPEC-gui on 2026-12-04. |
 | Target | Part A: the next release after 2.1.2 (2.1.3 or 2.2.0). Part B: the release after phase 6. |
 | Builds on | [SPEC-gui.md](SPEC-gui.md) 3.1 (Theme), 3.3 (visual language), decision 4 (dark mode), 18.2 G1 (own Win32 wrapper) |
 | Dependencies | None new: Win32 through `golang.org/x/sys/windows`, no cgo. New DLL import: `dwmapi.dll` (part B) |
@@ -74,7 +74,7 @@ Counted on 2026-12-04 (`dev` at `1f8cb45`):
 | PA-1 | `SendMessage`, `PostMessage` and `comObject.call` get the directive `//go:uintptrescapes` on the line directly before `func` (after the doc comment, no blank line in between). It also covers the variadic `args ...uintptr` of `comObject.call`. |
 | PA-2 | No call site changes. The pointed-to objects now escape to the heap; the extra allocation per message is negligible. |
 | PA-3 | Any other function in `internal/...` that takes a `uintptr` which callers fill with `uintptr(unsafe.Pointer(...))` gets the same directive. The implementation checks all exported and internal wrappers in `internal/gui/win32` (about 45 functions with `uintptr` parameters) and lists the result in the item's status in PLAN-refactoring. |
-| PA-4 | Rule for new code, added to [GUIDE-development.md](GUIDE-development.md): a function that receives a pointer as `uintptr` and passes it to Windows has `//go:uintptrescapes`; otherwise it takes `unsafe.Pointer` and converts inside the call to `Proc.Call`. |
+| PA-4 | Rule for new code, added to [CONTRIBUTING.md](CONTRIBUTING.md) section 6 (rules of the code): a function that receives a pointer as `uintptr` and passes it to Windows has `//go:uintptrescapes`; otherwise it takes `unsafe.Pointer` and converts inside the call to `Proc.Call`. |
 
 ### A.4 Tests
 
@@ -142,7 +142,7 @@ Under Unreleased: `Changed: the title bar has the color of the sidebar.`
 |---|---|---|
 | `docs/SPEC-gui.md` | **Status table:** "Planned" row becomes "Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04)." **3.1 Theme row:** "Light only (decision 4). High contrast mode uses system colors only." **3.3:** remove the "Dark (later)" column and the dark accent text value `#6CB0F5`; remove the sentence allowing the Windows accent color (C4). **Decision 4:** "Dark mode (revised 2026-12-04): not planned, light only", with the reasons of C2. **18.2 G1:** add "WinUI 3 was reviewed on 2026-12-04 and rejected (SPEC-modernization.md, C1)." | Done 2026-12-04 (Part C) |
 | `docs/SPEC-gui.md` | **3.1 Theme row:** add "The title bar takes the secondary surface color (SPEC-modernization.md)." | With Part B |
-| `docs/GUIDE-development.md` | Rule PA-4. | With Part A |
+| `docs/CONTRIBUTING.md` | Rule PA-4. | Done with Part A (RF-129) |
 | `docs/GUIDE-gui-test.md` | Manual tests of B.3. | With Part B |
 | `CHANGELOG.md` | A.5 and B.4, under Unreleased. | With each part |
 

@@ -320,6 +320,10 @@ func TranslateAndDispatch(msg *Msg) {
 func PostQuitMessage(code int32) { procPostQuitMessage.Call(uintptr(code)) }
 
 // PostMessage posts a message; it is safe to call from any goroutine.
+// wparam and lparam may be pointers converted at the call site: the
+// directive keeps the object alive and in place until the call returns.
+//
+//go:uintptrescapes
 func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 	if r, _, err := procPostMessageW.Call(uintptr(hwnd), uintptr(msg), wparam, lparam); r == 0 {
 		return lastErr("PostMessageW", err)
@@ -327,7 +331,13 @@ func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 	return nil
 }
 
-// SendMessage sends a message and returns its result.
+// SendMessage sends a message and returns its result. wparam and lparam
+// may be pointers converted at the call site (SendMessage(h, m, 0,
+// uintptr(unsafe.Pointer(&item)))): the directive keeps the object alive
+// and in place until the call returns, as Proc.Call does (unsafe.Pointer
+// rule 4; SPEC-modernization PA-1).
+//
+//go:uintptrescapes
 func SendMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 	r, _, _ := procSendMessageW.Call(uintptr(hwnd), uintptr(msg), wparam, lparam)
 	return r

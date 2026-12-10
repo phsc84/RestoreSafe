@@ -57,7 +57,11 @@ func InitCOM() error {
 // comObject is a COM interface pointer.
 type comObject uintptr
 
-// call calls vtable method index with the object as first argument.
+// call calls vtable method index with the object as first argument. args
+// may be pointers converted at the call site, which the directive keeps
+// alive and in place until the call returns (SPEC-modernization PA-1).
+//
+//go:uintptrescapes
 func (o comObject) call(index int, args ...uintptr) uintptr {
 	// The object's first word points to its vtable.
 	obj := *(*unsafe.Pointer)(unsafe.Pointer(&o))
