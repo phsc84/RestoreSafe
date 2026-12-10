@@ -39,10 +39,12 @@ function Check([string]$row, [bool]$ok, [string]$what) {
 }
 
 # Get-PlanTypes returns the Type column of the Create backup window's table,
-# e.g. "DIFF 2", one per folder.
+# e.g. "DIFF 2", one per folder. MSAA separates the columns with "; " here,
+# with ", " on the CI runner's Windows; the type ends at either before the
+# next "Header:".
 function Get-PlanTypes($plan) {
   $list = [U]::Children($plan) | Where-Object { [U]::Class($_) -eq "SysListView32" } | Select-Object -First 1
-  Get-ListRows $list | ForEach-Object { if ($_ -match 'Type: ([^;]*)') { $Matches[1] } else { "" } }
+  Get-ListRows $list | ForEach-Object { if ($_ -match 'Type: (.+?)(?=[;,] [A-Z][a-z]+: |$)') { $Matches[1] } else { "" } }
 }
 
 # Wait-Plan waits until the plan can be started with the Full button
@@ -93,14 +95,14 @@ try {
   Click-Control $main HeroPrimary 60
   $plan = Wait-Until { Find-Window $p.Id "RestoreSafePlan" } 20 "Create backup window"
   $types = Wait-Plan $plan "&Full backup instead"
-  Check "BP-4" (($types | Where-Object { $_ -like "DIFF *" }).Count -eq $types.Count -and $types.Count -gt 0) "plan: $($types -join ', ')"
+  Check "BP-4" (($types | Where-Object { $_ -match '^DIFF \d+$' }).Count -eq $types.Count -and $types.Count -gt 0) "plan: $($types -join ', ')"
   Click-Control $plan PlanFull
   $types = Wait-Plan $plan "&Back to plan"
   Snap $plan "full-instead"
   Check "BP-4" (($types | Where-Object { $_ -eq "FULL" }).Count -eq $types.Count -and $types.Count -gt 0) "Full backup instead: $($types -join ', ')"
   Click-Control $plan PlanFull
   $types = Wait-Plan $plan "&Full backup instead"
-  Check "BP-4" (($types | Where-Object { $_ -like "DIFF *" }).Count -eq $types.Count -and $types.Count -gt 0) "Back to plan: $($types -join ', ')"
+  Check "BP-4" (($types | Where-Object { $_ -match '^DIFF \d+$' }).Count -eq $types.Count -and $types.Count -gt 0) "Back to plan: $($types -join ', ')"
   Click-Control $plan PlanCancel
   Wait-Until { -not (Find-Window $p.Id "RestoreSafePlan") } 20 "Create backup window closed" | Out-Null
   Start-Sleep -Seconds 1

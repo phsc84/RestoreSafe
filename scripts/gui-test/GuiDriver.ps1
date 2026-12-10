@@ -161,7 +161,8 @@ function Select-ListItem($list, [int]$index = 0) {
 
 # Get-ListRows returns the rows of a list view in report view as MSAA reads
 # them: "<first column>; <Header>: <value>; ...", e.g. "Docs; Type: DIFF 2;
-# Why: ...". The header is a child of its own, so the rows are counted with
+# Why: ..."; some Windows versions, the CI runner's among them, separate the
+# columns with ", ". The header is a child of its own, so the rows are counted with
 # LVM_GETITEMCOUNT.
 function Get-ListRows($list) {
   $n = [int][U]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
