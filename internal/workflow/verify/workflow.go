@@ -14,7 +14,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
-	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
@@ -37,63 +36,29 @@ type Request struct {
 func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, req Request) error {
 	backupDir := fsx.ResolveDir(cfg.BackupDirectory, exeDir)
 
-	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
+	sel, err := job.OpenSelection(ctx, u, cfg, backupDir, req.Sets)
 	if err != nil {
 		return err
 	}
-	defer lock.Release()
+	defer sel.Close()
 
-	infos, err := catalog.Inventory(backupDir)
-	if err != nil {
-		return problem.Errorf("Failed to scan backup directory %q: %w.", backupDir, err).WithRemedy("Check the backup_directory path in config.yaml and ensure the directory is readable.")
-	}
-	selectedInfos, err := job.SelectSets(infos, req.Sets)
-	if err != nil {
-		return err
-	}
-
-	first := selectedInfos[0].Header
-	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, u)
-	warningCount := 0
-	if log.HasFile() {
-		u.LogStarted(logPath)
-	}
-	if !log.HasFile() {
-		warningCount++
-	}
-	defer job.CloseLog(u, log)
-
-	preflight := job.SelectionPreflight(selectedInfos, infos)
-	details := verifyPreflightReport(cfg, backupDir, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
-	if lockIssue != nil {
-		details.Issues = append(details.Issues, *lockIssue)
-		log.Warn("%s", lockIssue.Full())
-		warningCount++
-	}
-	u.ShowVerifyPlan(verifyPlan(preflight, &first.KeySet, details))
+	keys := &sel.First().Header.KeySet
+	preflight := job.SelectionPreflight(sel.Selected, sel.Inventory)
+	details := verifyPreflightReport(cfg, backupDir, preflight, keys.AuthMode, yubikey.CheckConnected)
+	sel.AddLockIssue(&details)
+	u.ShowVerifyPlan(verifyPlan(preflight, keys, details))
 	if err := validateVerifyPreflight(preflight); err != nil {
 		return err
 	}
 
-	confirmed, err := u.ConfirmStart("verification")
-	if err != nil {
-		return err
-	}
-	if !confirmed {
-		log.Info("Verification cancelled by user before start")
-		return nil
-	}
-
-	job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-	masters, err := unlock.KeySets(u, selectedInfos, "verification", log)
-	if err != nil {
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Verification", "verification")
+	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: selectedInfos, inventory: infos, backupDir: backupDir, logPath: logPath, masters: masters, log: log}
-	return op.run(ctx, u, warningCount)
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	return op.run(ctx, u, sel.Warnings)
 }
 
 // operation is a verification whose keys are unlocked: it asks nothing more,

@@ -51,41 +51,17 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	}
 	restorePath := req.Destination
 
-	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
+	sel, err := job.OpenSelection(ctx, u, cfg, backupDir, req.Sets)
 	if err != nil {
 		return err
 	}
-	defer lock.Release()
+	defer sel.Close()
 
-	infos, err := catalog.Inventory(backupDir)
-	if err != nil {
-		return problem.Errorf("Failed to scan backup directory %q: %w.", backupDir, err).WithRemedy("Check the backup_directory path in config.yaml and ensure the directory exists and is readable.")
-	}
-	selectedInfos, err := job.SelectSets(infos, req.Sets)
-	if err != nil {
-		return err
-	}
-
-	first := selectedInfos[0].Header
-	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, u)
-	warningCount := 0
-	if log.HasFile() {
-		u.LogStarted(logPath)
-	}
-	if !log.HasFile() {
-		warningCount++
-	}
-	defer job.CloseLog(u, log)
-
-	preflight := buildRestorePreflight(selectedInfos, infos, restorePath)
-	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
-	if lockIssue != nil {
-		details.Issues = append(details.Issues, *lockIssue)
-		log.Warn("%s", lockIssue.Full())
-		warningCount++
-	}
-	u.ShowRestorePlan(restorePlan(preflight, restorePath, &first.KeySet, details))
+	keys := &sel.First().Header.KeySet
+	preflight := buildRestorePreflight(sel.Selected, sel.Inventory, restorePath)
+	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, keys.AuthMode, yubikey.CheckConnected)
+	sel.AddLockIssue(&details)
+	u.ShowRestorePlan(restorePlan(preflight, restorePath, keys, details))
 	if err := validateRestorePreflight(preflight); err != nil {
 		return err
 	}
@@ -93,24 +69,14 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 
-	confirmed, err := u.ConfirmStart("restore")
-	if err != nil {
-		return err
-	}
-	if !confirmed {
-		log.Info("Restore cancelled by user before start")
-		return nil
-	}
-
-	job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-	masters, err := unlock.KeySets(u, selectedInfos, "restore", log)
-	if err != nil {
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore", "restore")
+	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: selectedInfos, inventory: infos, backupDir: backupDir, restorePath: restorePath, logPath: logPath, masters: masters, log: log}
-	return op.run(ctx, u, warningCount)
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	return op.run(ctx, u, sel.Warnings)
 }
 
 // operation is a restore whose keys are unlocked: it asks nothing more, so
