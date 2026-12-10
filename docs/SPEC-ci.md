@@ -236,5 +236,5 @@ Decided by the owner, 2026-10-14:
 - Moving to another forge or CI service, mirroring the repository, self-hosted runners.
 - Changing schedules or which checks are required (e.g. fuzzing only on pull requests into `main`). The trigger is in 7.1.
 - Running jobs in parallel locally.
-- `build-release.bat`, `build-dev.bat`, releases, `scripts/apply-rulesets.ps1`, `scripts/gui-test/`.
+- `scripts/build-release.ps1`, `scripts/build-dev.ps1`, releases, `scripts/apply-rulesets.ps1`, `scripts/gui-test/`.
 - A job summary page (`GITHUB_STEP_SUMMARY`); annotations and the log are enough for now.
