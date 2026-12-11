@@ -6,11 +6,12 @@ import (
 	"time"
 )
 
-// Jobs are the jobs of CI, in the order of ci.yml.
-var Jobs = []string{"static", "test", "race", "fuzz", "gui"}
+// Jobs are the jobs of CI, in the order of ci.yml, and visual, which runs
+// locally only (SPEC-gui-automation V.7).
+var Jobs = []string{"static", "test", "race", "fuzz", "gui", "visual"}
 
-// Groups are the job groups of the command line; gui is never part of one
-// (CI-7).
+// Groups are the job groups of the command line; gui and visual are never
+// part of one (CI-7).
 var Groups = map[string][]string{
 	"fast": {"static", "test"},
 	"all":  {"static", "test", "race", "fuzz"},

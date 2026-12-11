@@ -4,26 +4,38 @@
 # RestoreSafe.exe built from this checkout. Needs an interactive desktop (UI
 # Automation).
 #
-# .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke
+# .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke [-Binary C:\...\RestoreSafe.exe] [-ShotNames stable]
+#
+# -Binary runs a given binary instead of building one (the visual A/B job runs
+# build A and B through the same scripts, SPEC-gui-automation V.1);
+# -ShotNames stable names the smoke test's shots by step (VC-5).
 #
 # Exit code 0 when all three pass; screenshots are in $Work\shots and
 # $Work\states.
-param([Parameter(Mandatory)][string]$Work)
+param(
+  [Parameter(Mandatory)][string]$Work,
+  [string]$Binary = "",
+  [ValidateSet("numbered", "stable")][string]$ShotNames = "numbered"
+)
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
 if (Test-Path $Work) { Remove-Item -Recurse -Force $Work }
 New-Item -ItemType Directory -Force $Work | Out-Null
 $exe = Join-Path $Work "RestoreSafe.exe"
-Push-Location $repo
-try {
-  # The manifest in the resources selects Common Controls 6, which the
-  # window needs; resource.syso is generated, as by build-release.ps1.
-  go tool goversioninfo -64 -o cmd/restoresafe/resource.syso build/versioninfo.json
-  if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed" }
-  go build -trimpath -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
-  if ($LASTEXITCODE -ne 0) { throw "go build failed" }
-} finally { Pop-Location }
+if ($Binary) {
+  Copy-Item $Binary $exe
+} else {
+  Push-Location $repo
+  try {
+    # The manifest in the resources selects Common Controls 6, which the
+    # window needs; resource.syso is generated, as by build-release.ps1.
+    go tool goversioninfo -64 -o cmd/restoresafe/resource.syso build/versioninfo.json
+    if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed" }
+    go build -trimpath -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
+    if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+  } finally { Pop-Location }
+}
 
 $docs = Join-Path $Work "src\Docs"
 $pics = Join-Path $Work "src\Pics"
@@ -88,7 +100,7 @@ function Show-Diagnostics {
 
 $gui = Join-Path $repo "scripts\gui-test"
 & (Join-Path $gui "Smoke-BackupRestore.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
-  -RestoreTo (Join-Path $Work "restored") -ScreenshotDir (Join-Path $Work "shots")
+  -RestoreTo (Join-Path $Work "restored") -ScreenshotDir (Join-Path $Work "shots") -ShotNames $ShotNames
 if ($LASTEXITCODE -ne 0) {
   Write-Host "Smoke-BackupRestore failed"
   try { Show-Diagnostics } catch { Write-Host "Diagnostics failed: $_" }

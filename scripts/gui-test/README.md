@@ -7,7 +7,7 @@ Controls are found by their control ID, which is also their UI Automation `Autom
 | Script | Use |
 |---|---|
 | `GuiDriver.ps1` | Helpers, dot-sourced by the other scripts: find windows and controls, click, switch pages, select list items and read their rows (MSAA), read labels, fill and answer credential dialogs, click task-dialog buttons, save a screenshot. |
-| `Smoke-BackupRestore.ps1` | Two backups through the Create backup window (a full, then differentials), a restore of one folder of the newest run through the wizard, a verification of the newest run; compares the restored folder with its source. Checks that no label lies over a control of a result card. Exit code 0 on success. Password-only configurations (it cannot answer YubiKey prompts); it handles new-key setup and a recovery code. |
+| `Smoke-BackupRestore.ps1` | Two backups through the Create backup window (a full, then differentials), a restore of one folder of the newest run through the wizard, a verification of the newest run; compares the restored folder with its source. Checks that no label lies over a control of a result card. Exit code 0 on success. Password-only configurations (it cannot answer YubiKey prompts); it handles new-key setup and a recovery code. `-ShotNames stable` names the shots by step instead of numbering them, and takes them with `Save-StableShot` (see below). |
 | `Check-Interactions.ps1` | On the setup the smoke test leaves: **Full backup instead** and **Back to plan** in the Create backup window (BP-4), Cancel there writes no backup file (BP-6), a wrong password and then the right one through a verification (CR-1), **Reload** on Settings after a valid and after an invalid change of `config.yaml`, which it puts back afterwards (ST-2). Exit code 0 when every check passes. |
 | `New-TestCondition.ps1` | Copies a smoke-test setup and turns the copy into a condition of spec 3.5 and 11.8 (`-Condition BaseMissing`, ...; the names of the Go fixtures). |
 | `Check-States.ps1` | For every condition: makes it, starts RestoreSafe, compares the hero's title and primary action with the expected ones, saves a screenshot. Exit code 0 when all match. |
@@ -43,3 +43,7 @@ $cfg = "C:\dev\RestoreSafe\sandbox\gui-test\config.yaml"
 ```
 
 The release gate (spec 16.7) runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` at 100 % and 150 % display scaling.
+
+## Shots for the visual comparison
+
+`go run ./tools/ci visual` runs build A and build B through `scripts/ci/gui-smoke.ps1` and compares their shots with `tools/visualdiff` ([SPEC-gui-automation.md](../../docs/SPEC-gui-automation.md)). For a comparison to show only what the build changed, every shot is taken with `Save-StableShot` (`GuiDriver.ps1`): the mouse parked in the screen's corner, focus outlines and access-key underlines hidden, the title bar drawn inactive, the window repainted, and shots taken until two in a row are equal; a shot that never settles is marked `<name>.unstable`. What still differs between two runs of the same build is the time of the run that the windows show ("today, 18:26").

@@ -46,7 +46,7 @@ foreach ($condition in $expected.Keys) {
     $title = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -and $t -notlike "Checking*") { $t } } 30 "the health check"
     Start-Sleep -Milliseconds 500
     $primary = Text-Of $main HeroPrimary
-    Shot $main (Join-Path $Out "$condition.png")
+    Save-StableShot $main (Join-Path $Out "$condition.png")
     $want = $expected[$condition]
     $ok = ($title -like $want[0]) -and ($primary -eq $want[1])
     if (-not $ok) { $failed++ }

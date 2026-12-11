@@ -27,7 +27,7 @@ param(
 function Snap($hwnd, [string]$name) {
   if ($ScreenshotDir) {
     New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
-    Shot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png")
+    Save-StableShot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png")
   }
 }
 
@@ -68,11 +68,26 @@ function Write-Config([string]$text, [hashtable]$set) {
   [IO.File]::WriteAllText($Config, $text)
 }
 
+# Reload-Until clicks Reload on Settings until $done returns something (it
+# returns that). A health check that starts between the moment the script
+# sees Reload enabled and the moment the button gets the click disables it,
+# and the click is dropped, as it is for any disabled button: after 5 s
+# without a result, the script clicks again, up to three times.
+function Reload-Until($main, [scriptblock]$done, [string]$what) {
+  Go-Page $main 2
+  for ($try = 1; ; $try++) {
+    Click-Control $main SettingsReload 60
+    try {
+      return Wait-Until $done $(if ($try -lt 3) { 5 } else { 30 }) $what
+    } catch {
+      if ($try -ge 3) { throw }
+    }
+  }
+}
+
 # Reload clicks Reload on Settings and waits until Settings shows $label.
 function Reload($main, [string]$label) {
-  Go-Page $main 2
-  Click-Control $main SettingsReload 60
-  Wait-Until { (Labels $main) -like $label } 30 "Settings showing $label" | Out-Null
+  Reload-Until $main { (Labels $main) -like $label } "Settings showing $label" | Out-Null
 }
 
 # Hero returns the title of the hero on Create backup once its check is
@@ -139,9 +154,7 @@ try {
   Check "ST-2" ($hero -ne "config.yaml can't be loaded") "valid change: Create backup: $hero"
 
   Write-Config $original @{ log_level = '"loud"' }
-  Go-Page $main 2
-  Click-Control $main SettingsReload 60
-  $msg = Wait-Until { Labels $main | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } 30 "the reload error on Settings"
+  $msg = Reload-Until $main { Labels $main | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } "the reload error on Settings"
   $labels = Labels $main
   Snap $main "reload-invalid"
   Check "ST-2" $true "invalid change: Settings shows '$msg'"
@@ -156,6 +169,15 @@ try {
 } catch {
   "FAIL  $_"
   $failed++
+  # What the window showed when the check gave up: its windows, the labels
+  # of the main window, and a screenshot.
+  try {
+    foreach ($h in [U]::TopLevel($p.Id)) { "      window $([U]::Class($h)) '$([U]::Text($h))'" }
+    if ($main) {
+      Labels $main | Select-Object -First 40 | ForEach-Object { "      label '$_'" }
+      if ($ScreenshotDir) { Save-Shot $main (Join-Path $ScreenshotDir "interactions-failure.png") | Out-Null }
+    }
+  } catch { "      (no diagnostics: $_)" }
 } finally {
   Stop-Process $p -Force -ErrorAction SilentlyContinue
   [IO.File]::WriteAllBytes($Config, $originalBytes)

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-11 with the review notes of section 7. P1 in progress: `tools/visualdiff` (V.5, V.6, SS-3) done. |
+| Status | Agreed 2026-12-11 with the review notes of section 7. P1 in progress: `tools/visualdiff` (V.5, V.6, SS-3), stable shot names (VC-5), `tools/ci visual` (V.7) done; spike SP-1 for flow shots in 7.1. |
 | Target | Test tooling only; no change to what RestoreSafe does or shows |
 | Builds on | [SPEC-gui.md](SPEC-gui.md) 16 (test plan), [SPEC-ci.md](SPEC-ci.md) (CI runner), [GUIDE-gui-test.md](GUIDE-gui-test.md) (manual checklist), `scripts/gui-test` |
 | Dependencies | None new in the release binary. Test side: Go standard library (`image/png`), Windows PowerShell 5.1 (existing). No additional hardware, VM or driver |
@@ -233,3 +233,16 @@ Points found when the spec was checked before implementation; they refine the pa
 | R3 | V.2 themes, D.1 | High contrast is a system setting: a process can't render itself in Aquatic or Desert. The gallery can give RestoreSafe's own drawing the colors of a high contrast theme (`widget/contrast.go` reads them from `GetSysColor`), but edits, lists, buttons drawn by comctl32 and the scroll bars keep the real system colors. `+aquatic` and `+desert` shots are therefore partial, a stronger limit than the one D.1 names for DPI; judging high contrast stays a manual check after a change in those shots. |
 | R4 | V.3, V.5 | Flow shots contain the time of the run ("today, 20:22"), durations, speeds and free space, and A and B run minutes apart. Either masks (VD-3) or a flow mode that works on copies of the same backups, made once before A and B run. The gallery avoids both, which is why it, not the flow, is the main source for the window's refactoring. |
 | R5 | Part S | A UI Automation client in Go means COM (`IUIAutomation`) without a library. `Accessibility.ps1` already reads the same facts through MSAA; Part S starts with it (SS-1 to SS-3 allow it) and moves to Go only if the gallery needs it in process. |
+
+### 7.1 Spike SP-1, flow shots (2026-12-11)
+
+`go run ./tools/ci -base HEAD -head HEAD visual` (A and B the same commit; the two binaries are byte-identical, the build is reproducible) on the development PC, 144 dpi, 28 flow shots:
+
+| Run | Identical | Cause of the differences, and the measure |
+|---|---|---|
+| 1 | 0 of 12 | The work directory's path (`…\visual\A\backups`) is shown in the windows: both builds now run in the same directory, moved to `A` or `B` afterwards. An owner-drawn button missing from a shot taken while it painted: `Save-StableShot` repaints and shoots until two shots in a row are equal (V.3). |
+| 2 | 4 of 28 | The title bar drawn active in one run and inactive in the other (R2): `WM_NCACTIVATE` draws it inactive for the shot. |
+| 3 | 9 of 28 | Focus outlines and access-key underlines in one run only, depending on keys pressed before: `WM_CHANGEUISTATE` hides them for the shot. |
+| 4 | 9 of 28 | Only the time of the run remains: the minutes of "today, 18:26" in 19 shots, at most 1,400 pixels each (R4). |
+
+Result: rendering is pixel-exact; the flow's only noise is the clock. Also found: `Check-Interactions.ps1` lost a click on **Reload** when a health check started between the script seeing the button enabled and the button getting the click; it now clicks again after 5 s (up to three times).

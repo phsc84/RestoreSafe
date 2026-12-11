@@ -67,6 +67,7 @@ go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboar
 | race | `go test -race -timeout 45m ./...` with `CGO_ENABLED=1`, annotations as in test | 6.3 |
 | fuzz | every fuzz target for 30 s | 6.4 |
 | gui | smoke test, interaction check and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
+| visual | local only, not in `ci.yml`: build A (`-base`, default the newest release tag) and B (`-head`, default the working tree), run both through `gui-smoke.ps1 -Binary … -ShotNames stable` in the same directory, compare their shots with `tools/visualdiff`; the report is `<out>/visual/report/report.html` (SPEC-gui-automation V.7) | – |
 
 ## 5. Command line
 
