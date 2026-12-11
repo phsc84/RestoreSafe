@@ -303,10 +303,6 @@ function Save-StableShot($hwnd, [string]$path) {
   # The ID names the DPI the window is drawn at: plan-1@144.png.
   $path = [IO.Path]::ChangeExtension($path, $null).TrimEnd(".") + "@$([U]::GetDpiForWindow($hwnd)).png"
   [U]::SetCursorPos(0, 0) | Out-Null
-  # WM_CHANGEUISTATE (UIS_SET, UISF_HIDEFOCUS | UISF_HIDEACCEL): no focus
-  # outline and no access-key underlines, which Windows shows after keyboard
-  # use; the next key press shows them again.
-  [U]::SendMessage($hwnd, 0x0127, [IntPtr](1 -bor (3 -shl 16)), [IntPtr]::Zero) | Out-Null
   # WM_NCACTIVATE: paint the title bar inactive; the window stays active.
   [U]::SendMessage($hwnd, 0x0086, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   try {
@@ -323,6 +319,11 @@ function Save-StableShotNow($hwnd, [string]$path) {
   Remove-Item $marker -ErrorAction SilentlyContinue
   $previous = $null
   for ($try = 0; $try -lt 5; $try++) {
+    # WM_CHANGEUISTATE (UIS_SET, UISF_HIDEFOCUS | UISF_HIDEACCEL): no focus
+    # outline and no access-key underlines, which Windows shows after
+    # keyboard use. Sent before every shot: the window can show them again,
+    # e.g. when it moves the focus to a result card's Done.
+    [U]::SendMessage($hwnd, 0x0127, [IntPtr](1 -bor (3 -shl 16)), [IntPtr]::Zero) | Out-Null
     Start-Sleep -Milliseconds 100
     Save-Shot $hwnd $path | Out-Null
     $bytes = [IO.File]::ReadAllBytes($path)
