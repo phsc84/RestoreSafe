@@ -103,12 +103,6 @@ func cellText(r view.TableRow, col int) string {
 	return c.Text
 }
 
-// height returns the height in DIPs the table needs to show its rows, at
-// most tableMaxRows; more rows scroll within it.
-func (tb *table) height() int32 {
-	return tb.heightOf(min(max(len(tb.v.Rows), 1), tableMaxRows))
-}
-
 // heightOf returns the height in DIPs of the table showing n rows.
 func (tb *table) heightOf(n int) int32 {
 	if tb.hwnd == 0 {
@@ -241,6 +235,57 @@ func (tb *table) cell() cell {
 // tableMinRows is the fewest rows a table that the user sizes shows.
 const tableMinRows = 3
 
+// tableHeight is the height of a table whose splitter below it the user
+// drags (GUI spec OV-3, ST-3, BP-1, RW-5): as many rows as the table has,
+// up to tableMaxRows, until the user drags; then as dragged; never less
+// than its least. Heights are in DIPs, so that a drag outlives a DPI change.
+// The page cards, the plan windows and the Restore backup window keep it,
+// each with its own layout.
+type tableHeight struct {
+	theme *widget.Theme
+	// rows returns the height in DIPs of the table showing n rows, count
+	// how many rows it has.
+	rows  func(n int) int32
+	count func() int
+	// fixedLeast keeps tableMinRows rows even when the table has fewer, as
+	// the page cards do; without it the least is the table's rows, at most
+	// tableMinRows, as in the windows that fit their content.
+	fixedLeast bool
+	// dragged is the height as the user dragged it, 0 until then.
+	dragged int32
+}
+
+// least returns the least height in DIPs.
+func (h *tableHeight) least() int32 {
+	n := tableMinRows
+	if !h.fixedLeast {
+		n = min(max(h.count(), 1), tableMinRows)
+	}
+	return h.rows(n)
+}
+
+// want returns the height in DIPs: as dragged, or else as many rows as the
+// table has, up to tableMaxRows; at least least.
+func (h *tableHeight) want() int32 {
+	want := h.rows(min(max(h.count(), 1), tableMaxRows))
+	if h.dragged > 0 {
+		want = h.dragged
+	}
+	return max(want, h.least())
+}
+
+// drag sets the height the user drags the table to, px pixels.
+func (h *tableHeight) drag(px int32) { h.dragged = max(h.theme.Scale.Dip(px), 1) }
+
+// reached sets the dragged height to the px pixels the table got, so that
+// the next drag goes on from what shows.
+func (h *tableHeight) reached(px int32) { h.dragged = h.theme.Scale.Dip(px) }
+
+// heightOfTable returns the tableHeight of tb.
+func heightOfTable(tb *table, fixedLeast bool) tableHeight {
+	return tableHeight{theme: tb.theme, rows: tb.heightOf, count: func() int { return len(tb.v.Rows) }, fixedLeast: fixedLeast}
+}
+
 // tableSizer lets the user set the height of the table in a card with a
 // splitter in the gap below the card; the cards below keep their height
 // and move, and the page scrolls when they no longer fit.
@@ -250,9 +295,8 @@ type tableSizer struct {
 	card     *card
 	table    *table
 	splitter *widget.Splitter
-	// height is the table's height in DIPs as the user dragged it, 0 until
-	// then.
-	height int32
+	// height is the table's height; a card keeps tableMinRows rows.
+	height tableHeight
 }
 
 // newTableSizer creates the splitter on page; layout lays the page out
@@ -263,7 +307,7 @@ func newTableSizer(t *widget.Theme, page *widget.Panel, c *card, tb *table, layo
 		return nil, err
 	}
 	page.Adopt(sp.HWND())
-	z := &tableSizer{theme: t, page: page, card: c, table: tb, splitter: sp}
+	z := &tableSizer{theme: t, page: page, card: c, table: tb, splitter: sp, height: heightOfTable(tb, true)}
 	sp.OnMove = func(top int32) {
 		z.moved(top)
 		layout()
@@ -273,13 +317,7 @@ func newTableSizer(t *widget.Theme, page *widget.Panel, c *card, tb *table, layo
 
 // rowHeight returns the table's height in DIPs: as the user dragged it, or
 // else as many rows as it has, from tableMinRows to tableMaxRows.
-func (z *tableSizer) rowHeight() int32 {
-	least := z.table.heightOf(tableMinRows)
-	if z.height > 0 {
-		return max(z.height, least)
-	}
-	return max(z.table.height(), least)
-}
+func (z *tableSizer) rowHeight() int32 { return z.height.want() }
 
 // place puts the splitter in the middle of gap, the space below the card.
 func (z *tableSizer) place(gap win32.Rect) {
@@ -296,7 +334,7 @@ func (z *tableSizer) moved(top int32) {
 	cr := win32.WindowRect(z.card.panel.HWND())
 	tableTop := win32.ScreenToClient(z.page.HWND(), win32.Point{X: tr.Left, Y: tr.Top}).Y
 	cardBottom := top - (s.Px(widget.CardGap)-s.Px(widget.SplitterHeight))/2
-	z.height = max(s.Dip(cardBottom-(cr.Bottom-tr.Bottom)-tableTop), z.table.heightOf(tableMinRows))
+	z.height.drag(cardBottom - (cr.Bottom - tr.Bottom) - tableTop)
 	// The table is the card's second row, below the heading.
 	if len(z.card.items) > 1 {
 		z.card.items[1].height = s.Px(z.rowHeight())
@@ -313,10 +351,9 @@ type dialogTable struct {
 	theme  *widget.Theme
 	split  *widget.Splitter
 	layout func()
-	// dragged is the table's height in DIPs as the user dragged the
-	// splitter, 0 until then; top is its top in pixels.
-	dragged int32
-	top     int32
+	// height is the table's height; top is its top in pixels.
+	height tableHeight
+	top    int32
 	// st is the stack of the last build and item the index of the table's
 	// item in it, -1 when the build has no table.
 	st   *stack
@@ -327,6 +364,7 @@ type dialogTable struct {
 // the dialog out again after a drag, without a rebuild.
 func newDialogTable(t *widget.Theme, parent win32.HWND, layout func()) *dialogTable {
 	d := &dialogTable{table: newTable(t, parent, 0), theme: t, layout: layout, item: -1}
+	d.height = heightOfTable(d.table, false)
 	if sp, err := widget.NewSplitter(t, parent, t.Palette.Surface); err == nil {
 		sp.OnMove = d.moved
 		d.split = sp
@@ -348,7 +386,7 @@ func (d *dialogTable) begin(st *stack, shown bool) {
 // in the 12-DIP gap below it.
 func (d *dialogTable) add(st *stack) {
 	d.item = len(st.items)
-	st.row(d.want(), cell{fill: true, place: func(r win32.Rect) {
+	st.row(d.height.want(), cell{fill: true, place: func(r win32.Rect) {
 		d.top = r.Top
 		d.place(r)
 	}})
@@ -361,22 +399,6 @@ func (d *dialogTable) add(st *stack) {
 	st.gap(2)
 }
 
-// want returns the table's height in DIPs: as the user dragged it, or else
-// as many rows as it has, up to tableMaxRows; at least least.
-func (d *dialogTable) want() int32 {
-	want := d.table.height()
-	if d.dragged > 0 {
-		want = d.dragged
-	}
-	return max(want, d.least())
-}
-
-// least returns the least height of the table in DIPs: its rows, at most
-// tableMinRows.
-func (d *dialogTable) least() int32 {
-	return d.heightOf(min(max(len(d.v.Rows), 1), tableMinRows))
-}
-
 // fit shrinks the table so that a dialog h pixels high fits the screen and
 // returns the dialog's new height.
 func (d *dialogTable) fit(h int32) int32 {
@@ -386,7 +408,7 @@ func (d *dialogTable) fit(h int32) int32 {
 	s := d.theme.Scale
 	item := &d.st.items[d.item]
 	over := h - win32.SystemMetric(win32.SM_CYFULLSCREEN, uint32(s))*9/10
-	if cut := min(over, item.height-s.Px(d.least())); cut > 0 {
+	if cut := min(over, item.height-s.Px(d.height.least())); cut > 0 {
 		item.height -= cut
 		h -= cut
 	}
@@ -399,8 +421,8 @@ func (d *dialogTable) moved(top int32) {
 		return
 	}
 	s := d.theme.Scale
-	d.dragged = max(s.Dip(top-s.Px(2)-d.top), 1)
-	d.st.items[d.item].height = s.Px(d.want())
+	d.height.drag(top - s.Px(2) - d.top)
+	d.st.items[d.item].height = s.Px(d.height.want())
 	d.layout()
-	d.dragged = s.Dip(d.st.items[d.item].height) // as far as it got
+	d.height.reached(d.st.items[d.item].height) // as far as it got
 }

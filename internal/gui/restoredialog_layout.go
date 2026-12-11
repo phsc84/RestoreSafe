@@ -63,15 +63,10 @@ func (w *restoreDialog) layout() {
 }
 
 // listHeights returns the table's height in pixels as its rows (up to
-// restoreMaxRows) or the splitter want it, and the least it shows.
+// tableMaxRows) or the splitter want it, and the least it shows.
 func (w *restoreDialog) listHeights() (want, least int32) {
-	n := max(len(w.choices.Folders), 1)
-	least = w.rowsHeight(min(n, tableMinRows))
-	want = w.rowsHeight(min(n, restoreMaxRows))
-	if w.listHeight > 0 {
-		want = w.win.theme.Scale.Px(w.listHeight)
-	}
-	return max(want, least), least
+	s := w.win.theme.Scale
+	return s.Px(w.listHeight.want()), s.Px(w.listHeight.least())
 }
 
 // linesHeight returns the height of the lines below the table in pixels.
@@ -103,19 +98,20 @@ func (w *restoreDialog) fitHeight() {
 	w.fitting = false
 }
 
-// rowsHeight returns the height in pixels of the table showing n rows.
-func (w *restoreDialog) rowsHeight(n int) int32 {
+// rowsDIP returns the height in DIPs of the table showing n rows, as
+// table.heightOf does.
+func (w *restoreDialog) rowsDIP(n int) int32 {
 	s := w.win.theme.Scale
-	return win32.ListViewHeight(w.list, n) + 2*win32.SystemMetric(win32.SM_CXBORDER, uint32(s)) + s.Px(2)
+	px := win32.ListViewHeight(w.list, n) + 2*win32.SystemMetric(win32.SM_CXBORDER, uint32(s)) + s.Px(2)
+	return (px*96 + int32(s) - 1) / int32(s)
 }
 
 // splitMoved sets the table's height for the splitter's new top.
 func (w *restoreDialog) splitMoved(top int32) {
-	s := w.win.theme.Scale
-	w.listHeight = max(s.Dip(top-w.listTop), 1)
+	w.listHeight.drag(top - w.listTop)
 	w.fitHeight() // a window that fits its content grows with the table
 	w.layout()
-	w.listHeight = s.Dip(win32.WindowRect(w.list).Height()) // as far as it got
+	w.listHeight.reached(win32.WindowRect(w.list).Height()) // as far as it got
 }
 
 // fitColumns gives the filling column of the table the width the others

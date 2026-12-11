@@ -33,9 +33,6 @@ const (
 	restoreMargin    = planMargin
 	restoreHeading   = 24
 	browseButton     = 100
-	// restoreMaxRows is how many folders the table shows before it scrolls,
-	// until the user drags the splitter.
-	restoreMaxRows = 5
 )
 
 // Columns of the folder table, in DIPs; the first fills (RW-5).
@@ -79,9 +76,9 @@ type restoreDialog struct {
 	// Start; "" otherwise.
 	lockWait string
 	view     view.RestoreView
-	// listHeight is the table's height in DIPs as the user dragged the
-	// splitter, 0 until then; listTop is the table's top in pixels.
-	listHeight int32
+	// listHeight is the table's height, kept over rebuilds; listTop is
+	// its top in pixels.
+	listHeight tableHeight
 	listTop    int32
 	// userSized is set once the user sizes the window; until then it fits
 	// its content, as the Create backup window does. fitting is set while it does.
@@ -110,6 +107,7 @@ func (a *app) openRestore(runID naming.BackupID, sets []naming.BackupEntry) {
 	}
 	win32.SetStyle(win.hwnd, win32.Style(win.hwnd)|win32.WS_THICKFRAME)
 	w := &restoreDialog{a: a, win: win, choices: view.RestoreChoices{Dest: a.lastDestination}}
+	w.listHeight = tableHeight{theme: win.theme, rows: w.rowsDIP, count: func() int { return len(w.choices.Folders) }}
 	if w.choices.Dest == "" {
 		if home, err := os.UserHomeDir(); err == nil {
 			w.choices.Dest = filepath.Join(home, "Restore")
