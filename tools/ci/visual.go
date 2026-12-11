@@ -30,7 +30,7 @@ func (r *runner) visual() {
 		base = strings.TrimSpace(tag)
 	}
 	if !r.github {
-		fmt.Println("The visual comparison runs RestoreSafe twice and takes over mouse and keyboard meanwhile. Starting in 5 s, Ctrl+C to cancel.")
+		fmt.Println("The visual comparison runs RestoreSafe three times (A twice, then B) and takes over mouse and keyboard meanwhile. Starting in 5 s, Ctrl+C to cancel.")
 		time.Sleep(5 * time.Second)
 	}
 
@@ -46,13 +46,16 @@ func (r *runner) visual() {
 	if ver, err := r.output("cmd", "/c", "ver"); err == nil {
 		facts = append(facts, "-fact", "Windows="+strings.TrimSpace(ver))
 	}
-	// Both run in the same directory, so that the paths the windows show
-	// are equal; each run's directory is then moved to A or B.
+	// All runs use the same directory, so that the paths the windows show
+	// are equal; each run's directory is then moved to its name. A runs
+	// twice: what differs between its two runs is noise (the time of the
+	// run), which visualdiff masks (SPEC-gui-automation 7.2).
 	work := filepath.Join(r.jobDir, "work")
-	for _, b := range builds {
+	runs := []struct{ name, exe string }{{"A", "A"}, {"A-noise", "A"}, {"B", "B"}}
+	for _, b := range runs {
 		r.step("run "+b.name, func() bool {
 			cmd := r.command(false, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", filepath.Join("scripts", "ci", "gui-smoke.ps1"),
-				"-Work", work, "-Binary", filepath.Join(r.jobDir, b.name+".exe"), "-ShotNames", "stable")
+				"-Work", work, "-Binary", filepath.Join(r.jobDir, b.exe+".exe"), "-ShotNames", "stable")
 			cmd.Env = withoutVar(cmd.Env, "PSModulePath")
 			out, ok := r.stream(cmd)
 			if err := os.Rename(work, filepath.Join(r.jobDir, b.name)); err != nil {
@@ -67,7 +70,7 @@ func (r *runner) visual() {
 	}
 	report := filepath.Join(r.jobDir, "report")
 	r.step("compare", func() bool {
-		args := append([]string{"run", "./tools/visualdiff", "-a", filepath.Join(r.jobDir, "A"), "-b", filepath.Join(r.jobDir, "B"), "-out", report}, facts...)
+		args := append([]string{"run", "./tools/visualdiff", "-a", filepath.Join(r.jobDir, "A"), "-b", filepath.Join(r.jobDir, "B"), "-noise", filepath.Join(r.jobDir, "A-noise"), "-masks", filepath.Join("testdata", "visual", "masks.txt"), "-out", report}, facts...)
 		out, ok := r.stream(r.command(false, "go", args...))
 		r.notes = append(r.notes, "report: "+filepath.Join(report, "report.html"))
 		if !ok {

@@ -264,3 +264,36 @@ func TestWriteReport(t *testing.T) {
 		t.Error("an all-identical report must say there is nothing to review")
 	}
 }
+
+// What differs between two runs of A (the minutes of "today, 18:26") is
+// noise: it is masked, widened by the noise margins, so that B's time,
+// which may differ in another digit, doesn't count; a change further away
+// does (SPEC-gui-automation 7.2).
+func TestNoiseOfASecondRunIsMasked(t *testing.T) {
+	t.Parallel()
+	a, n, b := t.TempDir(), t.TempDir(), t.TempDir()
+	// At 96 dpi the margins are 40 px sideways and 3 px up and down.
+	shot(t, a, "shots/backup-1@96", 200, 20)
+	shot(t, n, "shots/backup-1@96", 200, 20, image.Pt(60, 10))
+	shot(t, b, "shots/backup-1@96", 200, 20, image.Pt(30, 12))
+	shot(t, a, "shots/backups@96", 200, 20)
+	shot(t, n, "shots/backups@96", 200, 20, image.Pt(60, 10))
+	shot(t, b, "shots/backups@96", 200, 20, image.Pt(30, 12), image.Pt(150, 10))
+	shot(t, a, "shots/verify@96", 200, 20)
+	shot(t, n, "shots/verify@96", 100, 20)
+	shot(t, b, "shots/verify@96", 200, 20, image.Pt(30, 12))
+	results, err := Compare(a, b, Options{Noise: n})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byID(results)
+	if r := got["shots/backup-1@96"]; r.Class != Identical || r.Noise != 1 {
+		t.Errorf("a change within the noise's margins: %+v", r)
+	}
+	if r := got["shots/backups@96"]; r.Class != Changed || r.Pixels != 1 || r.Box != image.Rect(150, 10, 151, 11) {
+		t.Errorf("a change outside the noise's margins: %+v", r)
+	}
+	if r := got["shots/verify@96"]; r.Class != Changed || r.Noise != 0 {
+		t.Errorf("a noise shot of another size masks nothing: %+v", r)
+	}
+}

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-11 with the review notes of section 7. P1 in progress: `tools/visualdiff` (V.5, V.6, SS-3), stable shot names (VC-5), `tools/ci visual` (V.7) done; spike SP-1 for flow shots in 7.1. |
+| Status | Agreed 2026-12-11 with the review notes of section 7. P1 done except the structure snapshots themselves (SS-1, SS-2): `tools/visualdiff` (V.5, V.6, SS-3), stable shot names (VC-5), `tools/ci visual` (V.7); spike SP-1 for flow shots in 7.1, their noise in 7.2. P2 (gallery, forced DPI) not started. |
 | Target | Test tooling only; no change to what RestoreSafe does or shows |
 | Builds on | [SPEC-gui.md](SPEC-gui.md) 16 (test plan), [SPEC-ci.md](SPEC-ci.md) (CI runner), [GUIDE-gui-test.md](GUIDE-gui-test.md) (manual checklist), `scripts/gui-test` |
 | Dependencies | None new in the release binary. Test side: Go standard library (`image/png`), Windows PowerShell 5.1 (existing). No additional hardware, VM or driver |
@@ -246,3 +246,16 @@ Points found when the spec was checked before implementation; they refine the pa
 | 4 | 9 of 28 | Only the time of the run remains: the minutes of "today, 18:26" in 19 shots, at most 1,400 pixels each (R4). |
 
 Result: rendering is pixel-exact; the flow's only noise is the clock. Also found: `Check-Interactions.ps1` lost a click on **Reload** when a health check started between the script seeing the button enabled and the button getting the click; it now clicks again after 5 s (up to three times).
+
+### 7.2 Noise of flow shots (2026-12-11)
+
+Decided by the owner: the flow's run times are masked by a **noise baseline**, not by hand. `visual` runs build A twice (`A`, `A-noise`) before B; whatever differs between the two runs of A is noise, widened by 40 DIP sideways and 3 DIP up and down (a time like "18:26" whose runs differ in the last digit only), and left out of the comparison of A and B. The report names the number of noise pixels of each shot and shows them blue in the diff, so a large noise area is seen. Masks need no coordinates and follow each build's layout.
+
+What the baseline can't catch, because it doesn't change between the two runs of A but can before B:
+
+| Source | Measure |
+|---|---|
+| The title bar, drawn by DWM from the window's real activation state, which drawing it inactive for the shot doesn't always override | Masked for flow shots in `testdata/visual/masks.txt`; the gallery covers the title bar. |
+| Free space of the drive the run works on (the Go build cache and other programs write to it), shown as "307 GB free" and in the storage bar | Not masked. When it crosses a rounding step between A and B, the report shows a few small differences in those places, recognisable as such. The gallery uses fixed storage values. |
+
+Shot IDs of the flow carry the DPI of the window (`shots/plan-1@144`), so that masks given in DIP scale to it. With A and B the same commit, the 28 flow shots were then all identical.

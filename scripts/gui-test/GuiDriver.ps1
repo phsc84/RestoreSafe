@@ -35,6 +35,7 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, uint flags);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -295,8 +296,12 @@ function Test-Overlaps([IntPtr]$parent, [string]$where) {
 # children are repainted; then shots are taken 100 ms apart until two in a
 # row are equal. Owner-drawn buttons can be missing from a shot taken while
 # they still paint. After five tries the shot is kept but marked unstable
-# (<name>.unstable next to it), which the comparison reports as such.
+# (<name>.unstable next to it), which the comparison reports as such. The
+# file name gets the window's DPI, as the shot IDs of the comparison have
+# it (plan-1@144.png), so that masks given in DIP scale to it.
 function Save-StableShot($hwnd, [string]$path) {
+  # The ID names the DPI the window is drawn at: plan-1@144.png.
+  $path = [IO.Path]::ChangeExtension($path, $null).TrimEnd(".") + "@$([U]::GetDpiForWindow($hwnd)).png"
   [U]::SetCursorPos(0, 0) | Out-Null
   # WM_CHANGEUISTATE (UIS_SET, UISF_HIDEFOCUS | UISF_HIDEACCEL): no focus
   # outline and no access-key underlines, which Windows shows after keyboard

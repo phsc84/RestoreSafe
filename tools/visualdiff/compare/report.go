@@ -116,13 +116,17 @@ type reportData struct {
 var reportTemplate = template.Must(template.New("report").Funcs(template.FuncMap{
 	"img": func(kind, id string) string { return path.Join("img", kind, id+PNGSuffix) },
 	"summary": func(r Result) string {
+		noise := ""
+		if r.Noise > 0 {
+			noise = fmt.Sprintf(" (%d pixels differed between the two runs of A and are masked, blue in the diff)", r.Noise)
+		}
 		switch {
 		case r.SizeChanged:
 			return fmt.Sprintf("size changed to %d × %d", r.Box.Dx(), r.Box.Dy())
 		case r.Pixels > 0:
-			return fmt.Sprintf("%d pixels changed in %d,%d – %d,%d", r.Pixels, r.Box.Min.X, r.Box.Min.Y, r.Box.Max.X, r.Box.Max.Y)
+			return fmt.Sprintf("%d pixels changed in %d,%d – %d,%d", r.Pixels, r.Box.Min.X, r.Box.Min.Y, r.Box.Max.X, r.Box.Max.Y) + noise
 		case r.StructDiff != "":
-			return "structure changed"
+			return "structure changed" + noise
 		}
 		return string(r.Class)
 	},

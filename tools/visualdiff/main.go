@@ -2,7 +2,7 @@
 // (changed), taken in one run on one machine, and writes an HTML report of
 // what changed (docs/SPEC-gui-automation.md Part V):
 //
-//	go run ./tools/visualdiff -a <dir> -b <dir> -out <dir> [-masks <file>] [-tolerance <file>] [-fact key=value]...
+//	go run ./tools/visualdiff -a <dir> -b <dir> -out <dir> [-noise <dir>] [-masks <file>] [-tolerance <file>] [-fact key=value]...
 //
 // Exit code 0 when every shot is identical, 1 when any changed, was added,
 // removed or is unstable, 2 on an error.
@@ -42,6 +42,7 @@ func run(args []string) int {
 	out := fs.String("out", "", "directory for report.html and its images")
 	masksFile := fs.String("masks", "", "file of masked rectangles, in DIP")
 	toleranceFile := fs.String("tolerance", "", "file of tolerated pixel counts")
+	noise := fs.String("noise", "", "directory with the shots of a second run of build A: what differs from A is masked")
 	var fx facts
 	fs.Var(&fx, "fact", "a key=value line for the report's header (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -57,6 +58,7 @@ func run(args []string) int {
 		fmt.Fprintln(os.Stderr, "visualdiff:", err)
 		return 2
 	}
+	opts.Noise = *noise
 	results, err := compare.Compare(*a, *b, opts)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "visualdiff:", err)

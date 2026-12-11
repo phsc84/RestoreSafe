@@ -62,6 +62,9 @@ type Result struct {
 	// Tolerated is the reason a changed shot within its tolerance counts as
 	// identical (VD-2), "" otherwise.
 	Tolerated string
+	// Noise is the number of pixels that differed between the two runs of A;
+	// they, widened, are left out of Pixels.
+	Noise int
 }
 
 // Rule is a line of the masks or tolerance file: a shot ID pattern (path.
@@ -78,7 +81,20 @@ type Rule struct {
 // Options are the masks and tolerances of a comparison.
 type Options struct {
 	Masks, Tolerances []Rule
+	// Noise is the directory of a second run of build A, "" for none. What
+	// differs between the two runs of A (the time of the run the windows
+	// show) is noise: those pixels, widened by NoiseMarginX and NoiseMarginY,
+	// are left out of the comparison of A and B (SPEC-gui-automation 7.2).
+	Noise string
 }
+
+// How far a noise pixel is widened, in DIP: sideways a time such as
+// "18:26", of which two runs may differ only in the last digit, up and down
+// a little for anti-aliasing.
+const (
+	NoiseMarginX = 40
+	NoiseMarginY = 3
+)
 
 // Compare compares the shots in the directories a and b. Shot IDs are the
 // paths of their files relative to the directory, without the suffix.
@@ -192,8 +208,18 @@ func comparePNG(r *Result, pa, pb string, opts Options) error {
 		r.Box = ib.Bounds()
 		return nil
 	}
-	masks := maskRects(r.ID, opts.Masks)
-	r.Diff, r.Pixels, r.Box = pixelDiff(ia, ib, masks)
+	mask := newMask(ia.Rect, maskRects(r.ID, opts.Masks))
+	if opts.Noise != "" {
+		pn := filepath.Join(opts.Noise, filepath.FromSlash(r.ID)+PNGSuffix)
+		if exists(pn) {
+			in, err := readPNG(pn)
+			if err != nil {
+				return err
+			}
+			r.Noise = mask.addNoise(ia, in, dpiOf(r.ID))
+		}
+	}
+	r.Diff, r.Pixels, r.Box = pixelDiff(ia, ib, mask)
 	if r.Pixels == 0 {
 		r.Diff = nil
 		return nil
@@ -235,7 +261,7 @@ func toNRGBA(img image.Image) *image.NRGBA {
 // pixelDiff compares a and b, which have the same size, outside masks. It
 // returns the diff image, the number of changed pixels and their bounding
 // box.
-func pixelDiff(a, b *image.NRGBA, masks []image.Rectangle) (*image.NRGBA, int, image.Rectangle) {
+func pixelDiff(a, b *image.NRGBA, masked mask) (*image.NRGBA, int, image.Rectangle) {
 	diff := image.NewNRGBA(a.Rect)
 	var box image.Rectangle
 	n := 0
@@ -243,9 +269,8 @@ func pixelDiff(a, b *image.NRGBA, masks []image.Rectangle) (*image.NRGBA, int, i
 		for x := 0; x < a.Rect.Dx(); x++ {
 			i := a.PixOffset(x, y)
 			pa, pb := a.Pix[i:i+4], b.Pix[i:i+4]
-			p := image.Pt(x, y)
 			switch {
-			case inAny(p, masks):
+			case masked.at(x, y):
 				diff.SetNRGBA(x, y, color.NRGBA{R: 0x80, G: 0x9C, B: 0xFF, A: 0xFF})
 			case pa[0] != pb[0] || pa[1] != pb[1] || pa[2] != pb[2] || pa[3] != pb[3]:
 				diff.SetNRGBA(x, y, color.NRGBA{R: 0xFF, A: 0xFF})
@@ -260,15 +285,6 @@ func pixelDiff(a, b *image.NRGBA, masks []image.Rectangle) (*image.NRGBA, int, i
 		}
 	}
 	return diff, n, box
-}
-
-func inAny(p image.Point, rects []image.Rectangle) bool {
-	for _, r := range rects {
-		if p.In(r) {
-			return true
-		}
-	}
-	return false
 }
 
 // dpiOf returns the DPI an ID names ("…@144+aquatic"), 96 without one.
@@ -403,4 +419,52 @@ func ParseRules(text string, masks bool) ([]Rule, error) {
 		rules = append(rules, r)
 	}
 	return rules, nil
+}
+
+// mask marks the pixels of a shot left out of the comparison.
+type mask struct {
+	w, h int
+	on   []bool
+}
+
+// newMask returns the mask of the rectangles rects within bounds.
+func newMask(bounds image.Rectangle, rects []image.Rectangle) mask {
+	m := mask{w: bounds.Dx(), h: bounds.Dy(), on: make([]bool, bounds.Dx()*bounds.Dy())}
+	for _, r := range rects {
+		m.fill(r)
+	}
+	return m
+}
+
+func (m mask) at(x, y int) bool { return m.on[y*m.w+x] }
+
+// fill marks the rectangle r, clipped to the shot.
+func (m mask) fill(r image.Rectangle) {
+	r = r.Intersect(image.Rect(0, 0, m.w, m.h))
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			m.on[y*m.w+x] = true
+		}
+	}
+}
+
+// addNoise marks every pixel that differs between a and n, two runs of the
+// same build, widened by the noise margins at dpi, and returns how many
+// pixels differed. Shots of another size add nothing.
+func (m mask) addNoise(a, n *image.NRGBA, dpi int) int {
+	if a.Rect != n.Rect {
+		return 0
+	}
+	mx, my := (NoiseMarginX*dpi+48)/96, (NoiseMarginY*dpi+48)/96
+	count := 0
+	for y := 0; y < m.h; y++ {
+		for x := 0; x < m.w; x++ {
+			i := a.PixOffset(x, y)
+			if string(a.Pix[i:i+4]) != string(n.Pix[i:i+4]) {
+				count++
+				m.fill(image.Rect(x-mx, y-my, x+mx+1, y+my+1))
+			}
+		}
+	}
+	return count
 }
