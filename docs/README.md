@@ -10,6 +10,7 @@
 | [SPEC-gui.md](SPEC-gui.md) | The window: pages, dialogs, requirement IDs (`OV-1`, `BP-3`, ...), the workflow interface the window needs | Living |
 | [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check; identical copy in MountSafe | Agreed 2026-10-25, not implemented |
 | [SPEC-modernization.md](SPEC-modernization.md) | GUI review of 2026-12-04: the pointer fix of the Win32 wrappers (RF-129), the title bar color (RF-130), and why there is no WinUI 3, dark mode or Mica | Agreed 2026-12-04; Part C recorded in SPEC-gui, Part A implemented (RF-129), Part B not |
+| [SPEC-gui-automation.md](SPEC-gui-automation.md) | GUI test automation: visual A/B comparison of two builds, structure snapshots, every scaling level from one monitor | Agreed 2026-12-11; P1 in progress |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
 | [PLAN-refactoring.md](PLAN-refactoring.md) | The refactoring round after 2.1.0: the points carried over from the round after 2.0.0 and what 2.1.0 added; items RF-98 to RF-126 from the review, RF-128 to RF-130 found since | Reviewed 2026-10-24 and 2026-10-25, except performance |
