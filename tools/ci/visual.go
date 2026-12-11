@@ -62,6 +62,11 @@ func (r *runner) visual() {
 				r.setup(fmt.Errorf("visual: %w", err))
 				return r.failStep("run "+b.name, err.Error())
 			}
+			// The run's output stays next to its shots, so that a check
+			// that failed once can be looked at afterwards.
+			if err := os.WriteFile(filepath.Join(r.jobDir, b.name, "run.log"), []byte(out), 0o600); err != nil {
+				r.setup(fmt.Errorf("visual: %w", err))
+			}
 			if !ok {
 				return r.failStep("run "+b.name, out)
 			}
