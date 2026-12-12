@@ -207,7 +207,7 @@ func (a *app) createWindow() error {
 		return err
 	}
 	a.hwnd = hwnd
-	handlers[hwnd] = a
+	addWindow(hwnd, a)
 	a.dpi = win32.DpiForWindow(hwnd)
 	yubikey.SetParentWindow(uintptr(hwnd))
 

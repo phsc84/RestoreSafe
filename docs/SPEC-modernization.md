@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-04. Part A: [PLAN-refactoring](PLAN-refactoring.md) RF-129 (phase 2b), implemented 2026-12-10, not released. Part B: RF-130 (phase 6, after the window's restructuring), not implemented. Part C: recorded in SPEC-gui on 2026-12-04. |
+| Status | Agreed 2026-12-04. Part A: [PLAN-refactoring](PLAN-refactoring.md) RF-129 (phase 2b), implemented 2026-12-10, not released. Part B: RF-130 (phase 6, after the window's restructuring), implemented 2026-12-12, not released. Part C: recorded in SPEC-gui on 2026-12-04. |
 | Target | Part A: the next release after 2.1.2 (2.1.3 or 2.2.0). Part B: the release after phase 6. |
 | Builds on | [SPEC-gui.md](SPEC-gui.md) 3.1 (Theme), 3.3 (visual language), decision 4 (dark mode), 18.2 G1 (own Win32 wrapper) |
 | Dependencies | None new: Win32 through `golang.org/x/sys/windows`, no cgo. New DLL import: `dwmapi.dll` (part B) |

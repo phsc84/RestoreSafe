@@ -230,13 +230,16 @@ func (m actions) link(p *widget.Panel, b view.Button, id uint16) win32.HWND {
 }
 
 // paletteChanged follows Windows into or out of high contrast: the pages
-// are built again in the new colors.
+// are built again in the new colors, and every open window gets its title bar.
 func (a *app) paletteChanged() {
 	p := widget.CurrentPalette()
 	if p == a.theme.Palette || a.shell.sidebar == nil {
 		return
 	}
 	a.theme.Palette = p
+	for hwnd := range handlers {
+		applyFrame(hwnd)
+	}
 	for _, h := range []win32.HWND{a.shell.sidebar.HWND(), a.shell.status.HWND(), a.shell.create.panel.HWND(), a.shell.restore.panel.HWND(), a.shell.settings.panel.HWND(), a.shell.yubiKey.panel.HWND()} {
 		win32.DestroyWindow(h)
 	}

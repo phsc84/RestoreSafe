@@ -80,7 +80,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Common Controls | Version 6 via the application manifest `build/RestoreSafe.manifest`. Required for `TaskDialog`, ListView groups and themed controls. |
 | DPI | `PerMonitorV2` (application manifest). All metrics, fonts, icons and custom drawing scale with the window DPI and are recomputed on `WM_DPICHANGED`. |
 | Text | UTF-16 (`W` APIs) throughout. |
-| Theme | Light only (decision 4). High contrast mode uses system colors only. |
+| Theme | Light only (decision 4). High contrast mode uses system colors only. The title bar of every window takes the secondary surface color (3.3), in high contrast the color of Windows; the border keeps the color set in Windows, and task dialogs keep their title bar (SPEC-modernization.md, part B). |
 | Fonts | Segoe UI Variable Text (fallback: the system message font) for UI text. Icons are glyphs of Segoe Fluent Icons drawn with `DrawTextW`, so there are no image assets to scale (fallback: the text markers ✔ ⚠ ✖ ⓘ). Consolas for the log, IDs and the recovery code. |
 | State | RestoreSafe is portable and keeps no state outside the backup directory. The UI stores nothing: no registry, no settings file, no remembered window position or column widths. |
 

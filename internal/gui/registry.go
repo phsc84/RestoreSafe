@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 
 	"golang.org/x/sys/windows"
@@ -25,6 +26,18 @@ var (
 	classes = map[string]bool{}
 	procPtr uintptr
 )
+
+// addWindow puts the top-level window hwnd, just created and not shown yet,
+// into handlers and colors its title bar.
+func addWindow(hwnd win32.HWND, h windowHandler) {
+	handlers[hwnd] = h
+	applyFrame(hwnd)
+}
+
+// applyFrame gives hwnd the title bar of the current palette.
+func applyFrame(hwnd win32.HWND) {
+	widget.ApplyFrame(hwnd, widget.CurrentPalette(), win32.HighContrastOn())
+}
 
 // windowProc is the window procedure of every class RestoreSafe registers.
 func windowProc(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) uintptr {

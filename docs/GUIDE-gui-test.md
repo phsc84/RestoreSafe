@@ -145,6 +145,9 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 | 3.2 | Sidebar: the row under the mouse is filled, without the accent bar; the fill goes when the mouse leaves | |
 | 3.4 | Scrolling slowly (mouse wheel, scroll bar arrows, dragging the thumb) on every page that scrolls: no controls painted over each other | |
 | 15 | High contrast (Aquatic and Desert): every status still readable, icons visible, focus visible | |
+| TB-1 | Every window opens with the light gray title bar, without a flash of another color; at 100 %, 150 % and 200 % and after moving to another monitor, its text stays sharp | |
+| TB-2, TB-3 | High contrast on and off while RestoreSafe is open, with the main window and a dialog open: the title bars follow | |
+| TB-4 | With "Show accent color on title bars and window borders" on in Windows, the title bar stays light gray and the border shows the accent color | |
 
 ## 9. Keyboard and screen reader
 

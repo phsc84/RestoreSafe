@@ -173,7 +173,7 @@ func (a *app) openViewer(owner win32.HWND, title string, fill func(re win32.HWND
 	win32.SendMessage(d.report, win32.EM_SETZOOM, uintptr(a.dpi), uintptr(win32.DpiForSystem()))
 	fill(d.report)
 	win32.SetAccessibleName(d.report, title)
-	handlers[hwnd] = d
+	addWindow(hwnd, d)
 	d.layout(s)
 
 	win32.Enable(owner, false)
