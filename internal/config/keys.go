@@ -15,7 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // setting is a config.yaml key that has a default: its path ("argon2.time"
@@ -287,11 +287,11 @@ const byHand = "Add the missing settings and remove the ones no longer used by h
 // that exists at the end of that block, everything else at the end of the
 // file. The other lines of data are kept as they are.
 func updated(data []byte, now time.Time) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("Config file is invalid: %w", err)
+	doc, err := document(data)
+	if err != nil {
+		return nil, err
 	}
-	root := topMapping(&doc)
+	root := topMapping(doc)
 	flow := problem.New("Config file is written in YAML flow style ({ … }), so RestoreSafe can't change it.").WithRemedyOnOwnLine(byHand)
 	if root == nil || root.Style&yaml.FlowStyle != 0 {
 		return nil, flow
@@ -443,7 +443,7 @@ func lastLine(n *yaml.Node) int {
 // config-SAMPLE.yaml, by key path, as they are in the sample.
 func sampleComments() (map[string][]string, error) {
 	var doc yaml.Node
-	if err := yaml.Unmarshal(restoresafe.ConfigSample, &doc); err != nil {
+	if err := yaml.Load(restoresafe.ConfigSample, &doc); err != nil {
 		return nil, fmt.Errorf("config-SAMPLE.yaml is invalid: %w", err)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(restoresafe.ConfigSample), "\r\n", "\n"), "\n")

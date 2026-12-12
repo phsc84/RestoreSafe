@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 func TestLoadAppliesDefaultsAndParsesRetention(t *testing.T) {
@@ -542,5 +544,37 @@ func TestConfigUseYubiKeyAndIsYubiKeyOnly(t *testing.T) {
 				t.Errorf("IsYubiKeyOnly() = %v, want %v", got, tc.yubiKeyOnly)
 			}
 		})
+	}
+}
+
+// A file that can't be read as YAML is refused with the line to look at; the
+// path hint shows for backslashes in double quotes (RF-131).
+func TestBrokenFilesNameTheLine(t *testing.T) {
+	t.Parallel()
+	const good = "source_directories:\n  - \"C:/a\"\nbackup_directory: \"D:/b\"\n"
+	const pathHint = "prefer forward slashes"
+	for name, tc := range map[string]struct{ data, want, remedy string }{
+		"tab":                {"source_directories:\n\t- \"C:/a\"\n", "line 2: ", "no tabs"},
+		"missing colon":      {"source_directories:\n  - \"C:/a\"\nbackup_directory \"D:/b\"\nlog_level: info\n", "line 3: could not find expected ':'", "correct colons"},
+		"indentation":        {good + "argon2:\n    time: 3\n  threads: 2\n", "line 6: ", "indentation"},
+		"backslash, hex":     {"source_directories:\n  - \"C:\\Users\\a\"\n", "line 2: ", pathHint},
+		"backslash, escape":  {"source_directories:\n  - \"D:\\Docs\"\n", "line 2: ", pathHint},
+		"open list":          {good + "exclude: [a\n", "line 4: ", "YAML syntax"},
+		"open quote":         {good + "log_level: \"info\n", "line 4: ", "YAML syntax"},
+		"text for a number":  {good + "retention_keep: many\nsplit_size_mb: big\n", "line 4: ", "YAML syntax"},
+		"a key twice":        {good + "log_level: info\nlog_level: debug\n", "line 5: ", "YAML syntax"},
+		"a second document":  {good + "---\nlog_level: debug\n", "more than one YAML document", "one document"},
+		"no document at all": {"# only a comment\n", "source_directories", "Add at least one"},
+		"empty":              {"", "source_directories", "Add at least one"},
+	} {
+		_, err := parse([]byte(tc.data))
+		text, remedy := problem.Split(err)
+		if !strings.Contains(text, tc.want) || !strings.Contains(remedy, tc.remedy) || strings.Contains(text, "yaml: ") {
+			t.Errorf("%s: %q, remedy %q; want %q, %q", name, text, remedy, tc.want, tc.remedy)
+		}
+	}
+	// Markers around the one document are fine.
+	if _, err := parse([]byte("---\n" + good + "...\n")); err != nil {
+		t.Errorf("document markers: %v", err)
 	}
 }

@@ -11,7 +11,7 @@ import (
 
 	restoresafe "github.com/phsc84/restoresafe"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 const minimalConfig = "source_directories:\n  - \"C:/Users/Test/Documents\"\nbackup_directory: \"C:/Backup\"\n"
@@ -89,7 +89,7 @@ func TestEveryKeyIsKnown(t *testing.T) {
 	}
 
 	var doc yaml.Node
-	if err := yaml.Unmarshal(restoresafe.ConfigSample, &doc); err != nil {
+	if err := yaml.Load(restoresafe.ConfigSample, &doc); err != nil {
 		t.Fatal(err)
 	}
 	var sample []string

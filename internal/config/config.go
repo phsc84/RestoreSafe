@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,7 +11,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // AuthMode represents the authentication mode for backup operations.
@@ -239,17 +240,17 @@ func Load(path string) (*Config, error) {
 // missing keys get their defaults and are listed in MissingKeys (GUI spec
 // 11.6).
 func parse(data []byte) (*Config, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, syntaxError(err)
+	doc, err := document(data)
+	if err != nil {
+		return nil, err
 	}
 	var cfg Config
 	if doc.Kind != 0 { // an empty file has no document
-		if err := doc.Decode(&cfg); err != nil {
+		if err := doc.Load(&cfg); err != nil {
 			return nil, syntaxError(err)
 		}
 	}
-	root := topMapping(&doc)
+	root := topMapping(doc)
 	retired, unknown := unknownKeys(root)
 	if unknown != nil {
 		return nil, unknown
@@ -273,15 +274,62 @@ func (c *Config) adjust() {
 	}
 }
 
+// document parses data, the contents of a configuration file, as its one YAML
+// document; a file without any, empty or only comments, gives a node of
+// Kind 0.
+func document(data []byte) (*yaml.Node, error) {
+	var docs []yaml.Node
+	if err := yaml.Load(data, &docs, yaml.WithAllDocuments()); err != nil {
+		return nil, syntaxError(err)
+	}
+	switch len(docs) {
+	case 0:
+		return &yaml.Node{}, nil
+	case 1:
+		return &docs[0], nil
+	}
+	return nil, problem.New("Config file is invalid: it has more than one YAML document.").WithRemedyOnOwnLine("Keep the settings in one document: remove the line \"---\" between them, and what doesn't belong to the settings.")
+}
+
 // syntaxError explains an error of yaml: the file is no valid YAML, or a
 // value doesn't fit its setting.
 func syntaxError(err error) error {
+	// yaml's own text names its processing stages; its message and the line
+	// are what helps.
+	var lines []string
+	var many *yaml.LoadErrors
+	var one *yaml.LoadError
+	if errors.As(err, &many) {
+		for _, e := range many.Errors {
+			lines = append(lines, lineMessage(e))
+		}
+	} else if errors.As(err, &one) {
+		lines = append(lines, lineMessage(one))
+	} else {
+		lines = append(lines, err.Error())
+	}
 	remedy := "Check YAML syntax (space indentation, correct colons, no tabs)."
-	errMsg := strings.ToLower(err.Error())
-	if strings.Contains(errMsg, "hexdecimal number") || strings.Contains(errMsg, "hexadecimal number") {
+	text := strings.Join(lines, "; ")
+	if strings.Contains(text, "hexadecimal number") || strings.Contains(text, "unknown escape character") {
 		remedy += " For Windows paths, prefer forward slashes (e.g. C:/Users/Name) or escaped backslashes inside quotes (C:\\\\Users\\\\Name)."
 	}
-	return problem.Errorf("Config file is invalid: %w", err).WithRemedyOnOwnLine(remedy)
+	e := problem.New("Config file is invalid: " + text).WithRemedyOnOwnLine(remedy)
+	e.Err = err
+	return e
+}
+
+// lineMessage is the message of e with the line it is about, if known: where
+// the quote, list or key began that yaml found unfinished further down. A
+// block began at the top of the file, which wouldn't help.
+func lineMessage(e *yaml.LoadError) string {
+	line := e.Mark.Line
+	if e.ContextMark.Line > 0 && !strings.Contains(e.ContextMsg, "block") {
+		line = e.ContextMark.Line
+	}
+	if line == 0 {
+		return e.Message
+	}
+	return fmt.Sprintf("line %d: %s", line, e.Message)
 }
 
 // clampArgon2 lowers any argon2 value that exceeds its enforced maximum and
