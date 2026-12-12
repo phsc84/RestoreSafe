@@ -111,7 +111,7 @@ func (p *yubiKeyPage) update() {
 	p.fillChecks()
 	p.fillGuide()
 	p.fillDetails()
-	p.builtWidth = win32.ClientRect(p.panel.HWND()).Width()
+	p.builtWidth = contentWidth(p.a.theme, p.panel.HWND())
 	p.layout()
 	win32.RedrawAll(p.panel.HWND())
 }
@@ -221,31 +221,19 @@ func (p *yubiKeyPage) fillDetails() {
 // layout places the title, the hero and the cards; the page scrolls when
 // they don't fit.
 func (p *yubiKeyPage) layout() {
-	if w := win32.ClientRect(p.panel.HWND()).Width(); w != p.builtWidth && w > 0 {
+	t := p.a.theme
+	s := t.Scale
+	width := contentWidth(t, p.panel.HWND())
+	if width != p.builtWidth && width > 0 {
 		p.update() // the wrapped lines need the new width
 		return
 	}
-	t := p.a.theme
-	s := t.Scale
-	client := win32.ClientRect(p.panel.HWND())
-	heroH := p.hero.geometry(contentWidth(t, p.panel.HWND())).height
-	total := 2*s.Px(widget.ContentPaddingY) + s.Px(pageTitleHeight) + s.Px(8) + heroH
+	heroH := p.hero.geometry(width).height
+	total := s.Px(pageTitleHeight) + s.Px(8) + heroH
 	for _, c := range []*card{p.checks, p.guide, p.details} {
 		total += s.Px(widget.CardGap) + c.height()
 	}
-	p.panel.SetScroll(total)
-	if win32.ClientRect(p.panel.HWND()).Width() != client.Width() {
-		// A scroll bar came or went: the cards and the wrapped lines need
-		// the new width, or they reach under the scroll bar.
-		p.update()
-		return
-	}
-
-	page := client
-	page.Top -= p.panel.ScrollOffset()
-	page.Bottom = page.Top + max(total, client.Height())
-	area := widget.NewArea(s, page)
-	area.Inset(widget.ContentPaddingX, widget.ContentPaddingY, widget.ContentPaddingX, widget.ContentPaddingY)
+	area := scrollArea(t, p.panel, total)
 	placeTitle(t, p.title, p.checkAgain, area.Top(pageTitleHeight))
 	area.Top(8)
 	p.hero.place(area.TopPx(heroH))

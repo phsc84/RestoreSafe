@@ -116,7 +116,7 @@ The accent is this fixed value, not the user's Windows accent color, whose contr
 |---|---|
 | Body text | 13 px regular. Secondary and table text 12 px. Captions 11 px. |
 | Hero title, page title | 20 px and 18 px, semibold |
-| Spacing grid | 4 px. Content padding 16 px top and bottom, 18 px left and right. Gap between cards 10 to 12 px. |
+| Spacing grid | 4 px. Content padding 16 px top and bottom, 18 px left, 25 px right (the scroll bar's width and 8 px): a page's scroll bar shows in the right margin, so the content keeps its width when it comes or goes. Gap between cards 10 to 12 px. |
 | Corner radius | Cards 8 px, controls and badges 4 px |
 | Control height | Buttons 28 px (small 26 px), edit fields 26 px, list rows 26 to 28 px, group headers 28 px, sidebar rows 34 px |
 | Hero icon | 52 px circle, 28 px glyph |

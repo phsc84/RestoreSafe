@@ -9,11 +9,12 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 )
 
-// RW-5: a check box the user changes reaches onCheck, one the table sets
-// itself doesn't, and a disabled row can't be checked.
-func TestTableCheckBoxes(t *testing.T) {
+// testTheme returns a theme at 96 dpi and a hidden window of 400 × 300 px to
+// put controls on.
+func testTheme(t *testing.T) (*widget.Theme, win32.HWND) {
+	t.Helper()
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
 	// COM as Run sets it up: the table sets its accessible name.
 	if err := win32.InitCOM(); err != nil {
 		t.Fatal(err)
@@ -22,13 +23,19 @@ func TestTableCheckBoxes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fonts.Close()
-	theme := &widget.Theme{Palette: widget.Light, Fonts: fonts, Scale: 96}
+	t.Cleanup(fonts.Close)
 	win, err := win32.CreateWindow(0, "STATIC", "", win32.WS_POPUP, 0, 0, 400, 300, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer win32.DestroyWindow(win)
+	t.Cleanup(func() { win32.DestroyWindow(win) })
+	return &widget.Theme{Palette: widget.Light, Fonts: fonts, Scale: 96}, win
+}
+
+// RW-5: a check box the user changes reaches onCheck, one the table sets
+// itself doesn't, and a disabled row can't be checked.
+func TestTableCheckBoxes(t *testing.T) {
+	theme, win := testTheme(t)
 	panel, err := widget.NewPanel(theme, win, 0, widget.PanelStyle{Back: theme.Palette.Surface})
 	if err != nil {
 		t.Fatal(err)

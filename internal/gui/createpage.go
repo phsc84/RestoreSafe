@@ -60,7 +60,7 @@ type createPage struct {
 	// sizer is the splitter below the Folders card that sets the table's
 	// height.
 	sizer *tableSizer
-	// builtWidth is the page width the wrapped lines were measured for; a
+	// builtWidth is the content width the wrapped lines were measured for; a
 	// new width measures them again.
 	builtWidth int32
 }
@@ -136,7 +136,7 @@ func (o *createPage) update() {
 	o.fillFolders()
 	o.fillStorage()
 	o.fillKeys()
-	o.builtWidth = win32.ClientRect(o.panel.HWND()).Width()
+	o.builtWidth = contentWidth(o.a.theme, o.panel.HWND())
 	o.layout()
 	// Moving a card copies its old pixels, painted before its labels were
 	// rebuilt: the run card taking the hero's place left parts of the old
@@ -322,37 +322,20 @@ func (o *createPage) setButton(h win32.HWND, b view.Button, id uint16, shown boo
 // layout places the title, the hero or the run card below it, like on
 // Restore backup, and the cards. The page scrolls when they don't fit.
 func (o *createPage) layout() {
-	if w := win32.ClientRect(o.panel.HWND()).Width(); w != o.builtWidth && w > 0 {
+	t := o.a.theme
+	width := contentWidth(t, o.panel.HWND())
+	if width != o.builtWidth && width > 0 {
 		o.update() // the wrapped lines need the new width
 		return
 	}
-	t := o.a.theme
-	s := t.Scale
-	client := win32.ClientRect(o.panel.HWND())
-	var total int32
-	// A scroll bar that comes or goes changes the width, and with it the
-	// hero's height.
-	for range 2 {
-		total = o.contentHeight(client.Width())
-		o.panel.SetScroll(total)
-		now := win32.ClientRect(o.panel.HWND())
-		if now.Width() == client.Width() {
-			break
-		}
-		client = now
-	}
-	page := client
-	page.Top -= o.panel.ScrollOffset()
-	page.Bottom = page.Top + max(total, client.Height())
-	area := widget.NewArea(s, page)
-	area.Inset(widget.ContentPaddingX, widget.ContentPaddingY, widget.ContentPaddingX, widget.ContentPaddingY)
+	area := scrollArea(t, o.panel, o.contentHeight(width))
 	placeTitle(t, o.title, o.refresh, area.Top(pageTitleHeight))
 	area.Top(8)
 
 	if o.run.mode != runHidden {
-		o.run.place(area.TopPx(o.run.height(area.Rest().Width())))
+		o.run.place(area.TopPx(o.run.height(width)))
 	} else {
-		o.hero.place(area.TopPx(o.hero.geometry(area.Rest().Width()).height))
+		o.hero.place(area.TopPx(o.hero.geometry(width).height))
 	}
 
 	for _, c := range []*card{o.folders, o.storage, o.keys} {
@@ -364,16 +347,15 @@ func (o *createPage) layout() {
 	}
 }
 
-// contentHeight returns the height in pixels of the page's content at a
-// page width.
+// contentHeight returns the height in pixels of the page's content, width
+// pixels wide.
 func (o *createPage) contentHeight(width int32) int32 {
 	s := o.a.theme.Scale
-	inner := width - 2*s.Px(widget.ContentPaddingX)
-	h := 2*s.Px(widget.ContentPaddingY) + s.Px(pageTitleHeight) + s.Px(8)
+	h := s.Px(pageTitleHeight) + s.Px(8)
 	if o.run.mode != runHidden {
-		h += o.run.height(inner)
+		h += o.run.height(width)
 	} else {
-		h += o.hero.geometry(inner).height
+		h += o.hero.geometry(width).height
 	}
 	for _, c := range []*card{o.folders, o.storage, o.keys} {
 		h += s.Px(widget.CardGap) + c.height()

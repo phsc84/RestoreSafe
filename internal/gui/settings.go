@@ -39,7 +39,7 @@ type settingsPage struct {
 	sizer *tableSizer
 	// showArgon2 expands the key derivation values.
 	showArgon2 bool
-	// builtWidth is the page width the rows were measured for; a new width
+	// builtWidth is the content width the rows were measured for; a new width
 	// measures them again.
 	builtWidth int32
 }
@@ -131,7 +131,7 @@ func (sp *settingsPage) update() {
 	sp.fillCard(sp.checks, v.Checks)
 	sp.fillCard(sp.keys, v.Keys)
 	sp.fillCard(sp.logging, v.Logging)
-	sp.builtWidth = win32.ClientRect(sp.panel.HWND()).Width()
+	sp.builtWidth = contentWidth(sp.a.theme, sp.panel.HWND())
 	sp.layout()
 }
 
@@ -211,46 +211,39 @@ func (sp *settingsPage) button(c *card, b view.Button, id uint16) cell {
 
 // layout places the cards at the page's scroll position.
 func (sp *settingsPage) layout() {
-	if w := win32.ClientRect(sp.panel.HWND()).Width(); w != sp.builtWidth && w > 0 {
+	t := sp.a.theme
+	s := t.Scale
+	if w := contentWidth(t, sp.panel.HWND()); w != sp.builtWidth && w > 0 {
 		sp.update() // the wrapped rows need the new width
 		return
 	}
-	t := sp.a.theme
-	s := t.Scale
 	gap := s.Px(widget.CardGap)
-	padX, padY := s.Px(widget.ContentPaddingX), s.Px(widget.ContentPaddingY)
 
 	// The content's height decides whether the page scrolls.
-	total := 2*padY + s.Px(settingsTitleHeight)
+	total := s.Px(settingsTitleHeight)
 	for _, c := range []*card{sp.config, sp.folders, sp.backupDir, sp.logging} {
 		total += gap + c.height()
 	}
 	for _, pair := range [][2]*card{{sp.differential, sp.retention}, {sp.checks, sp.keys}} {
 		total += gap + max(pair[0].height(), pair[1].height())
 	}
-	sp.panel.SetScroll(total)
-	client := win32.ClientRect(sp.panel.HWND())
-
-	y := padY - sp.panel.ScrollOffset()
-	left, right := padX, client.Width()-padX
-	win32.SetWindowPos(sp.title, win32.Rect{Left: left, Top: y, Right: right, Bottom: y + s.Px(settingsTitleHeight)})
-	y += s.Px(settingsTitleHeight)
+	area := scrollArea(t, sp.panel, total)
+	win32.SetWindowPos(sp.title, area.Top(settingsTitleHeight))
 	full := func(c *card) {
+		above := area.Top(widget.CardGap)
 		if c == sp.backupDir {
-			sp.sizer.place(win32.Rect{Left: left, Top: y, Right: right, Bottom: y + gap})
+			sp.sizer.place(above)
 		}
-		y += gap
-		h := c.height()
-		c.place(win32.Rect{Left: left, Top: y, Right: right, Bottom: y + h})
-		y += h
+		c.place(area.TopPx(c.height()))
 	}
 	pair := func(a, b *card) {
-		y += gap
-		h := max(a.height(), b.height())
-		mid := left + (right-left-gap)/2
-		a.place(win32.Rect{Left: left, Top: y, Right: mid, Bottom: y + h})
-		b.place(win32.Rect{Left: mid + gap, Top: y, Right: right, Bottom: y + h})
-		y += h
+		area.Top(widget.CardGap)
+		left := area.TopPx(max(a.height(), b.height()))
+		right := left
+		left.Right = left.Left + (left.Width()-gap)/2
+		right.Left = left.Right + gap
+		a.place(left)
+		b.place(right)
 	}
 	full(sp.config)
 	full(sp.folders)

@@ -32,10 +32,35 @@ func placeTitle(t *widget.Theme, title, refresh win32.HWND, row win32.Rect) {
 	win32.SetWindowPos(refresh, r)
 }
 
-// contentWidth returns the width in pixels of a page's content: its client
-// width less the padding at both sides.
+// contentWidth returns the width in pixels of a page's content. The right
+// margin has room for the scroll bar, whether it shows or not: content that
+// gave way to it made the columns of the tables jump while the window was
+// resized across the height at which the page starts to scroll.
 func contentWidth(t *widget.Theme, page win32.HWND) int32 {
-	return win32.ClientRect(page).Width() - 2*t.Scale.Px(widget.ContentPaddingX)
+	s := t.Scale
+	right := max(s.Px(widget.ContentPaddingX), win32.SystemMetric(win32.SM_CXVSCROLL, uint32(s))+s.Px(scrollBarGap))
+	return max(win32.WindowRect(page).Width()-s.Px(widget.ContentPaddingX)-right, 0)
+}
+
+// scrollBarGap is the least space between a page's content and its scroll
+// bar, in DIPs.
+const scrollBarGap = 8
+
+// viewHeight returns the height in pixels a page has for its content
+// without scrolling.
+func viewHeight(t *widget.Theme, page win32.HWND) int32 {
+	return win32.ClientRect(page).Height() - 2*t.Scale.Px(widget.ContentPaddingY)
+}
+
+// scrollArea makes the page scroll when its content, height pixels high,
+// doesn't fit, and returns the area to place the content in, at the page's
+// scroll position.
+func scrollArea(t *widget.Theme, page *widget.Panel, height int32) widget.Area {
+	s := t.Scale
+	padX, padY := s.Px(widget.ContentPaddingX), s.Px(widget.ContentPaddingY)
+	page.SetScroll(height + 2*padY)
+	top := padY - page.ScrollOffset()
+	return widget.NewArea(s, win32.Rect{Left: padX, Top: top, Right: padX + contentWidth(t, page.HWND()), Bottom: top + height})
 }
 
 // lineHeight returns the height of a line of text in style, in DIPs.

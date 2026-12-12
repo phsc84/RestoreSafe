@@ -135,13 +135,15 @@ const (
 
 	IDC_ARROW = 32512
 
-	IMAGE_ICON  = 1
-	LR_SHARED   = 0x8000
-	SM_CXICON   = 11
-	SM_CYICON   = 12
-	SM_CXSMICON = 49
-	SM_CXBORDER = 5
-	SM_CYSMICON = 50
+	IMAGE_ICON = 1
+	LR_SHARED  = 0x8000
+	// SM_CXVSCROLL is the width of a vertical scroll bar.
+	SM_CXVSCROLL = 2
+	SM_CXICON    = 11
+	SM_CYICON    = 12
+	SM_CXSMICON  = 49
+	SM_CXBORDER  = 5
+	SM_CYSMICON  = 50
 	// SM_CYFULLSCREEN is the client height of a full-screen window.
 	SM_CYFULLSCREEN = 17
 	// WM_SIZING is sent while the user drags a window's frame.
