@@ -32,3 +32,10 @@ func TestRenameNoReplaceNeverReplaces(t *testing.T) {
 		t.Fatalf("the folder's content didn't move: %v", err)
 	}
 }
+
+func TestRenameNoReplaceRefusesAPathWindowsDoesntAllow(t *testing.T) {
+	t.Parallel()
+	if RenameNoReplace("a\x00", "b") == nil || RenameNoReplace("a", "b\x00") == nil {
+		t.Fatal("a path with a NUL byte must be refused")
+	}
+}

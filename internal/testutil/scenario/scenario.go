@@ -14,6 +14,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/testutil"
 )
 
@@ -40,8 +41,12 @@ const (
 	IncompleteNewest Condition = "IncompleteNewest"
 	// VerifyFailed: the newest verification of Docs found damage.
 	VerifyFailed Condition = "VerifyFailed"
-	// Argon2Capped: an Argon2 value of the configuration was capped.
-	Argon2Capped Condition = "Argon2Capped"
+	// Argon2NotAdvised: new keys should be created with another argon2
+	// setting than the configuration's.
+	Argon2NotAdvised Condition = "Argon2NotAdvised"
+	// Argon2OutOfRange: no new keys can be created with an argon2 setting of
+	// the configuration.
+	Argon2OutOfRange Condition = "Argon2OutOfRange"
 	// ConfigAdjusted: retention_keep 1 in the configuration is used as 2.
 	ConfigAdjusted Condition = "ConfigAdjusted"
 	// NewKeysNeeded: the configuration asks for a recovery code the keys
@@ -59,7 +64,7 @@ const (
 // All lists every condition.
 var All = []Condition{
 	Protected, Empty, Overdue, SkippedFiles, BaseMissing, SourceMissing, BackupDirUnreachable,
-	IncompleteNewest, VerifyFailed, Argon2Capped, ConfigAdjusted, NewKeysNeeded, Legacy1x, LeftoverTmp, FolderNotBackedUp,
+	IncompleteNewest, VerifyFailed, Argon2NotAdvised, Argon2OutOfRange, ConfigAdjusted, NewKeysNeeded, Legacy1x, LeftoverTmp, FolderNotBackedUp,
 }
 
 // Password unlocks the keys of every scenario.
@@ -121,7 +126,12 @@ func Build(t testing.TB, c Condition) Scenario {
 		LogLevel:           "info",
 		AuthenticationMode: config.AuthModePassword,
 		PasswordMinLength:  config.DefaultPasswordMinLength,
-		Argon2:             testutil.FastArgon2Config,
+		// The defaults: the sets below are written with keys of their own.
+		Argon2: config.Argon2{
+			Time:     int(cryptox.DefaultArgon2Params.Time),
+			MemoryMB: int(cryptox.DefaultArgon2Params.MemoryKB / 1024),
+			Threads:  int(cryptox.DefaultArgon2Params.Threads),
+		},
 	}
 	if c == Empty {
 		return b.s
@@ -177,8 +187,10 @@ func Build(t testing.TB, c Condition) Scenario {
 		b.truncateSet(entry)
 	case VerifyFailed:
 		b.facts = append(b.facts, logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: b.written["Docs"].String(), Error: "checksum mismatch in Docs/report.txt"})
-	case Argon2Capped:
-		b.s.Config.Argon2Notices = []string{"argon2.memory_mb 8192 exceeds the maximum 4096; 4096 will be used."}
+	case Argon2NotAdvised:
+		b.s.Config.Argon2 = config.Argon2{Time: 3, MemoryMB: 512, Threads: 4} // config-SAMPLE.yaml up to 2.1
+	case Argon2OutOfRange:
+		b.s.Config.Argon2.MemoryMB = 99999
 	case ConfigAdjusted:
 		// As Load leaves a file with retention_keep: 1.
 		b.s.Config.RetentionKeep = config.MinRetentionKeep

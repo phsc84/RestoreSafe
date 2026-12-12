@@ -11,10 +11,12 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
+	"github.com/phsc84/restoresafe/internal/workflow/unlock"
 )
 
 // proposal is one plan of the backup as the user sees it: the sources, the
@@ -164,6 +166,42 @@ func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEst
 	}
 	return issues, first
 }
+
+// newKeyIssues checks the argon2 settings for a backup that creates keys
+// (KDF spec 5.1): the issues, and the first that blocks it as an error. A
+// setting outside the read limits blocks, one outside the enrollment limits
+// is a warning, and so is more memory than the default, which every PC that
+// restores needs.
+func newKeyIssues(cfg *config.Config) ([]interact.Issue, error) {
+	const remedy = "Change it in config.yaml, or remove the argon2 settings to use the defaults."
+	var issues []interact.Issue
+	var first error
+	add := func(status interact.Status, code interact.Code, err error) {
+		issues = append(issues, interact.IssueOf(status, code, err))
+		if status == interact.StatusError && first == nil {
+			first = err
+		}
+	}
+	for _, f := range cfg.Argon2.Findings() {
+		status, code := interact.StatusWarn, interact.CodeArgon2NotAdvised
+		if f.OutOfRange {
+			status, code = interact.StatusError, interact.CodeArgon2OutOfRange
+		}
+		add(status, code, problem.New(f.Text()).WithRemedy(remedy))
+	}
+	if first != nil {
+		return issues, first
+	}
+	if err := enrollErrorFn(cfg.Argon2.MemoryMB); err != nil {
+		add(interact.StatusError, interact.CodeMemoryInsufficient, err)
+	} else if need := uint64(cfg.Argon2.MemoryMB) << 20; need > uint64(cryptox.DefaultArgon2Params.MemoryKB)<<10 {
+		add(interact.StatusWarn, interact.CodeNewKeysMemory, problem.Errorf("New keys need %s of memory on every PC that restores these backups.", fsx.FormatMemory(need)))
+	}
+	return issues, first
+}
+
+// enrollErrorFn is replaced in tests.
+var enrollErrorFn = unlock.EnrollError
 
 // sourceProblemCode is CodeSourceMissing when a source directory does not
 // exist, CodeSourceInvalid for any other problem with the sources.
@@ -441,7 +479,12 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 func keyPlanFor(cfg *config.Config, keys plan.Keys) interact.KeyPlan {
 	if ks := keys.Existing; ks != nil {
 		mode := ks.AuthMode
-		return interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey()}
+		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey()}
+		// New keys would be stronger only with settings that are.
+		if len(cfg.Argon2.Findings()) == 0 {
+			kp.WeakMemory = uint64(ks.WeakMemory()) << 10
+		}
+		return kp
 	}
 	return interact.KeyPlan{New: true, NewKeysReason: keys.NewKeysReason, Password: !cfg.IsYubiKeyOnly(), YubiKey: cfg.UseYubiKey(), RecoveryCode: cfg.CreatesRecoveryCode()}
 }

@@ -266,7 +266,7 @@ func replaceFile(path string, data []byte, mode os.FileMode) error {
 // configurations compare equal when they do the same.
 func effective(c *Config) Config {
 	e := *c
-	e.MissingKeys, e.RetiredKeys, e.ExcludeMatcher, e.Argon2Notices = nil, nil, nil, nil
+	e.MissingKeys, e.RetiredKeys, e.ExcludeMatcher = nil, nil, nil
 	if len(e.Exclude) == 0 {
 		e.Exclude = nil
 	}

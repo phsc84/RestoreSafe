@@ -374,7 +374,7 @@ Each phase ends with the baseline commands of SPEC-refactoring section 4 and the
 
 - Editing the configuration in the window: feature work, planned for later (GUI spec, decision 1). Dark mode, Mica and WinUI 3 are not planned (SPEC-modernization.md, Part C; GUI spec decision 4, revised 2026-12-04).
 - SPEC-refactoring 5.3 Performance: postponed to the next round (section 11).
-- The KDF defaults and limits: the feature of SPEC-kdf for 2.2.0, with its own commits (section 4).
+- The KDF defaults and limits: the feature of SPEC-kdf for 2.2.0, with its own commit (section 4; done 2026-12-12). The follow-ups of section 5.1 without an item are in [PLAN-spec-followups.md](PLAN-spec-followups.md), for after 2.2.0.
 - From the size review (2026-10-24), left out because they would cost architecture or testability (section 3):
   - **The Restore backup window on the plan window of RF-98.** It is sized by the user, checks while the user types and has its own destination field; sharing more than the table and sizer of RF-99 and RF-100 would put options for all three on the shared window.
   - **One registry for window procedures** (`handlers` in [registry.go](../internal/gui/registry.go), `controls` in [widget/window.go](../internal/gui/widget/window.go)). A shared one would put Go objects into `gui/win32`, which only wraps the Windows API, or the top-level windows into `gui/widget`, whose controls are reusable. It would save about 40 lines.

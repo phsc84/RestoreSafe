@@ -41,16 +41,10 @@ func (a AuthMode) Label() string {
 	}
 }
 
-// Argon2 parameter bounds, derived from the canonical bounds in package
-// security (which owns the key-derivation function and on-disk header format).
-// Memory is converted from package cryptox's KiB to the MB unit used in
-// config.yaml.
-//
-// Values below the minimums are rejected by validate(). Values above the
-// maximums are clamped to the maximum (with a startup warning) rather than
-// rejected, so an over-aggressive config still runs and stays restorable. The
-// threads maximum also keeps the value within the uint8 range Argon2 requires,
-// preventing a silent overflow when the value is cast for key derivation.
+// The read limits of the Argon2 settings, derived from those of package
+// cryptox, with the memory in MiB as in config.yaml. A file with other values
+// still loads, since the settings matter only when new keys are created
+// (Argon2.Findings); such a backup doesn't start.
 const (
 	Argon2MinTime     = cryptox.MinArgonTime
 	Argon2MinMemoryMB = cryptox.MinArgonMemoryKB / 1024
@@ -61,16 +55,9 @@ const (
 	Argon2MaxThreads  = cryptox.MaxArgonThreads
 )
 
-// Argon2 holds the Argon2id key-derivation tuning knobs exposed in config.yaml.
-//
-// What these parameters do:
-//   - Time: number of passes over memory (more = slower to brute-force, slower to run).
-//   - MemoryMB: working memory in megabytes (more = harder for GPUs, more RAM used).
-//   - Threads: parallel lanes (should match physical CPU cores; beyond that, no benefit).
-//
-// Minimums (enforced by validation): Time ≥ 2, MemoryMB ≥ 64, Threads ≥ 1.
-// Maximums (clamped with a warning): Time ≤ 20, MemoryMB ≤ 4096, Threads ≤ 255.
-// Defaults: Time = 3, MemoryMB = 512, Threads = 4.
+// Argon2 holds the Argon2id key-derivation settings for new keys (KDF spec
+// 2): the passes over the memory, the memory in MiB, and the threads that
+// fill it.
 type Argon2 struct {
 	Time     int `yaml:"time"`
 	MemoryMB int `yaml:"memory_mb"`
@@ -97,11 +84,6 @@ type Config struct {
 	// ExcludeMatcher is the parsed form of Exclude, set by Load. A nil
 	// matcher excludes nothing.
 	ExcludeMatcher *ExcludeMatcher `yaml:"-"`
-
-	// Argon2Notices holds human-readable notices about argon2 values that were
-	// clamped to their enforced maximums during Load. Populated at load time,
-	// never read from YAML, and surfaced as warnings by the startup health check.
-	Argon2Notices []string `yaml:"-"`
 
 	// Adjusted lists the settings Load used with another value than the
 	// file's, because the file's would be unsafe; the health check reports
@@ -260,7 +242,6 @@ func parse(data []byte) (*Config, error) {
 	cfg.MissingKeys = missingKeys(root)
 
 	cfg.withDefaults()
-	cfg.clampArgon2()
 	cfg.adjust()
 	return &cfg, cfg.validate()
 }
@@ -384,25 +365,6 @@ func wrongValue(tag, value, goType string) string {
 	return found + " isn't " + want
 }
 
-// clampArgon2 lowers any argon2 value that exceeds its enforced maximum and
-// records a notice for each adjustment. Maximums are clamped rather than
-// rejected so an over-aggressive config still runs; values below the minimums
-// remain hard errors in validate().
-func (c *Config) clampArgon2() {
-	if c.Argon2.Time > Argon2MaxTime {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.time %d exceeds the maximum %d; %d will be used.", c.Argon2.Time, Argon2MaxTime, Argon2MaxTime))
-		c.Argon2.Time = Argon2MaxTime
-	}
-	if c.Argon2.MemoryMB > Argon2MaxMemoryMB {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.memory_mb %d exceeds the maximum %d; %d will be used.", c.Argon2.MemoryMB, Argon2MaxMemoryMB, Argon2MaxMemoryMB))
-		c.Argon2.MemoryMB = Argon2MaxMemoryMB
-	}
-	if c.Argon2.Threads > Argon2MaxThreads {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.threads %d exceeds the maximum %d; %d will be used.", c.Argon2.Threads, Argon2MaxThreads, Argon2MaxThreads))
-		c.Argon2.Threads = Argon2MaxThreads
-	}
-}
-
 func (c *Config) withDefaults() {
 	if c.SplitSizeMB <= 0 {
 		c.SplitSizeMB = DefaultSplitSizeMB
@@ -475,15 +437,6 @@ func (c *Config) validate() error {
 	c.ExcludeMatcher = matcher
 	if c.PasswordMinLength < PasswordMinLengthFloor || c.PasswordMinLength > PasswordMinLengthMax {
 		return problem.Errorf("Invalid 'password_min_length': %d (allowed %d-%d).", c.PasswordMinLength, PasswordMinLengthFloor, PasswordMinLengthMax).WithRemedy(fmt.Sprintf("Set 'password_min_length' to at least %d; the recommended value is %d.", PasswordMinLengthFloor, DefaultPasswordMinLength))
-	}
-	if c.Argon2.Time < Argon2MinTime {
-		return problem.Errorf("Invalid 'argon2.time': %d (minimum %d).", c.Argon2.Time, Argon2MinTime).WithRemedy(fmt.Sprintf("Set 'argon2.time' to %d or higher; the recommended value is 3.", Argon2MinTime))
-	}
-	if c.Argon2.MemoryMB < Argon2MinMemoryMB {
-		return problem.Errorf("Invalid 'argon2.memory_mb': %d (minimum %d).", c.Argon2.MemoryMB, Argon2MinMemoryMB).WithRemedy(fmt.Sprintf("Set 'argon2.memory_mb' to %d or higher; the recommended value is 512.", Argon2MinMemoryMB))
-	}
-	if c.Argon2.Threads < Argon2MinThreads {
-		return problem.Errorf("Invalid 'argon2.threads': %d (minimum %d).", c.Argon2.Threads, Argon2MinThreads).WithRemedy(fmt.Sprintf("Set 'argon2.threads' to %d or higher; the recommended value is 4.", Argon2MinThreads))
 	}
 	return nil
 }

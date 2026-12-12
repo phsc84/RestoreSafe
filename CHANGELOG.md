@@ -7,6 +7,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 ### Security
+- New keys make guessing your password much more expensive: each guess now needs 4 GB of memory instead of 512 MB, with 2 passes instead of 3 (`argon2` in `config.yaml`). Unlocking takes 5 to 7 seconds on an ordinary PC, creating new keys up to half a minute, and both need a PC with 8 GB of memory or more. Your current keys stay as they are and all older backups still open; Create backup tells you when your keys are weaker than new ones would be, and **New keys + full backup…** creates stronger ones. Most `config.yaml` files still hold the old values (`time: 3`, `memory_mb: 512`, `threads: 4`), because they were in `config-SAMPLE.yaml`: RestoreSafe warns about them until you raise `memory_mb` to 4096, or remove the `argon2` block and let RestoreSafe add it with the new values at its next start. Backups with the new default keys can also be restored with RestoreSafe 2.0 and 2.1.
+- Before it unlocks or creates keys, RestoreSafe checks that the PC has the memory for it, and asks you to close other programs if not, instead of ending without a word.
 - A restore or verification also checks that each file in the backup data starts where the backup's encrypted file list places it, and that nothing but padding follows the end of the data. Backups written by RestoreSafe always pass; the check makes a backup changed by someone who has its keys fail instead of restoring files from the wrong place.
 
 ### Changed
@@ -16,6 +18,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A `config.yaml` with more than one document (a second `---`) is rejected; before, everything after it was ignored without a word. Messages about an invalid `config.yaml` are worded differently, and the advice on backslashes in paths now also shows for paths such as `"D:\Docs"`.
 - The title bar has the color of the sidebar.
 - Messages are easier to read, in the window and in the log: an error names the folder or file once, as Windows writes the path, and says in plain words what happened and what to do, for example "Docs wasn't backed up: the folder D:\Docs doesn't exist any more. If you moved or renamed it, change source_directories in config.yaml". Before, such a message repeated the path up to three times, named functions of Windows and chained "failed" several times. The log adds the number of the Windows error. Scripts that search the logs for the old wording need a change.
+- The `argon2` settings are no longer capped or refused at start. `memory_mb` can be up to 32768 and `time` can be 1; a value that new keys shouldn't have is used with a warning, and one that isn't possible stops only a backup that creates new keys, never a restore. If your file says more than 4096 for `memory_mb`, which earlier versions lowered to 4096, it now takes effect with the next new keys. Backups whose keys use more than 4096 or one pass need this version or later to restore.
 
 ### Dependencies
 - YAML: `go.yaml.in/yaml/v4` 4.0.0 instead of `go.yaml.in/yaml/v3` 3.0.6, which gets no more bug fixes.
@@ -28,6 +31,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - In the Restore backup window, resting the mouse on a checked folder shows the full path it is restored to, or of the folder that already exists there. Before, no tooltip appeared. The Folder column, dragged wider or narrower, now keeps its width while you change the folders or the destination, as in the other tables.
 - The columns of the tables on Create backup and Settings no longer jump left and right while you resize the window across the height at which the page starts to scroll. The content of every page keeps its width; the scroll bar appears in the margin at the right, which is a little wider now.
 - When the files of a backup couldn't be written, for example because the backup drive was full, the error could say that a source file couldn't be written to the backup ("backup aborted") instead of the cause.
+- **Back up now…** stays on Create backup when there is only a warning. With `retention_keep: 1`, or when the backup directory ran out of space, **Edit config** or **Show backups** stood in its place, and no backup could be started until the warning was gone.
 - Text and data passed to Windows controls could in rare cases be read from memory that was already freed or moved.
 - A password or recovery code that contains an incomplete character, which pasting can produce, is no longer changed silently: such a character made two different passwords the same, or turned into a replacement character. The dialog now asks to type it in again, without counting an attempt. Passwords without such a character are read exactly as before.
 

@@ -166,6 +166,13 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 		{Label: settingArgonMemory, Value: Size(int64(cfg.Argon2.MemoryMB) << 20), Key: "argon2.memory_mb"},
 		{Label: settingArgonThreads, Value: fmt.Sprintf("%d", cfg.Argon2.Threads), Key: "argon2.threads"},
 	}
+	for i := range p.Keys.More {
+		for _, f := range cfg.Argon2.Findings() {
+			if row := &p.Keys.More[i]; row.Key == f.Key {
+				row.Value, row.Tone, row.Glyph = row.Value+". "+f.Text(), ToneWarning, GlyphWarning
+			}
+		}
+	}
 	p.Keys.MoreNote = argon2Note
 	if s != nil && s.Keys.NewKeysReason != "" {
 		p.Keys.Note, p.Keys.NoteTone = fmt.Sprintf(keysNewNeeded, s.Keys.NewKeysReason), ToneInfo

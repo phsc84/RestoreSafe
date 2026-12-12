@@ -43,6 +43,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 
@@ -72,22 +73,33 @@ const (
 	chunkFlagFinal = byte(1)
 )
 
-// Argon2id parameter bounds. This package owns the canonical bounds because it
-// owns the key-derivation function (argon2.IDKey); package config derives its
-// MB-based config bounds from these. Memory is expressed here in KiB to match
-// the on-disk format and the KDF native units.
+// The read limits of the Argon2id parameters (KDF spec 4.3): what a key slot
+// from a backup is accepted with. This package owns the limits because it
+// owns the key-derivation function (argon2.IDKey). Memory is in KiB, as in
+// the on-disk format.
 //
-// ValidateArgon2Params enforces these on every derivation so that hostile or
-// corrupted header values cannot trigger an OOM (a multi-terabyte memory
-// request) or a panic (parallelism 0 via the uint8 truncation). The threads
-// maximum also keeps the value within the uint8 range argon2 requires.
+// They don't judge strength: every key set an earlier version wrote is within
+// them. ValidateArgon2Params enforces them on every derivation so that hostile
+// or corrupted header values cannot ask for absurd amounts of memory or cause
+// a panic (parallelism 0 via the uint8 truncation). The threads maximum also
+// keeps the value within the uint8 range argon2 requires.
 const (
-	MinArgonTime     = 2
+	MinArgonTime     = 1
 	MaxArgonTime     = 20
-	MinArgonMemoryKB = 64 * 1024   // 64 MiB
-	MaxArgonMemoryKB = 4096 * 1024 // 4096 MiB
+	MinArgonMemoryKB = 64 * 1024        // 64 MiB
+	MaxArgonMemoryKB = 32 * 1024 * 1024 // 32 GiB
 	MinArgonThreads  = 1
 	MaxArgonThreads  = 255
+)
+
+// The enrollment limits (KDF spec 4.2): what new keys should be created with.
+const (
+	EnrollMinArgonTime     = 1
+	EnrollMaxArgonTime     = 10
+	EnrollMinArgonMemoryKB = 4 * 1024 * 1024  // 4 GiB
+	EnrollMaxArgonMemoryKB = 32 * 1024 * 1024 // 32 GiB
+	EnrollMinArgonThreads  = 1
+	EnrollMaxArgonThreads  = 16
 )
 
 // Argon2Params holds the Argon2id key-derivation parameters.
@@ -98,12 +110,12 @@ type Argon2Params struct {
 }
 
 // DefaultArgon2Params are RestoreSafe's default key-derivation parameters:
-// 512 MB of memory, 3 iterations, 4 parallel threads. This is well above the
-// OWASP Argon2id minimums. These values are the single source of truth for the
-// defaults applied when config.yaml omits the argon2 settings.
+// 4 GiB of memory, 2 passes, 4 threads (KDF spec 4.1). These values are the
+// single source of truth for the defaults applied when config.yaml omits the
+// argon2 settings.
 var DefaultArgon2Params = Argon2Params{
-	Time:     3,
-	MemoryKB: 512 * 1024,
+	Time:     2,
+	MemoryKB: 4 * 1024 * 1024,
 	Threads:  4,
 }
 
@@ -116,7 +128,7 @@ var ErrWrongPassword = errors.New("Wrong password or YubiKey")
 var ErrCorrupted = errors.New("The backup data is damaged or was modified")
 
 // ValidateArgon2Params reports whether the Argon2id parameters fall within the
-// enforced bounds. Values are taken as uint32 so raw header fields can be
+// read limits. Values are taken as uint32 so raw header fields can be
 // validated before the uint8 truncation of Threads: a stored thread count of
 // 256 truncates to 0, so validating the post-truncation value would mask it.
 // context and remedy are interpolated so the message reads naturally for both
@@ -152,8 +164,18 @@ func DeriveKEK(secret, salt []byte, params Argon2Params) ([]byte, error) {
 	if err := ValidateArgon2Params(params.Time, params.MemoryKB, uint32(params.Threads), "in key derivation parameters", "Adjust the argon2 settings in config.yaml."); err != nil {
 		return nil, err
 	}
-	return argon2.IDKey(secret, salt, params.Time, params.MemoryKB, params.Threads, KeyLen), nil
+	key := argon2.IDKey(secret, salt, params.Time, params.MemoryKB, params.Threads, KeyLen)
+	if params.MemoryKB >= releaseAboveKB {
+		// The next derivation would otherwise get its memory next to this
+		// one's, which is garbage but not yet collected: twice as much.
+		debug.FreeOSMemory()
+	}
+	return key, nil
 }
+
+// releaseAboveKB is the memory of a derivation from which DeriveKEK gives it
+// back to Windows at once; for less, the collector is soon enough.
+const releaseAboveKB = 512 * 1024
 
 // SealKey encrypts plaintext (a key) with kek under nonce and aad.
 func SealKey(kek, nonce, plaintext, aad []byte) ([]byte, error) {

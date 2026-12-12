@@ -99,6 +99,9 @@ type UI interface {
 	// YubiKeyRefused asks what to do when the YubiKey didn't unlock the keys
 	// a backup reuses: try again, create new keys, or cancel.
 	YubiKeyRefused(q YubiKeyRefusal) (YubiKeyRefusalAnswer, error)
+	// MemoryShort says that this PC is short of memory for the keys and asks
+	// whether to try again, to continue, or to cancel.
+	MemoryShort(q MemoryQuestion) (MemoryAnswer, error)
 	// Password asks for a secret (password or recovery code) without echo.
 	Password(q SecretQuestion) ([]byte, error)
 	// NewPassword asks for a new password and its confirmation. It returns

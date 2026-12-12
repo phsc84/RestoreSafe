@@ -107,6 +107,12 @@ func runTitle(op flow.Op) string {
 // unlockingLine is the line while the keys are unlocked or created: the
 // Windows Security prompt comes first in the YubiKey modes (GUI spec CR-4).
 func unlockingLine(r *flow.Run) string {
+	if r.Progress.MakingRoom {
+		if r.Plan != nil && r.Plan.Keys.New {
+			return progressCreatingRoom
+		}
+		return progressMakingRoom
+	}
 	if r.Plan == nil {
 		return progressUnlocking
 	}

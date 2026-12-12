@@ -207,7 +207,7 @@ func TestBackupPlanOfARealPlan(t *testing.T) {
 					t.Fatalf("row without type or reason: %+v", row)
 				}
 			}
-			if (c == scenario.Empty || c == scenario.NewKeysNeeded) != (v.KeysNote != "") {
+			if (c == scenario.Empty || c == scenario.NewKeysNeeded) != strings.HasPrefix(v.KeysNote, "New keys will be created") {
 				t.Fatalf("keys note %q", v.KeysNote)
 			}
 			if c == scenario.SourceMissing && v.Start != nil {

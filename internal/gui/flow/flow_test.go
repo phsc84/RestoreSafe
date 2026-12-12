@@ -11,6 +11,7 @@ import (
 
 // fakeDialogs answers the questions as the test scripts them.
 type fakeDialogs struct {
+	memory       interact.MemoryAnswer
 	questions    []any
 	plans        []interact.BackupPlan
 	opts         []interact.BackupStartOptions
@@ -61,6 +62,10 @@ func (f *fakeDialogs) ChooseUnlockMethod(_ interact.UnlockChoice, answer func(bo
 func (f *fakeDialogs) YubiKeyRefused(q interact.YubiKeyRefusal, answer func(interact.YubiKeyRefusalAnswer, error)) {
 	f.questions = append(f.questions, q)
 	answer(f.refusal, nil)
+}
+func (f *fakeDialogs) MemoryShort(q interact.MemoryQuestion, answer func(interact.MemoryAnswer, error)) {
+	f.questions = append(f.questions, q)
+	answer(f.memory, nil)
 }
 func (f *fakeDialogs) RecoveryCode(code []byte, answer func(bool)) {
 	f.codes = append(f.codes, code)
@@ -424,6 +429,16 @@ func TestUIPasswordTypedWithTheUnlockChoice(t *testing.T) {
 	}
 	if code, _ := ur.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode}); string(code) != "CODE" || len(r.questions) != 1 {
 		t.Fatalf("the recovery code is asked: %q", code)
+	}
+}
+
+func TestUIMemoryShortAnswers(t *testing.T) {
+	t.Parallel()
+	d := &fakeDialogs{memory: interact.MemoryContinue}
+	u := newTestUI(t, d)
+	q := interact.MemoryQuestion{Need: 4 << 30, Total: 5 << 30, CanContinue: true}
+	if a, err := u.MemoryShort(q); err != nil || a != interact.MemoryContinue || len(d.questions) != 1 || d.questions[0] != q {
+		t.Fatalf("answer %v, %v, asked %+v", a, err, d.questions)
 	}
 }
 

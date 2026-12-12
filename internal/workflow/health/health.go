@@ -160,17 +160,18 @@ func sourceItems(sources []plan.Source) []healthItem {
 	return items
 }
 
-// checkArgon2Health surfaces a warning for each argon2 value that Load clamped
-// to its enforced maximum, so the user knows the configured value was capped.
+// checkArgon2Health surfaces a warning for each argon2 setting that new keys
+// shouldn't or can't be created with (KDF spec 5.1). The keys in use, restore
+// and verify don't depend on them.
 func checkArgon2Health(cfg *config.Config) []healthItem {
-	items := make([]healthItem, 0, len(cfg.Argon2Notices))
-	for _, notice := range cfg.Argon2Notices {
-		items = append(items, healthItem{
-			Severity: healthWarn,
-			Code:     interact.CodeArgon2Capped,
-			Scope:    healthScopeArgon2,
-			Detail:   notice + " Lower the value in config.yaml to silence this warning.",
-		})
+	findings := cfg.Argon2.Findings()
+	items := make([]healthItem, 0, len(findings))
+	for _, f := range findings {
+		code := interact.CodeArgon2NotAdvised
+		if f.OutOfRange {
+			code = interact.CodeArgon2OutOfRange
+		}
+		items = append(items, healthItem{Severity: healthWarn, Code: code, Scope: healthScopeArgon2, Detail: f.Text()})
 	}
 	return items
 }

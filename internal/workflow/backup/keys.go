@@ -87,6 +87,12 @@ type newSlot struct {
 // YubiKey). Every slot is checked to unlock before anything is written.
 func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*container.KeySet, []byte, error) {
 	mode := cfg.AuthenticationMode
+	// The plan blocked this already; a value outside the limits must never be
+	// cut to the size of a parameter below.
+	if _, err := newKeyIssues(cfg); err != nil {
+		return nil, nil, err
+	}
+	memory := unlock.NewMemory(u)
 	params := cryptox.Argon2Params{
 		Time:     uint32(cfg.Argon2.Time),
 		MemoryKB: uint32(cfg.Argon2.MemoryMB) * 1024,
@@ -134,6 +140,10 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 		return nil, nil, err
 	}
 	for _, s := range slots {
+		if err := memory.Ensure(params.MemoryKB); err != nil {
+			cryptox.ZeroBytes(master)
+			return nil, nil, err
+		}
 		if err := ks.AddSlot(master, s.slotType, s.label, s.secret, params, s.challenge, s.check); err != nil {
 			cryptox.ZeroBytes(master)
 			return nil, nil, err
@@ -142,6 +152,10 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 
 	// Prove every slot opens before any backup is written with these keys.
 	for i, s := range slots {
+		if err := memory.Ensure(params.MemoryKB); err != nil {
+			cryptox.ZeroBytes(master)
+			return nil, nil, err
+		}
 		check, err := ks.Unlock(i, s.secret)
 		if err != nil || !bytes.Equal(check, master) {
 			cryptox.ZeroBytes(master)

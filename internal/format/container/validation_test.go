@@ -1,6 +1,8 @@
 package container
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -178,5 +180,42 @@ func TestKeySetQueriesAndSummary(t *testing.T) {
 	}
 	if got := RegularSlotType(config.AuthModeYubiKey); got != SlotYubiKey {
 		t.Errorf("RegularSlotType(3) = %q", got)
+	}
+}
+
+// KDF spec 5.1: the weakest slot counts, and keys as strong as new ones are
+// not weak.
+func TestWeakMemory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		memory []uint32
+		want   uint32
+	}{
+		{[]uint32{cryptox.EnrollMinArgonMemoryKB}, 0},
+		{[]uint32{512 * 1024, 2048 * 1024}, 512 * 1024},
+		{[]uint32{cryptox.EnrollMinArgonMemoryKB, 2048 * 1024}, 2048 * 1024},
+	} {
+		ks := &KeySet{}
+		for _, m := range tc.memory {
+			ks.Slots = append(ks.Slots, Slot{KDF: KDF{MemoryKiB: m}})
+		}
+		if got := ks.WeakMemory(); got != tc.want {
+			t.Errorf("%v: %d, want %d", tc.memory, got, tc.want)
+		}
+	}
+}
+
+// A part file that can't be written is named with what to check.
+func TestWriterNamesThePartItCannotWrite(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "part-1.enc")
+	if err := os.Mkdir(blocker, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWriter(func(int) string { return blocker }, 1024)
+	_, err := w.Write([]byte("x"))
+	if err == nil || !strings.HasPrefix(err.Error(), "The backup file "+blocker+" can't be written: ") || !strings.Contains(err.Error(), "Remedy: Check the free space") {
+		t.Fatalf("got %v", err)
 	}
 }

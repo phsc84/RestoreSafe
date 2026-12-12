@@ -20,13 +20,16 @@ type Script struct {
 	Recovery []bool
 	// Refusals answers YubiKeyRefused, in order.
 	Refusals []interact.YubiKeyRefusalAnswer
+	// Memory answers MemoryShort, in order.
+	Memory []interact.MemoryAnswer
 	// Secrets answers Password, one each, and NewPassword, two each: the
 	// password and its confirmation.
 	Secrets []string
 
 	// Questions are the questions asked, in order: the action of
 	// ConfirmStart, or the interact type ConfirmBackupStart (options),
-	// ChooseUnlockMethod, YubiKeyRefused, Password or NewPassword got.
+	// ChooseUnlockMethod, YubiKeyRefused, MemoryShort, Password or
+	// NewPassword got.
 	Questions []any
 	// BackupPlans, RestorePlans and VerifyPlans are the plans shown.
 	BackupPlans  []interact.BackupPlan
@@ -132,6 +135,12 @@ func (s *Script) YubiKeyRefused(q interact.YubiKeyRefusal) (interact.YubiKeyRefu
 		return interact.RefusalCancel, err
 	}
 	return a, nil
+}
+
+// MemoryShort answers with the next memory answer.
+func (s *Script) MemoryShort(q interact.MemoryQuestion) (interact.MemoryAnswer, error) {
+	s.Questions = append(s.Questions, q)
+	return next(&s.Memory, "MemoryShort")
 }
 
 // ShowRecoveryCode records the code.

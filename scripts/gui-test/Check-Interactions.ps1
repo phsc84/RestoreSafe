@@ -147,7 +147,8 @@ try {
   # ST-2: Reload after a valid change, then after an invalid one.
   Write-Config $original @{ split_size_mb = 2; retention_keep = 4 }
   Reload $main "At 2.0 MB"
-  $labels = Labels $main
+  # The cards are built one after the other: wait for the second one too.
+  $labels = Wait-Until { $l = Labels $main; if ($l -contains "4 chains per folder") { , $l } } 10 "Settings showing 4 chains"
   Snap $main "reload-valid"
   Check "ST-2" ($labels -contains "4 chains per folder") "valid change: Settings shows split at 2.0 MB and 4 chains"
   $hero = Hero $main

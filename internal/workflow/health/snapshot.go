@@ -97,6 +97,9 @@ type KeysSummary struct {
 	YubiKeyConnected *bool
 	// NewKeysReason is set when the next backup creates new keys.
 	NewKeysReason string
+	// WeakMemory is the memory in bytes the keys need when that is less than
+	// new keys would use with the configuration; 0 otherwise.
+	WeakMemory uint64
 }
 
 // Snapshot is the state of the backups as the user interface shows it. It
@@ -325,6 +328,8 @@ func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, co
 	k.YubiKey = ks.AuthMode.UsesYubiKey()
 	if keys.Existing == nil {
 		k.NewKeysReason = keys.NewKeysReason
+	} else if len(cfg.Argon2.Findings()) == 0 {
+		k.WeakMemory = uint64(ks.WeakMemory()) << 10
 	}
 	return k
 }

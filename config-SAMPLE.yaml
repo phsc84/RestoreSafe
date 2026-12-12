@@ -110,55 +110,44 @@ recovery_code: false
 # Default: 12  |  Minimum: 8  |  Maximum: 256
 password_min_length: 12
 
-# Argon2id key-derivation parameters.
+# Argon2id key-derivation parameters, for new keys only.
 #
 # RestoreSafe uses Argon2id (RFC 9106) to derive the key that unlocks your backups
-# from your password (and/or YubiKey response or recovery code). Argon2id is
-# memory-hard, which makes GPU/ASIC-based brute-force attacks orders of magnitude
-# more expensive than classic password hashing (bcrypt, PBKDF2, etc.).
+# from your password (and/or YubiKey response or recovery code). Someone who has a
+# copy of your backups can guess passwords without limit; these parameters set what
+# every single guess costs them. You pay the same once per backup, restore or
+# verification: 5 to 7 seconds with the defaults on an ordinary PC.
 #
-# These three parameters control how much work is done each time the key is derived
-# (once per backup run, once per restore). Higher values slow down legitimate use
-# slightly, but make brute-force attacks proportionally harder — the cost grows for
-# an attacker exactly as it grows for you.
+# The values are stored in the keys when new keys are created, and a restore always
+# uses the stored values. Because RestoreSafe reuses your keys, changed values take
+# effect the next time new keys are created (first backup, or "New keys + full
+# backup…" in the Create backup window); existing backups are not affected.
 #
-# The values are stored in the keys when new keys are created, and restore always
-# uses the stored values automatically. Because RestoreSafe reuses your keys,
-# changed values take effect the next time new keys are created (first backup, or
-# "New keys + full backup…" in the backup plan); existing backups are not affected.
+# The defaults are right for PCs with 8 GB of memory and more.
 #
-# Parameters and their effect:
+#   argon2.time       — Passes over the memory. Raise it only when memory_mb can't
+#                       grow any further and a longer wait is fine.
+#                       Default: 2  |  Recommended: 1 to 10  |  Possible: 1 to 20
 #
-#   argon2.time       — Number of passes (iterations) over the memory block.
-#                       Each extra pass doubles the CPU time for key derivation.
-#                       Default: 3  |  Minimum: 2  |  Maximum: 20
-#                       Increasing to 4–8 raises security at moderate CPU cost.
+#   argon2.memory_mb  — Memory for one derivation, in MiB. This is the main
+#                       protection: every guess needs this much memory too, which
+#                       graphics cards and special hardware don't have thousands of
+#                       times over.
+#                       Default: 4096  |  Recommended: 4096 to 32768  |  Possible: 64 to 32768
+#                       New keys can use at most half of the memory of this PC.
+#                       IMPORTANT: every PC that restores needs this memory too, also
+#                       a replacement for a stolen or broken one. Raise it only when
+#                       all of them have at least twice as much.
 #
-#   argon2.memory_mb  — Working memory allocated per key derivation, in megabytes.
-#                       This is the primary defence against GPU/ASIC attacks; a GPU
-#                       cannot parallelise many attempts when each requires this much
-#                       RAM. Doubling memory doubles RAM usage for the single derive
-#                       call and roughly doubles attacker cost per guess.
-#                       Default: 512 MB  |  Minimum: 64 MB  |  Maximum: 4096 MB
-#                       Values of 1024–4096 MB are appropriate for high-security use.
-#                       Do not set this higher than your available free RAM.
-#                       IMPORTANT: Restore re-derives the key with the SAME memory_mb,
-#                       so the machine you restore on must have at least this much RAM.
+#   argon2.threads    — Threads that fill the memory at the same time. They make
+#                       your wait shorter, not the attack harder. Also fixed in the
+#                       keys: a PC with fewer cores takes longer.
+#                       Default: 4  |  Recommended: 1 to 16  |  Possible: 1 to 255
 #
-#   argon2.threads    — Degree of parallelism (CPU threads used per key derivation).
-#                       Should match the number of physical cores available to the
-#                       process. Does not change total work — it only controls how
-#                       that work is spread across cores. An attacker with a machine
-#                       that has fewer cores than this value gains no benefit from
-#                       the extra threads setting.
-#                       Default: 4  |  Minimum: 1  |  Maximum: 255
-#                       Set to the number of CPU cores on your backup machine.
-#
-# The defaults (512 MB / 3 / 4) sit well above the OWASP Argon2id minimums and
-# provide strong protection for typical hardware. Values below the stated minimums
-# are rejected at startup; values above the stated maximums are capped to the
-# maximum and reported as a warning in the startup health check.
+# A value outside the recommended range is used, with a warning. With a value
+# outside the possible range, RestoreSafe creates no new keys; backups with the
+# current keys, restores and verifications go on.
 argon2:
-  time: 3
-  memory_mb: 512
+  time: 2
+  memory_mb: 4096
   threads: 4

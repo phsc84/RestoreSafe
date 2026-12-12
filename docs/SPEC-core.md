@@ -187,7 +187,7 @@ Every key set has exactly one regular slot and at most one recovery slot; valida
 
 Slot fields:
 
-- `kdf`: `{"alg":"argon2id","salt":b64(32),"time":u32,"memory_kib":u32,"threads":u32}`, validated against the existing Argon2 bounds (from config at enrollment).
+- `kdf`: `{"alg":"argon2id","salt":b64(32),"time":u32,"memory_kib":u32,"threads":u32}`, validated against the read limits of SPEC-kdf 4.3; new keys get the values of `config.yaml` or the defaults of SPEC-kdf 4.1.
 - `challenge`: YubiKey slots only; the existing `ChallengeData` (credential ID, hmac-secret salt, checksum).
 - `check`: recovery slot only; see 4.4.2.
 - `nonce`, `wrapped`: AES-256-GCM encryption of the master key (below).

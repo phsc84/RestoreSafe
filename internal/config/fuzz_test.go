@@ -7,8 +7,8 @@ import (
 )
 
 // FuzzParse feeds arbitrary bytes as config.yaml. An accepted configuration
-// keeps Argon2 within its bounds, so that no file can make RestoreSafe
-// derive keys with more than 4 GiB of memory.
+// either keeps Argon2 within the read limits or says that it doesn't, so that
+// no file can make RestoreSafe derive keys with more memory than that.
 func FuzzParse(f *testing.F) {
 	sample, err := os.ReadFile(filepath.Join("..", "..", "config-SAMPLE.yaml"))
 	if err != nil {
@@ -23,7 +23,12 @@ func FuzzParse(f *testing.F) {
 		}
 		a := cfg.Argon2
 		if a.Time < Argon2MinTime || a.Time > Argon2MaxTime || a.MemoryMB < Argon2MinMemoryMB || a.MemoryMB > Argon2MaxMemoryMB || a.Threads < Argon2MinThreads || a.Threads > Argon2MaxThreads {
-			t.Fatalf("accepted Argon2 parameters out of bounds: %+v", a)
+			for _, f := range a.Findings() {
+				if f.OutOfRange {
+					return
+				}
+			}
+			t.Fatalf("Argon2 parameters out of the limits without a finding: %+v", a)
 		}
 	})
 }

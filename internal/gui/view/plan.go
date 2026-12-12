@@ -42,7 +42,8 @@ type IssueLine struct {
 type BackupPlanView struct {
 	Title   string
 	Heading string
-	// KeysNote says why new keys are created, "" when the keys are reused.
+	// KeysNote says why new keys are created, or that the reused ones are
+	// weaker than new ones; "" otherwise.
 	KeysNote string
 	Rows     []PlanRow
 	Space    PlanLine
@@ -75,6 +76,8 @@ func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg 
 	}
 	if p.Keys.New {
 		v.KeysNote = fmt.Sprintf(planNewKeys, lowerFirst(p.Keys.NewKeysReason))
+	} else if p.Keys.WeakMemory > 0 {
+		v.KeysNote = fmt.Sprintf(planKeysWeak, Size(int64(p.Keys.WeakMemory)))
 	}
 	anyDiff := false
 	for _, f := range p.Folders {

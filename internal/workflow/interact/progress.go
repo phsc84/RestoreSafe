@@ -39,6 +39,9 @@ type Progress struct {
 	// differential the plan named becomes a full backup (DiffNumber 0) when
 	// its full backup can't be used. Zero for other operations.
 	Set naming.BackupEntry
+	// MakingRoom is set while the keys are unlocked or created with more
+	// memory than is free: Windows makes room, which takes a few seconds.
+	MakingRoom bool
 	// Phase is the part of the operation; Index and Count are the position
 	// of Item in it (1 of 3), both 0 when the phase has no items.
 	Phase        Phase

@@ -51,6 +51,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 		}
 	}
 
+	memory := NewMemory(u)
 	slotType := container.RegularSlotType(ks.AuthMode)
 	indexes := ks.SlotIndexes(slotType)
 	if len(indexes) == 0 {
@@ -69,7 +70,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 	}
 
 	if slotType == container.SlotYubiKey {
-		master, err := ks.Unlock(slotIndex, yubiSecret)
+		master, err := memory.unlock(ks, slotIndex, yubiSecret)
 		if err != nil {
 			if errors.Is(err, cryptox.ErrWrongPassword) {
 				return nil, &YubiKeyError{Err: problem.New("This YubiKey doesn't unlock the backup.").WithRemedy("Use a YubiKey that was registered for this backup.")}
@@ -91,7 +92,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 			secret = yubikey.CombinePasswordWithSecret(password, yubiSecret)
 			cryptox.ZeroBytes(password)
 		}
-		master, err := ks.Unlock(slotIndex, secret)
+		master, err := memory.unlock(ks, slotIndex, secret)
 		cryptox.ZeroBytes(secret)
 		if err == nil {
 			if yubiSecret != nil {
@@ -113,6 +114,14 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 	return nil, problem.New("Too many wrong passwords.")
 }
 
+// unlock opens slot index of ks with secret once the memory for it is there.
+func (m *Memory) unlock(ks *container.KeySet, index int, secret []byte) ([]byte, error) {
+	if err := m.Ensure(ks.Slots[index].KDF.MemoryKiB); err != nil {
+		return nil, err
+	}
+	return ks.Unlock(index, secret)
+}
+
 // attemptOf describes try n of a credential question, after failure.
 func attemptOf(n int, failure error) interact.Attempt {
 	return interact.Attempt{N: n, Left: maxPasswordAttempts - n + 1, Failure: failure}
@@ -120,6 +129,7 @@ func attemptOf(n int, failure error) interact.Attempt {
 
 func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logger) ([]byte, error) {
 	index := ks.SlotIndexes(container.SlotRecovery)[0]
+	memory := NewMemory(u)
 	var failure error
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
 		input, err := u.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode, Action: opts.Action, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
@@ -135,7 +145,7 @@ func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, l
 		if err == nil {
 			secret := code.Secret()
 			code.Zero()
-			master, unlockErr := ks.Unlock(index, secret)
+			master, unlockErr := memory.unlock(ks, index, secret)
 			cryptox.ZeroBytes(secret)
 			if unlockErr == nil {
 				log.Info("Unlocked with the recovery code.")

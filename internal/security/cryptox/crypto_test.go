@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -306,7 +307,7 @@ func TestDeriveKEKRejectsInvalidInput(t *testing.T) {
 		want   string
 	}{
 		{"short salt", salt[:10], testParams, "salt length"},
-		{"time too low", salt, Argon2Params{Time: 1, MemoryKB: MinArgonMemoryKB, Threads: 1}, "Argon2 time"},
+		{"time too low", salt, Argon2Params{Time: 0, MemoryKB: MinArgonMemoryKB, Threads: 1}, "Argon2 time"},
 		{"memory too high", salt, Argon2Params{Time: 2, MemoryKB: MaxArgonMemoryKB + 1, Threads: 1}, "Argon2 memory"},
 		{"zero threads", salt, Argon2Params{Time: 2, MemoryKB: MinArgonMemoryKB, Threads: 0}, "Argon2 threads"},
 	}
@@ -424,5 +425,24 @@ func TestEncryptStreamKnownAnswer(t *testing.T) {
 	const want = "cb34cf92b29b910eae57968b5597b0c5514e9f41a068d892ba3c1134d8da6d97"
 	if got := fmt.Sprintf("%x", sha256.Sum256(out.Bytes())); got != want {
 		t.Fatalf("EncryptStream output changed: sha256 %s, want %s", got, want)
+	}
+}
+
+// A large derivation gives its memory back before the next one, which would
+// otherwise need twice as much; the heap must not keep it.
+func TestDeriveKEKReleasesItsMemory(t *testing.T) {
+	salt := bytes.Repeat([]byte{1}, SaltLen)
+	params := Argon2Params{Time: 1, MemoryKB: releaseAboveKB, Threads: 4}
+	first, err := DeriveKEK([]byte("pw"), salt, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	if held := m.HeapInuse; held > releaseAboveKB<<10/2 {
+		t.Errorf("%d MiB of the heap are still in use", held>>20)
+	}
+	if second, err := DeriveKEK([]byte("pw"), salt, params); err != nil || !bytes.Equal(first, second) {
+		t.Errorf("the same input must give the same key: %v", err)
 	}
 }

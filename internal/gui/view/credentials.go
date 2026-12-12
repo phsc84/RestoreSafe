@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -205,4 +206,26 @@ func unlockError(a interact.Attempt) string {
 		return ""
 	}
 	return msg + " " + plural(a.Left, attemptLeftOne, attemptsLeft)
+}
+
+// MemoryDialog is the question when this PC is short of memory for the keys
+// (KDF spec 4.4). Continue is "" when only trying again helps.
+type MemoryDialog struct {
+	Instruction, Content    string
+	Retry, Continue, Cancel string
+}
+
+// MemoryDialogOf words q.
+func MemoryDialogOf(q interact.MemoryQuestion) MemoryDialog {
+	need := fsx.FormatMemory(q.Need)
+	if q.CanContinue {
+		return MemoryDialog{
+			Instruction: memorySlowTitle, Content: fmt.Sprintf(memorySlow, need, fsx.FormatMemory(q.Total)),
+			Retry: buttonTryAgain, Continue: buttonContinue, Cancel: buttonCancel,
+		}
+	}
+	return MemoryDialog{
+		Instruction: memoryShortTitle, Content: fmt.Sprintf(memoryShort, need, fsx.FormatMemory(q.Commit)),
+		Retry: buttonTryAgain, Cancel: buttonCancel,
+	}
 }

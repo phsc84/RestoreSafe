@@ -93,3 +93,27 @@ type NewPasswordQuestion struct {
 	MinLength int
 	Attempt
 }
+
+// MemoryQuestion says that this PC is short of memory for the keys
+// (KDF spec 4.4) and asks what to do.
+type MemoryQuestion struct {
+	// Need is the memory the keys need; Total what this PC has in all, and
+	// Commit what Windows can provide now, in bytes.
+	Need, Total, Commit uint64
+	// CanContinue is set when the keys can be opened, but it can take very
+	// long. Otherwise RestoreSafe would end in the attempt, so only trying
+	// again is offered.
+	CanContinue bool
+}
+
+// MemoryAnswer is the answer to a MemoryQuestion.
+type MemoryAnswer int
+
+const (
+	// MemoryCancel ends the operation; nothing was written.
+	MemoryCancel MemoryAnswer = iota
+	// MemoryRetry checks the memory again, after the user closed programs.
+	MemoryRetry
+	// MemoryContinue goes on (only with CanContinue).
+	MemoryContinue
+)

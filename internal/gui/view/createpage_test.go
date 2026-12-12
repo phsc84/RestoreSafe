@@ -42,8 +42,9 @@ func TestCreatePageHeroOfEveryScenario(t *testing.T) {
 		{scenario.BackupDirUnreachable, ToneError, "isn't reachable", ActionCheckAgain, ActionNone},
 		{scenario.IncompleteNewest, ToneNeutral, "Ready to back up", ActionBackUp, ActionNone},
 		{scenario.VerifyFailed, ToneError, "A backup of Docs is damaged", ActionBackUp, ActionNone},
-		{scenario.Argon2Capped, ToneWarning, "capped", ActionEditConfig, ActionNone},
-		{scenario.ConfigAdjusted, ToneWarning, "changed for safety", ActionEditConfig, ActionNone},
+		{scenario.Argon2NotAdvised, ToneWarning, "should be changed", ActionBackUp, ActionEditConfig},
+		{scenario.Argon2OutOfRange, ToneWarning, "outside its limits", ActionBackUp, ActionEditConfig},
+		{scenario.ConfigAdjusted, ToneWarning, "changed for safety", ActionBackUp, ActionEditConfig},
 		{scenario.NewKeysNeeded, ToneSuccess, "Your folders are protected", ActionBackUp, ActionNone},
 		{scenario.Legacy1x, ToneSuccess, "Your folders are protected", ActionBackUp, ActionNone},
 		{scenario.LeftoverTmp, ToneSuccess, "Your folders are protected", ActionBackUp, ActionNone},
@@ -100,7 +101,7 @@ func TestCreatePageCardsWhenProtected(t *testing.T) {
 	}
 
 	k := o.Keys
-	if k.Methods != "Password only" || !strings.HasPrefix(k.Details, "Created ") || k.Note != "" {
+	if k.Methods != "Password only" || !strings.HasPrefix(k.Details, "Created ") {
 		t.Fatalf("keys: %+v", k)
 	}
 }
@@ -157,6 +158,28 @@ func TestCreatePageWhileChecking(t *testing.T) {
 }
 
 // TestEveryProblemHasWords keeps raw codes out of the hero.
+// KDF spec 5.1: the hero names the setting, and weak keys are offered
+// stronger ones only when the configuration would give them.
+func TestArgon2SettingsAndWeakKeys(t *testing.T) {
+	t.Parallel()
+	o, _ := createPageOf(t, scenario.Argon2NotAdvised)
+	if want := "argon2.memory_mb is 512; new keys should use at least 4096. It matters only when new keys are created."; o.Hero.Line != want {
+		t.Errorf("hero line %q", o.Hero.Line)
+	}
+	if o.Keys.Note != "" {
+		t.Errorf("new keys would be as weak, so they aren't offered: %q", o.Keys.Note)
+	}
+	// The keys of the scenarios use 64 MB.
+	o, _ = createPageOf(t, scenario.Protected)
+	if !strings.Contains(o.Keys.Note, "64 MB") || !strings.Contains(o.Keys.Note, "New keys + full backup") || o.Keys.Tone != ToneInfo {
+		t.Errorf("weak keys: %q", o.Keys.Note)
+	}
+	if o.Hero.Tone != ToneSuccess {
+		t.Errorf("weak keys still protect: %+v", o.Hero)
+	}
+	checkWriting(t, o)
+}
+
 func TestEveryProblemHasWords(t *testing.T) {
 	t.Parallel()
 	sc := scenario.Build(t, scenario.Protected)
@@ -165,7 +188,7 @@ func TestEveryProblemHasWords(t *testing.T) {
 		interact.CodeConfigInvalid, interact.CodeBackupDirUnreachable, interact.CodeBackupDirNotWritable,
 		interact.CodeSourceMissing, interact.CodeSourceInvalid, interact.CodeBaseMissing, interact.CodeSetIncomplete,
 		interact.CodeVerifyFailed, interact.CodeOverdue, interact.CodeFolderNotBackedUp, interact.CodeSkippedFiles,
-		interact.CodeIncompleteNewest, interact.CodeSpaceLow, interact.CodeArgon2Capped, interact.CodeConfigAdjusted, interact.CodeYubiKeysConnected,
+		interact.CodeIncompleteNewest, interact.CodeSpaceLow, interact.CodeArgon2NotAdvised, interact.CodeArgon2OutOfRange, interact.CodeConfigAdjusted, interact.CodeYubiKeysConnected,
 	} {
 		cfg := *sc.Config
 		cfg.Adjusted = []config.Adjustment{{Key: "retention_keep", Value: 1, Used: 2}}

@@ -73,6 +73,9 @@ type FolderPlan struct {
 // KeyPlan says which keys lock the new backups and what the user is asked
 // for to unlock or create them.
 type KeyPlan struct {
+	// WeakMemory is the memory in bytes the reused keys need when that is
+	// less than new keys would use; 0 otherwise.
+	WeakMemory uint64
 	// New is set when the run creates new keys; NewKeysReason says why.
 	New           bool
 	NewKeysReason string

@@ -70,7 +70,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 ### Security
 - AES-256-GCM encryption of the file contents and of the names, sizes and times of the backed-up files (see [What is not encrypted](#what-is-not-encrypted))
 - Tamper detection: the data, the key boxes, the header, and the order and completeness of every backup are authenticated; a modified backup is reported as damaged and never restored as if it were intact
-- Argon2id key derivation
+- Argon2id key derivation with 4 GB of memory, so that every password guess is expensive, on special hardware too
 - Password-only, password + YubiKey 2FA, or YubiKey-only authentication modes
 - A recovery code (optional with a password, always created with a YubiKey), so losing your YubiKey or forgetting the password does not have to mean losing your backups
 - A restore stops when its destination folder, or a folder in it, is a link to another place (a junction or symbolic link), so that no other program can redirect the restored files
@@ -97,6 +97,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 ### Requirements
 
 - Windows 64-bit
+- 8 GB of memory or more: unlocking your backups uses 4 GB for a few seconds, which makes guessing your password expensive
 
 ### First time usage
 

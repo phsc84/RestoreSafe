@@ -2,6 +2,7 @@ package fsx
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 )
@@ -47,4 +48,10 @@ func InsufficientRestoreSpace(neededBytes, availableBytes uint64) error {
 // Returns false when estimatedBytes is zero or negative (unknown estimate).
 func IsSpaceInsufficient(estimatedBytes int64, freeBytes uint64) bool {
 	return estimatedBytes > 0 && uint64(estimatedBytes) > freeBytes
+}
+
+// FormatMemory words an amount of memory, in GB with at most one decimal:
+// "4 GB", "5.9 GB".
+func FormatMemory(bytes uint64) string {
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(bytes)/gib), ".0") + " GB"
 }

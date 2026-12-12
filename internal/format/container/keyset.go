@@ -151,6 +151,19 @@ func (ks *KeySet) Unlock(index int, secret []byte) ([]byte, error) {
 	return cryptox.OpenKey(kek, slot.Nonce, slot.Wrapped, slotAAD(ks.ID, index, slot.Type))
 }
 
+// WeakMemory returns the memory in KiB of the slot that needs the least, when
+// that is less than new keys should use (KDF spec 4.2); 0 when the keys are
+// as strong as new ones.
+func (ks *KeySet) WeakMemory() uint32 {
+	var weakest uint32
+	for _, s := range ks.Slots {
+		if m := s.KDF.MemoryKiB; m < cryptox.EnrollMinArgonMemoryKB && (weakest == 0 || m < weakest) {
+			weakest = m
+		}
+	}
+	return weakest
+}
+
 // SlotIndexes returns the indexes of all slots of the given type.
 func (ks *KeySet) SlotIndexes(slotType string) []int {
 	var out []int
