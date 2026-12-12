@@ -48,9 +48,7 @@ func (w *restoreDialog) layout() {
 	want, least := w.listHeights()
 	h := max(min(want, area.Height()-split-w.linesHeight()), least)
 	w.listTop = area.R.Top
-	list := area.TopPx(h)
-	win32.SetWindowPos(w.list, list)
-	w.fitColumns(list.Width())
+	w.table.place(area.TopPx(h))
 	if w.split != nil {
 		win32.SetWindowPos(w.split.HWND(), area.TopPx(split))
 	}
@@ -80,7 +78,7 @@ func (w *restoreDialog) linesHeight() int32 {
 // fitHeight sizes the window to its content, as the Create backup window does,
 // until the user sizes it; at most the height of the screen.
 func (w *restoreDialog) fitHeight() {
-	if w.userSized || w.list == 0 {
+	if w.userSized {
 		return
 	}
 	s := w.win.theme.Scale
@@ -98,37 +96,10 @@ func (w *restoreDialog) fitHeight() {
 	w.fitting = false
 }
 
-// rowsDIP returns the height in DIPs of the table showing n rows, as
-// table.heightOf does.
-func (w *restoreDialog) rowsDIP(n int) int32 {
-	s := w.win.theme.Scale
-	px := win32.ListViewHeight(w.list, n) + 2*win32.SystemMetric(win32.SM_CXBORDER, uint32(s)) + s.Px(2)
-	return (px*96 + int32(s) - 1) / int32(s)
-}
-
 // splitMoved sets the table's height for the splitter's new top.
 func (w *restoreDialog) splitMoved(top int32) {
 	w.listHeight.drag(top - w.listTop)
 	w.fitHeight() // a window that fits its content grows with the table
 	w.layout()
-	w.listHeight.reached(win32.WindowRect(w.list).Height()) // as far as it got
-}
-
-// fitColumns gives the filling column of the table the width the others
-// leave.
-func (w *restoreDialog) fitColumns(width int32) {
-	s := w.win.theme.Scale
-	fixed := int32(0)
-	fill := -1
-	for i, c := range restoreColumns {
-		if c.width == 0 {
-			fill = i
-			continue
-		}
-		fixed += s.Px(c.width)
-	}
-	scroll := win32.SystemMetric(win32.SM_CXVSCROLL, uint32(s)) + s.Px(4)
-	if fill >= 0 {
-		win32.ListSetColumnWidth(w.list, fill, max(width-fixed-scroll, s.Px(80)))
-	}
+	w.listHeight.reached(win32.WindowRect(w.table.hwnd).Height()) // as far as it got
 }

@@ -26,6 +26,9 @@ type TableRow struct {
 	// Tip is shown when the mouse rests on the row: what a cell may not
 	// show in full, such as the path.
 	Tip string
+	// Checked and Disabled are the state of the row's check box, in a table
+	// that has them: a disabled one can't be checked.
+	Checked, Disabled bool
 }
 
 // TableCell is the content of a cell: text in a tone, or a type badge.

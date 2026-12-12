@@ -50,7 +50,7 @@ func VerifyPlanOf(p interact.VerifyPlan, what string, hidden int, now time.Time)
 		b := badgeOf(s.Set)
 		row := TableRow{Cells: []TableCell{{Text: s.Set.DirectoryName}, {Badge: &b}, {Text: Size(s.Bytes)}}}
 		if s.Problem != "" {
-			row.Cells[0].Tone, row.Cells[2] = ToneError, TableCell{Text: CheckNone}
+			row.Cells[0].Tone, row.Cells[2] = ToneError, TableCell{Text: checkNone}
 			row.Tip = issueText(s.Problem, s.Remedy)
 		}
 		v.Folders.Rows = append(v.Folders.Rows, row)

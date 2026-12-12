@@ -66,6 +66,36 @@ func TestRestorePointAndFolders(t *testing.T) {
 		t.Fatalf("issues %+v", v.Issues)
 	}
 	checkWriting(t, []FolderChoice{*pics, *docsDiff})
+
+	// RW-5: its row is grey, its type too, and can't be checked, even when
+	// it is among the checked ones.
+	v = RestoreViewOf(RestoreChoices{Folders: []FolderChoice{*pics, *docsDiff}, Checked: map[naming.BackupEntry]bool{docsDiff.Set: true}})
+	checkTable(t, v.Folders, "Folder", "Type", "About", "Check")
+	can, cannot := v.Folders.Rows[0], v.Folders.Rows[1]
+	if can.Disabled || can.Checked || can.Cells[0].Tone != ToneNeutral || can.Cells[1].Badge == nil || can.Cells[1].Badge.Text != "FULL" {
+		t.Fatalf("a folder that can be restored: %+v", can)
+	}
+	if !cannot.Disabled || cannot.Checked || cannot.Cells[1].Badge != nil || cannot.Cells[1].Text != docsDiff.Badge.Text || cannot.Cells[3].Text != "-" {
+		t.Fatalf("a folder that can't be restored: %+v", cannot)
+	}
+	for i, c := range cannot.Cells {
+		if c.Tone != ToneSecondary {
+			t.Fatalf("cell %d of a folder that can't be restored: %+v", i, c)
+		}
+	}
+}
+
+// restoreRowOf returns the row of folder in the Restore backup window's
+// table.
+func restoreRowOf(t *testing.T, v RestoreView, folder string) TableRow {
+	t.Helper()
+	for _, r := range v.Folders.Rows {
+		if r.Cells[0].Text == folder {
+			return r
+		}
+	}
+	t.Fatalf("no row %q in %+v", folder, v.Folders.Rows)
+	return TableRow{}
 }
 
 func TestRestoreView(t *testing.T) {
@@ -87,9 +117,14 @@ func TestRestoreView(t *testing.T) {
 	if v.Heading != "Restore 2 folders from the backup of today, 09:12" || !v.Start.Enabled || v.Start.Text != "&Start" || v.Cancel.Text != "Cancel" || v.Hint != "" || len(v.Issues) != 0 {
 		t.Fatalf("free destination %+v", v)
 	}
+	checkTable(t, v.Folders, "Folder", "Type", "About", "Check")
+	if len(v.Folders.Rows) != len(choices) || !v.Folders.Columns[2].Right {
+		t.Fatalf("table %+v", v.Folders)
+	}
 	for _, c := range choices {
-		if cell := v.Checks[c.Set]; cell.Text != "New folder" || cell.Tone != ToneSuccess || !strings.Contains(v.Tips[c.Set], filepath.Join(dest, c.Folder)) {
-			t.Fatalf("check of %s: %+v, tip %q", c.Folder, cell, v.Tips[c.Set])
+		row := restoreRowOf(t, v, c.Folder)
+		if cell := row.Cells[3]; !row.Checked || cell.Text != "New folder" || cell.Tone != ToneSuccess || !strings.Contains(row.Tip, filepath.Join(dest, c.Folder)) {
+			t.Fatalf("row of %s: %+v", c.Folder, row)
 		}
 	}
 	if v.Space.Label != "Space" || !strings.HasPrefix(v.Space.Text, "About ") || !strings.Contains(v.Space.Text, " · ") || v.Space.Tone != ToneSuccess {
@@ -105,13 +140,10 @@ func TestRestoreView(t *testing.T) {
 	}
 	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, sets, dest)
 	v = RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today, 09:12", Dest: dest, Plan: &plan})
-	var docs naming.BackupEntry
-	for _, c := range choices {
-		if c.Folder == "Docs" {
-			docs = c.Set
-		}
+	if docs := restoreRowOf(t, v, "Docs"); docs.Cells[3].Text != "Already exists" || docs.Cells[3].Tone != ToneError {
+		t.Fatalf("an existing folder: %+v", docs)
 	}
-	if v.Start.Enabled || v.Checks[docs].Text != "Already exists" || v.Checks[docs].Tone != ToneError || len(v.Issues) != 1 || v.Issues[0].Text != "Choose another place, or rename or move the folder that already exists." {
+	if v.Start.Enabled || len(v.Issues) != 1 || v.Issues[0].Text != "Choose another place, or rename or move the folder that already exists." {
 		t.Fatalf("an existing folder blocks Start: %+v", v)
 	}
 
@@ -125,8 +157,19 @@ func TestRestoreView(t *testing.T) {
 	}
 	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, sets, dest)
 	v = RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today, 09:12", Dest: dest, Plan: &plan})
-	if v.Start.Enabled || v.Checks[docs].Text != "Already exists" || !strings.Contains(v.Tips[docs], `Docs (incomplete)`) {
+	if docs := restoreRowOf(t, v, "Docs"); v.Start.Enabled || docs.Cells[3].Text != "Already exists" || !strings.Contains(docs.Tip, `Docs (incomplete)`) {
 		t.Fatalf("a leftover (incomplete) folder blocks Start and is named: %+v", v)
+	}
+
+	// An unchecked folder has no check, the others keep theirs.
+	docsOnly := map[naming.BackupEntry]bool{}
+	for _, c := range choices {
+		docsOnly[c.Set] = c.Folder == "Docs"
+	}
+	plan, _ = restore.PlanDestination(sc.Config, s.BackupDir, s.Sets, Chosen(choices, docsOnly), dest)
+	v = RestoreViewOf(RestoreChoices{Folders: choices, Checked: docsOnly, When: "today, 09:12", Dest: dest, Plan: &plan})
+	if docs, pics := restoreRowOf(t, v, "Docs"), restoreRowOf(t, v, "Pics"); docs.Cells[3].Tone != ToneError || pics.Checked || pics.Disabled || pics.Tip != "" || pics.Cells[3] != (TableCell{Text: "-", Tone: ToneSecondary}) {
+		t.Fatalf("Docs checked, Pics not: %+v, %+v", docs, pics)
 	}
 
 	// Hints while there is nothing to check.
@@ -139,7 +182,7 @@ func TestRestoreView(t *testing.T) {
 			t.Fatalf("%q: %+v", tc.dest, v)
 		}
 	}
-	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: dest, Checking: true}); !v.Checking || v.Start.Enabled || v.Hint != "Checking…" || v.HintTone != ToneSecondary {
+	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: dest, Checking: true}); !v.Checking || v.Start.Enabled || v.Hint != "Checking…" || v.HintTone != ToneSecondary || restoreRowOf(t, v, "Docs").Cells[3] != (TableCell{Text: "-", Tone: ToneSecondary}) {
 		t.Fatalf("while checking %+v", v)
 	}
 	if v := RestoreViewOf(RestoreChoices{Folders: choices, Checked: checked, When: "today", Dest: dest, Err: problem.New("No access.").WithRemedy("Check the path.")}); v.HintTone != ToneError || v.Hint != "No access. Check the path." || v.Start.Enabled {

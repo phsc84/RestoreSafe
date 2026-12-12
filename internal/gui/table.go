@@ -22,6 +22,11 @@ type table struct {
 	// fitted is the client width the columns were fitted to: the user's
 	// widths stay until the table's width changes.
 	fitted int32
+	// onCheck is called when the user checks or clears the check box of row
+	// i, nil for a table without check boxes; filling is set while the table
+	// changes them itself.
+	onCheck func(i int, checked bool)
+	filling bool
 }
 
 // Heights of a table, in rows.
@@ -42,12 +47,25 @@ func newTable(t *widget.Theme, parent win32.HWND, id uintptr) *table {
 	return tb
 }
 
+// checkable gives each row a check box and keeps the selected row marked
+// without the focus; onCheck learns what the user checks and clears.
+func (tb *table) checkable(onCheck func(i int, checked bool)) {
+	if tb.hwnd == 0 {
+		return
+	}
+	win32.ListSetupPlain(tb.hwnd, true)
+	win32.SetStyle(tb.hwnd, win32.Style(tb.hwnd)|win32.LVS_SHOWSELALWAYS)
+	tb.onCheck = onCheck
+}
+
 // set shows v: new columns when they changed, new items when the rows
 // changed, otherwise the texts in place.
 func (tb *table) set(v view.Table) {
 	if tb.hwnd == 0 {
 		return
 	}
+	tb.filling = true
+	defer func() { tb.filling = false }()
 	s := tb.theme.Scale
 	if sig := v.Signature(); sig != tb.sig {
 		win32.ListClear(tb.hwnd)
@@ -85,6 +103,13 @@ func (tb *table) set(v view.Table) {
 		for i, r := range v.Rows {
 			for col := 1; col < len(v.Columns); col++ {
 				win32.ListSetText(tb.hwnd, i, col, cellText(r, col))
+			}
+		}
+	}
+	if tb.onCheck != nil {
+		for i, r := range v.Rows {
+			if win32.ListChecked(tb.hwnd, i) != r.Checked {
+				win32.ListSetChecked(tb.hwnd, i, r.Checked)
 			}
 		}
 	}
@@ -170,8 +195,8 @@ func (tb *table) restyle() {
 	}
 }
 
-// notify handles the table's notifications: tooltips and colors. It
-// returns false for another control's.
+// notify handles the table's notifications: tooltips, colors and check
+// boxes. It returns false for another control's.
 func (tb *table) notify(hdr *win32.NMHdr) (uintptr, bool) {
 	if tb.hwnd == 0 || hdr.HwndFrom != tb.hwnd {
 		return 0, false
@@ -184,8 +209,30 @@ func (tb *table) notify(hdr *win32.NMHdr) (uintptr, bool) {
 		}
 	case win32.NM_CUSTOMDRAW:
 		return tb.customDraw(win32.ListDrawOf(hdr)), true
+	case win32.LVN_ITEMCHANGED:
+		n := win32.ListChangeOf(hdr)
+		if n.Changed&win32.LVIF_STATE != 0 && (n.NewState^n.OldState)&win32.LVIS_STATEIMAGEMASK != 0 {
+			tb.checkChanged(int(n.Item))
+		}
 	}
 	return 0, true
+}
+
+// checkChanged handles a change of the check box of list item i: a
+// disabled row stays as it is, any other reaches onCheck.
+func (tb *table) checkChanged(i int) {
+	r, ok := tb.row(i)
+	if !ok || tb.onCheck == nil || tb.filling {
+		return
+	}
+	checked := win32.ListChecked(tb.hwnd, i)
+	switch {
+	case checked == r.Checked:
+	case r.Disabled:
+		win32.ListSetChecked(tb.hwnd, i, r.Checked)
+	default:
+		tb.onCheck(i, checked)
+	}
 }
 
 // row returns the row of list item i.

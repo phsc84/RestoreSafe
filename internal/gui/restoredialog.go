@@ -35,18 +35,6 @@ const (
 	browseButton     = 100
 )
 
-// Columns of the folder table, in DIPs; the first fills (RW-5).
-var restoreColumns = []struct {
-	title string
-	width int32
-	right bool
-}{
-	{view.PlanColumnFolder, 0, false},
-	{view.PlanColumnType, 80, false},
-	{view.PlanColumnAbout, 80, true},
-	{view.ColumnCheck, 130, false},
-}
-
 const (
 	restoreClass = "RestoreSafeRestore"
 	// checkTimerID delays the check until typing stops (RW-6a).
@@ -88,7 +76,7 @@ type restoreDialog struct {
 	heading, toLabel win32.HWND
 	destEdit, browse win32.HWND
 	intoBackupDir    win32.HWND
-	list             win32.HWND
+	table            *table
 	split            *widget.Splitter
 	lines            *widget.Panel
 	linesSt          *stack
@@ -107,7 +95,7 @@ func (a *app) openRestore(runID naming.BackupID, sets []naming.BackupEntry) {
 	}
 	win32.SetStyle(win.hwnd, win32.Style(win.hwnd)|win32.WS_THICKFRAME)
 	w := &restoreDialog{a: a, win: win, choices: view.RestoreChoices{Dest: a.lastDestination}}
-	w.listHeight = tableHeight{theme: win.theme, rows: w.rowsDIP, count: func() int { return len(w.choices.Folders) }}
+	w.listHeight = tableHeight{theme: win.theme, rows: func(n int) int32 { return w.table.heightOf(n) }, count: func() int { return len(w.choices.Folders) }}
 	if w.choices.Dest == "" {
 		if home, err := os.UserHomeDir(); err == nil {
 			w.choices.Dest = filepath.Join(home, "Restore")
@@ -126,7 +114,13 @@ func (a *app) openRestore(runID naming.BackupID, sets []naming.BackupEntry) {
 	win.onMessage = w.message
 	win.onDpi = func(widget.Scale) { w.build() }
 	win.panel.OnCommand = w.command
-	win.panel.OnNotify = w.notify
+	win.panel.OnNotify = func(hdr *win32.NMHdr) uintptr {
+		if w.table == nil {
+			return 0
+		}
+		r, _ := w.table.notify(hdr)
+		return r
+	}
 	a.restore = w
 	yubikey.SetParentWindow(uintptr(win.hwnd))
 	s := win.theme.Scale
@@ -145,9 +139,9 @@ func (w *restoreDialog) build() {
 	p := w.win.panel
 	win32.KillTimer(w.win.hwnd, checkTimerID)
 	p.Clear()
-	w.heading, w.toLabel, w.destEdit, w.browse, w.intoBackupDir, w.list = 0, 0, 0, 0, 0, 0
+	w.heading, w.toLabel, w.destEdit, w.browse, w.intoBackupDir = 0, 0, 0, 0, 0
 	w.start, w.cancel = 0, 0
-	w.split, w.lines, w.linesSt = nil, nil, nil
+	w.table, w.split, w.lines, w.linesSt = nil, nil, nil, nil
 
 	w.view = w.viewOf()
 	w.heading = p.Label(w.view.Heading, widget.TextStrong, pal.Text)
@@ -159,7 +153,11 @@ func (w *restoreDialog) build() {
 	w.filling = false
 	w.browse = p.Button(view.RestoreBrowse, idRestoreBrowse)
 	w.intoBackupDir = p.Link(view.RestoreIntoBackupDir, idRestoreIntoBackupDir)
-	w.buildList()
+	// Created here, not kept over rebuilds, so that Tab reaches it between
+	// the destination and the buttons.
+	w.table = newTable(t, p.HWND(), idRestoreList)
+	p.Adopt(w.table.hwnd)
+	w.table.checkable(w.folderChecked)
 	if sp, err := widget.NewSplitter(t, p.HWND(), pal.Surface); err == nil {
 		p.Adopt(sp.HWND())
 		sp.OnMove = w.splitMoved
@@ -202,20 +200,22 @@ func (w *restoreDialog) viewOf() view.RestoreView {
 // update shows the state of the choices: the heading, the checks, the
 // lines below the table and Start.
 func (w *restoreDialog) update() {
+	if w.table == nil {
+		return // sized before it is built
+	}
 	w.view = w.viewOf()
 	win32.SetText(w.heading, w.view.Heading)
-	for i, f := range w.choices.Folders {
-		text := view.CheckNone
-		if c, ok := w.view.Checks[f.Set]; ok && f.Enabled && w.choices.Checked[f.Set] {
-			text = c.Text
-		}
-		win32.ListSetText(w.list, i, 3, text)
-	}
-	win32.Invalidate(w.list)
+	w.table.set(w.view.Folders)
 	win32.Enable(w.start, w.view.Start.Enabled && !w.starting)
 	w.buildLines()
 	w.fitHeight()
 	w.layout()
+}
+
+// folderChecked checks or clears folder i and checks the choices again.
+func (w *restoreDialog) folderChecked(i int, checked bool) {
+	w.choices.Checked[w.choices.Folders[i].Set] = checked
+	w.startCheck(0)
 }
 
 // buildLines rebuilds the lines below the table, as the Create backup window lays
@@ -260,8 +260,8 @@ func (w *restoreDialog) buildLines() {
 
 // focus puts the keyboard focus on the table.
 func (w *restoreDialog) focus() {
-	if w.list != 0 {
-		win32.SetFocus(w.list)
+	if w.table.hwnd != 0 {
+		win32.SetFocus(w.table.hwnd)
 	}
 }
 

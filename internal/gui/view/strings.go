@@ -437,7 +437,7 @@ const (
 	RestoreBrowse        = "B&rowse…"
 	RestoreIntoBackupDir = "Restore into the backup directory"
 	RestoreDetailsTitle  = "Restore details"
-	ColumnCheck          = "Check"
+	columnCheck          = "Check"
 	restoreHeading       = "Restore %s from the backup of %s"
 	restoreHeadingNone   = "Restore from the backup of %s"
 	restoreNote          = "Whole folders are restored, and every file is checked against its checksum. To get a single file back, restore its folder to a new place and copy the file."
