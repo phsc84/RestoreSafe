@@ -1,0 +1,104 @@
+# Plan: What the specifications describe and the code doesn't do yet
+
+| | |
+|---|---|
+| Status | Proposed 2026-12-12; nothing started. Not part of 2.2.0 (owner, 2026-12-12) |
+| Target | 2.3.0, unless the owner takes an item earlier |
+| Origin | The specification review of 2026-10-24 changed [SPEC-core.md](SPEC-core.md) and [SPEC-gui.md](SPEC-gui.md) ahead of the code and left follow-ups ([PLAN-refactoring.md](PLAN-refactoring.md) section 5.1). These are the ones that never became an item, each checked against the code on 2026-12-12 |
+| Not here | The key derivation ([SPEC-kdf.md](SPEC-kdf.md)), which is part of 2.2.0, and the GUI test automation, which has its own phases ([SPEC-gui-automation.md](SPEC-gui-automation.md)) |
+
+## Rules
+
+- None of the items changes the backup format; every backup of 2.x stays readable.
+- Each item is a commit of its own with its tests and a CHANGELOG entry, since each changes what a user can meet.
+- The living specs mark what isn't built with "(not built yet: SF-n)". The commit that finishes an item removes its marks.
+
+## At a glance
+
+| Item | P | What | Size | Status |
+|---|---|---|---|---|
+| SF-1 | P2 | A backup proves the key set before it reuses it | Small | Open |
+| SF-2 | P2 | Backup sets dated in the future | Medium | Open |
+| SF-3 | P2 | A recovery code is checked as it is displayed | Small | Open |
+| SF-4 | P2 | A file that changes while it is copied | Small | Open |
+| SF-5 | P2 | A restore checks the destination's file system | Medium | Open |
+| SF-6 | P2 | A verification result belongs to one set, not to a name | Small | Open |
+| SF-7 | P3 | Folders that overlap | Small | Open |
+| SF-8 | P3 | Creation time and attributes count as a change | Small | Open |
+| SF-9 | P3 | A differential restore checks its references first | Small | Open |
+| SF-10 | P3 | Retention deletes a chain's full backup last, whatever the clock said | Small | Open |
+| SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Open |
+| SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Open |
+| SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Open |
+
+P2: a backup or restore can be worse than the user believes. P3: rare, or only a hint.
+
+## Items
+
+**SF-1 (P2) A backup proves the key set before it reuses it.** Core 4.4.1, 6.3. Evidence: `obtainKeys` ([keys.go](../internal/workflow/backup/keys.go)) takes the key set of the newest complete set and only unlocks it. The header is plaintext, and a slot that unlocks proves only itself. Someone who can write to the backup directory, but doesn't know the password, can damage the recovery slot in the newest set; every later backup copies it, and the owner learns of it when they need the recovery code. They can't read backups this way, nor add a slot of their own.
+Change: after the unlock, decrypt the first manifest chunk of the set the key set was read from. If it fails, stop before anything is written, name the set, and offer **New keys + full backup**.
+Acceptance: a test that changes the recovery slot in the newest header: the next backup stops and writes nothing; an untouched set passes; no extra password, YubiKey touch or derivation.
+
+**SF-2 (P2) Backup sets dated in the future.** Core 6.1.1, 9; GUI 11.8 `SET_FUTURE_DATE`. Evidence: nothing in the code compares `created_utc` with the clock. A set written while the PC's clock was wrong ranks as the newest until that date: it stays the source of the keys and the base of the differentials, and retention counts its chain as the newest and deletes good ones.
+Change: a set more than 24 hours ahead is neither key source nor base, is reported with its date, and retention neither deletes nor ranks it.
+Acceptance: `plan`, `catalog` and `health` tests with a set two days ahead; one 23 hours ahead counts as usual.
+
+**SF-3 (P2) A recovery code is checked as it is displayed.** Core 6.3 step 4. Evidence: `enrollKeySet` proves the recovery slot with the code's bytes in memory, not with the text the user writes down. A fault between the two would show only when the code is needed.
+Change: parse the displayed text with the input rules, derive from it, and unlock the slot. It replaces the present check of that slot, so it costs no further derivation.
+Acceptance: a test whose display differs from the code by one character: enrollment stops and nothing is written.
+
+**SF-4 (P2) A file that changes while it is copied.** Core 6.5. Evidence: `writeFile` ([build.go](../internal/format/archive/build.go)) notices only a file that shrinks or grows. A program that rewrites a file in place during the copy leaves a mixture of old and new content, with a checksum that matches it.
+Change: read size, last-write time and change time from the open handle again after the last byte; a difference makes the file unreadable (`on_unreadable_file`).
+Acceptance: a test that rewrites a file of the same size at `testHookCopy`: refused with `fail`, listed with `skip`. The throughput benchmark stays within the variance.
+Watch for: log files and databases in use are now reported where they were backed up silently; the CHANGELOG has to say so.
+
+**SF-5 (P2) A restore checks the destination's file system.** Core 7.2. Evidence: nothing reads the file system of the destination. On FAT32, a file of 4 GiB or more fails in the middle of the restore.
+Change: FAT32 with a file of 4 GiB or more is an error before anything is written; FAT32 and exFAT get a warning that times are rounded.
+Acceptance: tests with a faked file system name. **Owner:** a restore to a FAT32 and an exFAT stick.
+
+**SF-6 (P2) A verification result belongs to one set, not to a name.** GUI 11.4. Evidence: `logging.Fact` has no nonce; facts attach by set name. When the user deletes the newest differential by hand, the next one gets the same number, and can show "Verified" without having been verified.
+Change: `set` and `verify` facts carry the first 16 hex digits of the set's nonce; a fact with a nonce counts only for that set, one without (older logs) by name as today.
+Acceptance: `health` tests for both; logs of 2.0 to 2.2 read as before.
+
+**SF-7 (P3) Folders that overlap.** Core 6.4.2. Evidence: the backup directory inside a source is left out, but the plan doesn't say so; a source inside the backup directory is accepted and backs up the backups; a source inside another source is backed up twice without a word.
+Change: say the first, refuse the second (`SOURCE_INVALID`), report the third as information.
+Acceptance: `plan` tests for the three cases, case-insensitive and through a junction.
+
+**SF-8 (P3) Creation time and attributes count as a change.** Core D6, 6.8. Evidence: `unchanged` compares size, last-write time and change time. On NTFS, the change time covers the rest; on FAT and exFAT sources, which have none, a file that only became hidden or read-only keeps its old attributes in the differential.
+Change: compare creation time and attributes too.
+Acceptance: a test with a change time of 0. The first differential after the update can store such files again; the CHANGELOG says so.
+
+**SF-9 (P3) A differential restore checks its references first.** Core 7.5 step 1. Evidence: an entry that refers to the full backup without a match there is found by `Finish`, after everything was extracted.
+Change: check the references after both file lists are read, before the first folder is created.
+Acceptance: a test with such an entry: refused, nothing written.
+
+**SF-10 (P3) Retention deletes a chain's full backup last, whatever the clock said.** Core 9. Evidence: `retentionCandidates` ([retention.go](../internal/workflow/plan/retention.go)) returns a chain's sets in the order of the inventory, newest first by creation time. With correct clocks, the full backup comes last; after a clock was set back, it can come first, and an interrupted cleanup leaves differentials that can't be restored.
+Change: sort by differential number, highest first, the full backup last.
+Acceptance: a test with a differential dated before its full backup. Goes well with SF-2.
+
+**SF-11 (P3) A warning about wrong PINs from the second refusal on.** GUI CR-5. Evidence: `interact.YubiKeyRefusal` has no count, so the dialog can't know. After 8 wrong PINs, the YubiKey can only be reset, which makes the keys unusable.
+Change: the question carries the number of refusals in a row; from the second on, the dialog adds the sentence of CR-5.
+Acceptance: a `backup` test for the count, a `gui/view` test for the text.
+
+**SF-12 (P3) A hint for passwords that are hard to type elsewhere.** Core 6.6. Evidence: no such hint in the enrollment dialog.
+Change: when a new password has a character outside printable ASCII, the dialog says "Make sure you can type é on the PC you'll restore on" and accepts it.
+Acceptance: a `gui/view` test. The character is shown, so check it against GUI 13.1 first: a hint without it may be the better choice.
+
+**SF-13 (P3) A known-answer test for the recovery code.** Core 4.4.2. Evidence: the tests of `recovery` compute what they compare with. The alphabet, the checksum and the secret are part of the frozen format.
+Change: a test with a fixed code, its check group and its secret, worked out independently of the code.
+
+## Order
+
+1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
+2. **SF-2** and **SF-10**: how sets are ranked.
+3. **SF-4** and **SF-8**: how a source is read.
+4. **SF-5**, **SF-9**: restore.
+5. **SF-6**, **SF-7**, **SF-11**, **SF-12**: what the window says.
+
+## Before the work starts
+
+Compare the living specs with the code once more, section by section. This plan covers the follow-ups the review wrote down; it doesn't prove that there are no others.
+
+## Done when
+
+Every item is done or dropped with a reason, no "(not built yet: SF-n)" is left in the specs, and the release that ships the last one is out. Then this plan is deleted (docs/README.md).
