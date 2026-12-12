@@ -47,7 +47,7 @@ func TestDecryptSectionSuccess(t *testing.T) {
 	}
 }
 
-func TestDecryptSectionConsumeErrorWrapsMessage(t *testing.T) {
+func TestDecryptSectionReturnsTheConsumersError(t *testing.T) {
 	t.Parallel()
 
 	fx, set, keys := openFixtureSet(t)
@@ -56,8 +56,8 @@ func TestDecryptSectionConsumeErrorWrapsMessage(t *testing.T) {
 		io.Copy(io.Discard, r) //nolint:errcheck
 		return consumeErr
 	})
-	if err == nil || !strings.Contains(err.Error(), "Verification failed") || !errors.Is(err, consumeErr) {
-		t.Fatalf("expected wrapped consume error, got %v", err)
+	if !errors.Is(err, consumeErr) {
+		t.Fatalf("expected the consumer's error, got %v", err)
 	}
 }
 
@@ -87,7 +87,7 @@ func TestDecryptSectionWrongKeyReportsCorruption(t *testing.T) {
 		_, err := io.Copy(io.Discard, r)
 		return err
 	})
-	if !errors.Is(err, cryptox.ErrCorrupted) || !strings.Contains(err.Error(), "Decryption failed") {
+	if !errors.Is(err, cryptox.ErrCorrupted) || !strings.Contains(err.Error(), "in its data section") {
 		t.Fatalf("expected decryption failure, got %v", err)
 	}
 }

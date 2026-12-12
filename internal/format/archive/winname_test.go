@@ -123,7 +123,7 @@ func TestRestoreSkipsNamesWindowsCantCreate(t *testing.T) {
 
 	// Its content is still checked.
 	damaged := bytes.Replace(data, []byte("console"), []byte("CONSOLE"), 1)
-	if err := restore(t, m, damaged, t.TempDir(), false); err == nil || !strings.Contains(err.Error(), "does not match its checksum") {
+	if err := restore(t, m, damaged, t.TempDir(), false); err == nil || !strings.Contains(err.Error(), "doesn't match its checksum") {
 		t.Fatalf("damaged content of a name not restored: got %v", err)
 	}
 }

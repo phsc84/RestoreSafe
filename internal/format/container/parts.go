@@ -24,7 +24,7 @@ func newPartsReader(paths []string) (*partsReader, error) {
 	for i, p := range paths {
 		fi, err := os.Stat(p)
 		if err != nil {
-			return nil, problem.Errorf("Failed to inspect part file %q: %w.", p, err).WithRemedy("Check that the part file exists and is readable.")
+			return nil, problem.Errorf("The backup file %s can't be read: %w.", problem.Path(p), err).WithRemedy("Check that the file exists and that you may read it.")
 		}
 		r.starts[i] = r.size
 		r.size += fi.Size()
@@ -55,11 +55,11 @@ func (r *partsReader) ReadAt(p []byte, off int64) (int, error) {
 		off += int64(n)
 		p = p[n:]
 		if err != nil && err != io.EOF {
-			return total, problem.Errorf("Failed to read part file %q: %w.", r.paths[idx], err).WithRemedy("Check drive/network availability and retry.")
+			return total, problem.Errorf("The backup file %s can't be read: %w.", problem.Path(r.paths[idx]), err).WithRemedy("Check the drive or the network connection, then try again.")
 		}
 		if n == 0 && err == io.EOF {
 			// The part is shorter than when it was measured.
-			return total, problem.Errorf("Part file %q changed while reading.", r.paths[idx]).WithRemedy("Do not modify backup files during restore or verify.")
+			return total, problem.Errorf("The backup file %s changed while it was read.", problem.Path(r.paths[idx])).WithRemedy("Don't change backup files during a restore or verification.")
 		}
 	}
 	return total, nil
@@ -75,7 +75,7 @@ func (r *partsReader) file(idx int) (*os.File, error) {
 	}
 	f, err := os.Open(r.paths[idx])
 	if err != nil {
-		return nil, problem.Errorf("Failed to open part file %q: %w.", r.paths[idx], err).WithRemedy("Check that the part file exists and is readable.")
+		return nil, problem.Errorf("The backup file %s can't be opened: %w.", problem.Path(r.paths[idx]), err).WithRemedy("Check that the file exists and that you may read it.")
 	}
 	r.open = f
 	r.openIdx = idx

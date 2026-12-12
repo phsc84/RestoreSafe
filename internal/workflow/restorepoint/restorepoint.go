@@ -51,7 +51,7 @@ func Verify(ctx context.Context, set, base *container.Set, master []byte, out Ou
 func read(ctx context.Context, set, base *container.Set, master []byte, destDir string, rd reading) (*manifest.Manifest, error) {
 	log := rd.out.Log
 	if set.Header.IsDiff() && base == nil {
-		return nil, problem.Errorf("The full backup of chain %s is required to restore %s_%s.", set.Header.ChainID, set.Header.DirectoryName, set.Header.Date).WithRemedy(fmt.Sprintf("Put the FULL files of %s into the backup directory.", set.Header.ChainID))
+		return nil, problem.Errorf("The full backup that the differential of %s needs is missing.", set.Header.Date).WithRemedy(fmt.Sprintf("Put its files, [%s]_%s_*_FULL-*.enc, back into the backup directory.", set.Header.DirectoryName, set.Header.ChainID))
 	}
 	keys, err := set.SectionKeys(master)
 	if err != nil {
@@ -75,7 +75,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 		var baseSum string
 		baseManifest, baseSum, err = base.ReadManifest(baseKeys)
 		if err != nil {
-			return nil, fmt.Errorf("Full backup of chain %s: %w", base.Header.ChainID, err)
+			return nil, problem.Errorf("The full backup of %s can't be used: %w.", base.Header.Date, err)
 		}
 		if err := checkBaseLink(set.Header, base.Header, baseSum); err != nil {
 			return nil, err
@@ -105,7 +105,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 	}
 	if err := r.Finish(); err != nil {
 		for _, p := range r.MissingFiles() {
-			log.Warn("  Missing in backup data: %s", p)
+			log.Warn("  Missing in the backup data: %s", problem.Path(p))
 		}
 		return nil, err
 	}
@@ -117,13 +117,13 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 func checkBaseLink(diff, base *container.Header, baseManifestSHA256 string) error {
 	switch {
 	case base.IsDiff():
-		return problem.Errorf("The base of %s_%s is not a full backup.", diff.DirectoryName, diff.Date).WithRemedy("Use unmodified backup files.")
+		return problem.Errorf("The full backup that %s of %s needs isn't a full backup.", diff.DirectoryName, diff.Date).WithRemedy("Use unmodified backup files.")
 	case base.ChainID != diff.ChainID || base.DirectoryName != diff.DirectoryName || base.Date != diff.BaseDate:
-		return problem.Errorf("The full backup %s_%s_%s does not belong to differential %03d (expected full backup of %s).", base.DirectoryName, base.ChainID, base.Date, diff.DiffNumber, diff.BaseDate).WithRemedy("Use the FULL files that belong to this chain.")
+		return problem.Errorf("The full backup %s_%s_%s doesn't belong to differential %d, which needs the one of %s.", base.DirectoryName, base.ChainID, base.Date, diff.DiffNumber, diff.BaseDate).WithRemedy("Use the FULL files that belong to this chain.")
 	case base.KeySet.ID != diff.KeySet.ID:
-		return problem.Errorf("The full backup of chain %s uses different keys than differential %03d.", diff.ChainID, diff.DiffNumber).WithRemedy("Use unmodified backup files.")
+		return problem.Errorf("The full backup of chain %s has other keys than differential %d.", diff.ChainID, diff.DiffNumber).WithRemedy("Use unmodified backup files.")
 	case baseManifestSHA256 != diff.BaseManifestSHA256:
-		return problem.Errorf("The full backup of chain %s is not the one differential %03d was created from (manifest checksum mismatch).", diff.ChainID, diff.DiffNumber).WithRemedy("Use the original FULL files of this chain.")
+		return problem.Errorf("The full backup of chain %s isn't the one differential %d was made from (the checksum of its file list differs).", diff.ChainID, diff.DiffNumber).WithRemedy("Use the original FULL files of this chain.")
 	}
 	return nil
 }
@@ -164,9 +164,9 @@ func ReportSkippedFiles(m *manifest.Manifest, directoryName string, log *logging
 	if len(skipped) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) are not in this backup because they could not be read during backup:", directoryName, len(skipped))
+	log.Warn("  [%s] %d file(s) aren't in this backup because they couldn't be read during the backup:", directoryName, len(skipped))
 	for _, p := range skipped {
-		log.Warn("    %s", p)
+		log.Warn("    %s", problem.Path(p))
 	}
 	return len(skipped)
 }
@@ -180,9 +180,9 @@ func ReportUnrestorableNames(m *manifest.Manifest, directoryName string, log *lo
 	if len(paths) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) or folder(s) were not restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
+	log.Warn("  [%s] %d file(s) or folder(s) weren't restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
 	for i, p := range paths {
-		log.Warn("    %s (%s)", p, reasons[i])
+		log.Warn("    %s (%s)", problem.Path(p), reasons[i])
 	}
 	return len(paths)
 }
@@ -195,9 +195,9 @@ func ReportStaleFiles(m *manifest.Manifest, directoryName string, log *logging.L
 	if len(stale) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) are restored in the older version of the full backup, because they could not be read when this differential was created:", directoryName, len(stale))
+	log.Warn("  [%s] %d file(s) are restored in the older version of the full backup, because they couldn't be read when this differential was created:", directoryName, len(stale))
 	for _, p := range stale {
-		log.Warn("    %s", p)
+		log.Warn("    %s", problem.Path(p))
 	}
 	return len(stale)
 }

@@ -34,13 +34,19 @@ type Error struct {
 	Err error
 }
 
-// Errorf returns an Error whose Msg is formatted as by fmt.Errorf; an
-// operand of %w becomes its cause. Add the remedy with WithRemedy.
+// Errorf returns an Error whose Msg is formatted as by fmt.Errorf, with the
+// errors among args in plain words (Reason); an operand of %w becomes its
+// cause, and its remedy that of the new error, until WithRemedy sets
+// another.
 func Errorf(format string, args ...any) *Error {
-	wrapped := fmt.Errorf(format, args...)
+	wrapped := fmt.Errorf(format, wordErrors(format, args)...)
 	e := &Error{Msg: wrapped.Error()}
 	if errors.Unwrap(wrapped) != nil || isMulti(wrapped) {
 		e.Err = wrapped
+		var inner *Error
+		if errors.As(wrapped, &inner) {
+			e.Remedy, e.OwnLine = inner.Remedy, inner.OwnLine
+		}
 	}
 	return e
 }
@@ -58,6 +64,13 @@ func isMulti(err error) bool {
 // WithRemedy sets what the user does about the problem and returns e.
 func (e *Error) WithRemedy(remedy string) *Error {
 	e.Remedy = remedy
+	return e
+}
+
+// WithCause sets the cause of an error whose message words it otherwise, and
+// returns e.
+func (e *Error) WithCause(err error) *Error {
+	e.Err = err
 	return e
 }
 
@@ -88,14 +101,21 @@ func (e *Error) Unwrap() error { return e.Err }
 // Split returns the text of err without its remedy, and the remedy. The
 // remedy is that of the outermost Error in err's chain; the text keeps
 // whatever callers added around it ("Restore failed: ..."). An error without
-// a remedy returns its whole text and "".
+// a remedy returns its whole text and ""; one of the system is worded by
+// Reason, with its path.
 func Split(err error) (text, remedy string) {
 	if err == nil {
 		return "", ""
 	}
 	full := err.Error()
 	var e *Error
-	if errors.As(err, &e) && e.Remedy != "" {
+	if !errors.As(err, &e) {
+		if _, _, inner := system(err); inner != nil {
+			return Format("%v", err), ""
+		}
+		return full, ""
+	}
+	if e.Remedy != "" {
 		if text, ok := strings.CutSuffix(full, e.label()+e.Remedy); ok {
 			return text, e.Remedy
 		}

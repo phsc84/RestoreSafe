@@ -10,8 +10,9 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"github.com/phsc84/restoresafe/internal/problem"
 	"golang.org/x/sys/windows"
+
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 //lint:file-ignore ST1003 names follow winwebauthn.h, so they match the Windows API documentation
@@ -47,10 +48,10 @@ func checkWebAuthnAPIVersion() error {
 // what Windows lacks.
 func webauthnVersionError(ver uint32, loadErr error) error {
 	if loadErr != nil {
-		return problem.Errorf("webauthn.dll not available: %w.", loadErr).WithRemedy("Windows 11 version 22H2 or later is required.")
+		return problem.New("This Windows can't use security keys (webauthn.dll is missing).").WithCause(loadErr).WithRemedy("Windows 11 version 22H2 or later is required.")
 	}
 	if ver < webauthnMinAPIVersion {
-		return problem.Errorf("webauthn.dll API version %d is too old (need %d+).", ver, webauthnMinAPIVersion).WithRemedy("Windows 11 version 22H2 or later is required.")
+		return problem.Errorf("This Windows is too old for RestoreSafe's use of security keys (WebAuthn version %d, %d needed).", ver, webauthnMinAPIVersion).WithRemedy("Windows 11 version 22H2 or later is required.")
 	}
 	return nil
 }
@@ -105,6 +106,15 @@ func (e *HRESULTError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Op, webauthnErrorString(uintptr(e.Code)))
 }
 
+// Words is the error in a message: Windows reports a cancel, a wrong or
+// blocked PIN and another YubiKey with the same code.
+func (e *HRESULTError) Words() string {
+	if e.Cancelled() {
+		return "the Windows Security prompt was cancelled or refused the YubiKey"
+	}
+	return fmt.Sprintf("Windows reported the error 0x%08X", e.Code)
+}
+
 // Cancelled tells whether the user cancelled the Windows Security dialog.
 func (e *HRESULTError) Cancelled() bool {
 	return e.Code == hresultNTEUserCancelled || e.Code == hresultCancelled
@@ -129,7 +139,7 @@ func allowList(credID []byte) (webauthnCredentials, *webauthnCredential) {
 func realMakeCredential() (credID []byte, err error) {
 	clientDataBytes, err := buildClientData("webauthn.create")
 	if err != nil {
-		return nil, fmt.Errorf("failed to build client data: %w", err)
+		return nil, problem.Errorf("Internal error: no client data: %w.", err)
 	}
 
 	rpIdW := windows.StringToUTF16Ptr(fido2RPID)
@@ -142,7 +152,7 @@ func realMakeCredential() (credID []byte, err error) {
 
 	userID := make([]byte, 8)
 	if _, err := rand.Read(userID); err != nil {
-		return nil, fmt.Errorf("failed to generate user ID: %w", err)
+		return nil, problem.Errorf("Internal error: no random user ID: %w.", err)
 	}
 	userNameW := windows.StringToUTF16Ptr(fido2UserName)
 	userDisplayW := windows.StringToUTF16Ptr(fido2DisplayName)
@@ -206,7 +216,7 @@ func realMakeCredential() (credID []byte, err error) {
 		uintptr(unsafe.Pointer(&attestation)),
 	)
 	if hr != 0 {
-		return nil, problem.Errorf("%w.", &HRESULTError{Op: "WebAuthNAuthenticatorMakeCredential", Code: uint32(hr)}).WithRemedy("Ensure the YubiKey is connected, supports FIDO2 hmac-secret, and has a FIDO2 PIN configured.")
+		return nil, problem.Errorf("%w.", &HRESULTError{Op: "WebAuthNAuthenticatorMakeCredential", Code: uint32(hr)}).WithRemedy("Check that the YubiKey is connected, supports FIDO2 with hmac-secret, and has a FIDO2 PIN.")
 	}
 	if attestation == nil || attestation.cbCredentialId == 0 {
 		return nil, fmt.Errorf("WebAuthNAuthenticatorMakeCredential returned no credential ID")
@@ -231,7 +241,7 @@ func realGetHmacSecret(credID, salt []byte) ([]byte, error) {
 
 	clientDataBytes, err := buildClientData("webauthn.get")
 	if err != nil {
-		return nil, fmt.Errorf("failed to build client data: %w", err)
+		return nil, problem.Errorf("Internal error: no client data: %w.", err)
 	}
 
 	rpIdW := windows.StringToUTF16Ptr(fido2RPID)
@@ -274,7 +284,7 @@ func realGetHmacSecret(credID, salt []byte) ([]byte, error) {
 		uintptr(unsafe.Pointer(&assertion)),
 	)
 	if hr != 0 {
-		return nil, problem.Errorf("%w.", &HRESULTError{Op: "WebAuthNAuthenticatorGetAssertion", Code: uint32(hr)}).WithRemedy("Ensure the YubiKey registered for this backup is connected.")
+		return nil, problem.Errorf("%w.", &HRESULTError{Op: "WebAuthNAuthenticatorGetAssertion", Code: uint32(hr)}).WithRemedy("Connect the YubiKey that was registered for this backup.")
 	}
 	if assertion == nil || assertion.pHmacSecret == nil {
 		return nil, fmt.Errorf("WebAuthNAuthenticatorGetAssertion returned no hmac-secret output")

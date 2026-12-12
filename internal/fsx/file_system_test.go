@@ -46,7 +46,7 @@ func TestDirectorySizeBytesNonDirectoryReturnsRemedy(t *testing.T) {
 		t.Fatal("expected error for non-directory input, got nil")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "Path is not a directory") {
+	if !strings.Contains(msg, "is a file, not a folder") {
 		t.Fatalf("expected non-directory error message, got: %q", msg)
 	}
 	if !strings.Contains(msg, "Remedy:") {
@@ -78,8 +78,9 @@ func TestValidateSourceDirectoryAcceptsOnlyAReadableFolder(t *testing.T) {
 		t.Fatalf("a readable folder: %v", err)
 	}
 	for path, want := range map[string]string{
-		filepath.Join(dir, "missing"): "Not found or inaccessible",
-		file:                          "Path is not a directory",
+		filepath.Join(dir, "missing"): "The folder doesn't exist.",
+		file:                          "is a file, not a folder",
+		dir + "\x00":                  "The folder can't be opened: ",
 	} {
 		if err := ValidateSourceDirectory(path); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: expected %q, got %v", path, want, err)

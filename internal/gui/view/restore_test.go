@@ -256,9 +256,9 @@ func TestRestoreProgressAndResults(t *testing.T) {
 
 	f := restoreRun()
 	f.Progressed(interact.Progress{Phase: interact.PhaseRestoring, Index: 1, Count: 2, Item: "Docs", Done: 1, Total: 2}, planNow)
-	f.Done(flow.End{Err: problem.New(`Failed to restore directory "Docs": checksum mismatch.`).WithRemedy("Verify.")}, planNow)
+	f.Done(flow.End{Err: problem.New(`Docs wasn't restored: the content of a.txt doesn't match its checksum.`).WithRemedy("Verify.")}, planNow)
 	r = ResultCardOf(f.Current())
-	want := `Failed to restore directory "Docs": checksum mismatch.|D:\Restore\Docs (incomplete) holds only part of the backup; don't use it as a full copy.|Pics wasn't restored.|Verify this backup, or restore from an older one.`
+	want := `Docs wasn't restored: the content of a.txt doesn't match its checksum.|D:\Restore\Docs (incomplete) holds only part of the backup; don't use it as a full copy.|Pics wasn't restored.|Verify this backup, or restore from an older one.`
 	if r == nil || r.Title != "Restore incomplete" || r.Tone != ToneError || strings.Join(r.Lines, "|") != want {
 		t.Fatalf("failed %+v", r)
 	}

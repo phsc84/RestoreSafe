@@ -32,15 +32,15 @@ func FormatBytesBinary(bytes uint64) string {
 // InsufficientBackupSpace returns the error of a backup whose estimated size
 // exceeds the free space of the backup directory.
 func InsufficientBackupSpace(neededBytes, availableBytes uint64) error {
-	return problem.Errorf("Insufficient free space for backup: needed %s, available %s.", FormatBytesBinary(neededBytes), FormatBytesBinary(availableBytes)).
-		WithRemedy("Free disk space or choose a different backup directory.")
+	return problem.Errorf("Not enough free space for the backup: %s needed, %s free.", FormatBytesBinary(neededBytes), FormatBytesBinary(availableBytes)).
+		WithRemedy("Free up space, or choose another backup directory.")
 }
 
 // InsufficientRestoreSpace returns the error of a restore whose data exceeds
 // the free space of the destination.
 func InsufficientRestoreSpace(neededBytes, availableBytes uint64) error {
-	return problem.Errorf("Insufficient free space for restore: needed %s, available %s.", FormatBytesBinary(neededBytes), FormatBytesBinary(availableBytes)).
-		WithRemedy("Free disk space or choose a different restore destination.")
+	return problem.Errorf("Not enough free space for the restore: %s needed, %s free.", FormatBytesBinary(neededBytes), FormatBytesBinary(availableBytes)).
+		WithRemedy("Free up space, or choose another destination.")
 }
 
 // IsSpaceInsufficient reports whether the estimated byte count exceeds available free bytes.

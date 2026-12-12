@@ -139,11 +139,11 @@ func TestTrailerCheckRejectsEveryInconsistency(t *testing.T) {
 		parts  int
 		want   string
 	}{
-		{"data offset", func(tr *Trailer) { tr.DataOffset = 99 }, 1, "does not start after the header"},
-		{"short section", func(tr *Trailer) { tr.DataLength = 0; tr.ManifestOffset = 100 }, 1, "section too short"},
-		{"gap between sections", func(tr *Trailer) { tr.ManifestOffset = 151; tr.ManifestLength = 39 }, 1, "not adjacent"},
-		{"size", func(tr *Trailer) { tr.ManifestLength = 41 }, 1, "does not match the trailer"},
-		{"part count", func(*Trailer) {}, 2, "expects 1 part file(s), found 2"},
+		{"data offset", func(tr *Trailer) { tr.DataOffset = 99 }, 1, "doesn't start after the header"},
+		{"short section", func(tr *Trailer) { tr.DataLength = 0; tr.ManifestOffset = 100 }, 1, "sections is too short"},
+		{"gap between sections", func(tr *Trailer) { tr.ManifestOffset = 151; tr.ManifestLength = 39 }, 1, "don't follow each other"},
+		{"size", func(tr *Trailer) { tr.ManifestLength = 41 }, 1, "the size they were written with"},
+		{"part count", func(*Trailer) {}, 2, "written as 1 file(s), but there are 2"},
 	}
 	for _, tc := range cases {
 		tr := valid

@@ -1,13 +1,13 @@
 package health
 
 import (
-	"fmt"
 	"os"
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 )
@@ -38,7 +38,7 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 	}
 	for _, f := range s.Folders {
 		if f.Err != nil {
-			problems = append(problems, Problem{Code: job.SourceProblemCode(f.Err), Status: interact.StatusError, Folder: f.BackupName, Path: f.Resolved, Detail: fmt.Sprintf("%s → %v", f.Resolved, f.Err)})
+			problems = append(problems, Problem{Code: job.SourceProblemCode(f.Err), Status: interact.StatusError, Folder: f.BackupName, Path: f.Resolved, Detail: problem.Format("%s → %v", f.Resolved, f.Err)})
 		}
 	}
 	bases := baseMissing(s.Sets)
@@ -119,7 +119,7 @@ func baseMissing(infos []catalog.SetInfo) []Problem {
 		}
 		if base := brokenFull(infos, key); base != nil {
 			p.Set, p.Fault, p.Parts = base.Entry, catalog.FaultOf(base.Err), catalog.MissingParts(base.Err)
-			p.Detail += fmt.Sprintf("\n%s → %v", base.Entry.String(), base.Err)
+			p.Detail += problem.Format("\n%s → %v", base.Entry.String(), base.Err)
 		}
 		out = append(out, p)
 	}
@@ -156,7 +156,7 @@ func invalidSets(infos []catalog.SetInfo, baseProblems []Problem) []Problem {
 		out = append(out, Problem{
 			Code: interact.CodeSetIncomplete, Status: interact.StatusError, Folder: info.Entry.DirectoryName, Set: info.Entry,
 			Fault: catalog.FaultOf(info.Err), Parts: catalog.MissingParts(info.Err),
-			Detail: fmt.Sprintf("%s → %v", info.Entry.String(), info.Err),
+			Detail: problem.Format("%s → %v", info.Entry.String(), info.Err),
 		})
 	}
 	return out
@@ -211,7 +211,7 @@ func incompleteNewest(folders []FolderStatus, infos []catalog.SetInfo) []Problem
 				continue
 			}
 			if newestModTime(info.Parts).After(since) {
-				out = append(out, Problem{Code: interact.CodeIncompleteNewest, Status: interact.StatusWarn, Folder: f.BackupName, Set: info.Entry, Detail: fmt.Sprintf("%s → %v", info.Entry.String(), info.Err)})
+				out = append(out, Problem{Code: interact.CodeIncompleteNewest, Status: interact.StatusWarn, Folder: f.BackupName, Set: info.Entry, Detail: problem.Format("%s → %v", info.Entry.String(), info.Err)})
 			}
 		}
 	}

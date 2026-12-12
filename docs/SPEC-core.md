@@ -583,7 +583,7 @@ Verify performs the restore algorithm of section 7 with all writes replaced by h
 ## 11. Startup health check and migration
 
 - Reads the header and trailer of every set (no password). Reports: incomplete sets, differentials with missing/incomplete base, header/file-name mismatches, unexpected `.tmp` files.
-- A differential whose full is missing is reported with the chain ID, e.g. *"[Documents] differentials DIFF001-DIFF004 of chain ABC123 cannot be restored: the full backup `[Documents]_ABC123_2026-09-01_FULL-*.enc` is missing. Remedy: Restore the FULL files of ABC123 from your copy, or delete the DIFF files of ABC123."*
+- A differential whose full is missing is reported with the chain ID, e.g. *"[Documents] differentials DIFF001-DIFF004 of chain ABC123 can't be restored: the full backup `[Documents]_ABC123_2026-09-01_FULL-*.enc` is missing. Restore the FULL files of ABC123 from your copy, or delete the DIFF files of ABC123."*
 - Shows the current key set summary (created date, slot types) and whether the configuration requires new keys at the next backup.
 - If 1.x files are found (`[Name]_DATE_ID-SEQ.enc`, `.challenge`): report them as information (`LEGACY_1X`, GUI spec 11.8): RestoreSafe 2 cannot restore them, RestoreSafe 1.0.2 can, and 2.x never modifies or deletes them. This never blocks a backup.
 
@@ -670,7 +670,7 @@ Allow `exclude` per source directory in addition to the global list.
 
 ## 14. Error handling principles
 
-- Every error message names the affected set (`[Directory] CHAINID DATE FULL|DIFFNNN`) and ends with a `Remedy:`, as in 1.x.
+- An error message names the affected folder or set once and has a remedy where the user can do something; the log writes it as `<message> Remedy: <remedy>`. The rules of messages are in CONTRIBUTING section 6.
 - Never fall back silently: when a differential is impossible, the preflight says so and why, and the run writes a full.
 - A differential is never written if its base cannot be fully validated (header, trailer, manifest decryption, manifest validation).
 - The plaintext manifest exists only in memory; it is never written to a temp file.

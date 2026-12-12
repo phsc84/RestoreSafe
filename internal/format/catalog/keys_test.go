@@ -70,7 +70,7 @@ func TestBaseOfFindsTheFullBackupOfTheChain(t *testing.T) {
 		t.Fatalf("expected %s, got %+v, %v", full, base, err)
 	}
 	damaged := []SetInfo{{Entry: diff, Header: &container.Header{}}, {Entry: full, Err: errors.New("trailer not found")}}
-	if _, err := BaseOf(damaged, diff); err == nil || !strings.Contains(err.Error(), "is incomplete") {
+	if _, err := BaseOf(damaged, diff); err == nil || !strings.Contains(err.Error(), "can't be used") {
 		t.Fatalf("an incomplete full backup: %v", err)
 	}
 	if _, err := BaseOf(complete[:2], diff); err == nil || !strings.Contains(err.Error(), "is missing") {
@@ -82,7 +82,7 @@ func TestCollectPartsReportsAnUnreadableDirectory(t *testing.T) {
 	t.Parallel()
 
 	entry := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-03-14"}
-	if _, err := CollectParts(filepath.Join(t.TempDir(), "missing"), entry); err == nil || !strings.Contains(err.Error(), "Failed to read backup directory") {
+	if _, err := CollectParts(filepath.Join(t.TempDir(), "missing"), entry); err == nil || !strings.Contains(err.Error(), "can't be read: it doesn't exist") {
 		t.Fatalf("expected the directory error, got %v", err)
 	}
 	if parts, err := CollectParts(t.TempDir(), entry); err != nil || len(parts) != 0 {

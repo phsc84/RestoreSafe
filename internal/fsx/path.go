@@ -16,7 +16,7 @@ func ResolveDir(path, base string) string {
 // SourceDuplicateWarningFmt is the warning shown when a source directory
 // resolves to the same normalized path as an earlier entry. The single %s is
 // the resolved path of the first (kept) occurrence.
-const SourceDuplicateWarningFmt = "identical duplicate of %s; this entry will be skipped"
+const SourceDuplicateWarningFmt = "the same folder as %s; it is backed up once"
 
 // NormalizePathKey returns a canonical lowercase key for path deduplication.
 // Cleans the path, normalises separators to backslash, and lowercases the result.

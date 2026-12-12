@@ -2,7 +2,6 @@ package job
 
 import (
 	"fmt"
-	"path/filepath"
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
@@ -55,7 +54,7 @@ func SelectionPreflight(selected, inventory []catalog.SetInfo) []SelectionItem {
 // the issue of every set that can't be used.
 func SelectionRows(backupDir string, items []SelectionItem) ([]interact.Row, []interact.Issue) {
 	var issues []interact.Issue
-	rows := []interact.Row{interact.Heading("Backup selection"), interact.Item(interact.StatusNone, "Path: "+filepath.ToSlash(backupDir))}
+	rows := []interact.Row{interact.Heading("Backup selection"), interact.Item(interact.StatusNone, "Path: "+problem.Path(backupDir))}
 	for _, item := range items {
 		status := interact.StatusOK
 		if item.Err != nil {
@@ -139,7 +138,7 @@ func OpenRestorePoint(backupDir string, entry naming.BackupEntry, base *naming.B
 		baseSet, err = catalog.OpenSet(backupDir, *base)
 		if err != nil {
 			set.Close()
-			return nil, nil, 0, nil, fmt.Errorf("Full backup %s: %w", base.String(), err)
+			return nil, nil, 0, nil, problem.Errorf("The full backup %s can't be used: %w.", base.String(), err)
 		}
 		parts += len(baseSet.Paths)
 	}

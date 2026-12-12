@@ -27,7 +27,7 @@ func TestSelectSets(t *testing.T) {
 	}{
 		{"nothing", nil, "No backup chosen"},
 		{"unknown", []naming.BackupEntry{a.Entry, {DirectoryName: "Z", ChainID: "ZZZ999", Date: "2026-03-15"}}, "no longer in the backup directory"},
-		{"incomplete", []naming.BackupEntry{broken.Entry}, "cannot be used"},
+		{"incomplete", []naming.BackupEntry{broken.Entry}, "can't be used"},
 	} {
 		if _, err := SelectSets(infos, tc.requested); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: expected an error with %q, got %v", tc.name, tc.want, err)

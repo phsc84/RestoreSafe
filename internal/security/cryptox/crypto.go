@@ -113,7 +113,7 @@ var ErrWrongPassword = errors.New("Wrong password or YubiKey")
 
 // ErrCorrupted is returned when an encrypted chunk fails authentication after
 // the key was already verified, i.e. the backup data was modified or damaged.
-var ErrCorrupted = errors.New("Backup data failed authentication (corrupted or modified)")
+var ErrCorrupted = errors.New("The backup data is damaged or was modified")
 
 // ValidateArgon2Params reports whether the Argon2id parameters fall within the
 // enforced bounds. Values are taken as uint32 so raw header fields can be
@@ -137,7 +137,7 @@ func ValidateArgon2Params(time, memoryKB, threads uint32, context, remedy string
 func RandomBytes(n int) ([]byte, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("Failed to generate random bytes: %w", err)
+		return nil, problem.Errorf("Internal error: no random bytes: %w.", err)
 	}
 	return b, nil
 }
@@ -191,7 +191,7 @@ func DeriveSubkey(master, salt []byte, info string) ([]byte, error) {
 	}
 	key, err := hkdf.Key(sha256.New, master, salt, info, KeyLen)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to derive subkey: %w", err)
+		return nil, problem.Errorf("Internal error: no section key: %w.", err)
 	}
 	return key, nil
 }
@@ -202,11 +202,11 @@ func newGCM(key []byte) (cipher.AEAD, error) {
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to create AES cipher: %w", err)
+		return nil, problem.Errorf("Internal error: no AES cipher: %w.", err)
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to create GCM: %w", err)
+		return nil, problem.Errorf("Internal error: no GCM cipher: %w.", err)
 	}
 	return gcm, nil
 }
@@ -234,7 +234,7 @@ func EncryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 	for {
 		n, readErr := io.ReadFull(src, buf)
 		if readErr != nil && !errors.Is(readErr, io.ErrUnexpectedEOF) && !errors.Is(readErr, io.EOF) {
-			return fmt.Errorf("Failed to read plaintext: %w", readErr)
+			return readErr
 		}
 
 		isFinal := errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF)
@@ -270,29 +270,29 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 				if sawFinal {
 					return nil
 				}
-				return problem.New("Missing final encrypted chunk marker.").WithRemedy("Check backup-part completeness and file readability.")
+				return problem.New("The backup data ends too early.").WithRemedy("Check that the backup's files are complete and that you may read them.")
 			}
-			return problem.Errorf("Failed to read chunk flags: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 		if sawFinal {
-			return problem.New("Unexpected data after final encrypted chunk.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		flags := prefix[0]
 		if flags != 0 && flags != chunkFlagFinal {
-			return problem.Errorf("Invalid encrypted chunk flags: %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid type %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		if _, err := io.ReadFull(src, prefix[1:]); err != nil {
-			return problem.Errorf("Failed to read chunk length: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 		length := binary.BigEndian.Uint32(prefix[1:])
 		if length < gcmTagLen || length > maxEncryptedChunkSize {
-			return problem.Errorf("Invalid encrypted chunk length: %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid length %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		encrypted = encrypted[:length]
 		if _, err := io.ReadFull(src, encrypted); err != nil {
-			return problem.Errorf("Failed to read chunk data: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 
 		plaintext, err := gcm.Open(encrypted[:0], chunks.nonce(chunkIndex), encrypted, chunks.aad(chunkIndex, flags))
@@ -300,12 +300,12 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 			return ErrCorrupted
 		}
 		if flags != chunkFlagFinal && len(plaintext) != ChunkSize {
-			return problem.Errorf("Invalid non-final chunk size: %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid size %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		if len(plaintext) > 0 {
 			if _, err := dst.Write(plaintext); err != nil {
-				return fmt.Errorf("Failed to write decrypted data: %w", err)
+				return err
 			}
 		}
 
@@ -328,7 +328,7 @@ func writeEncryptedChunk(w io.Writer, gcm cipher.AEAD, chunks *chunkParams, out 
 	out[0] = flags
 	binary.BigEndian.PutUint32(out[1:chunkPrefixLen], uint32(len(out)-chunkPrefixLen))
 	if _, err := w.Write(out); err != nil {
-		return fmt.Errorf("Failed to write chunk: %w", err)
+		return err
 	}
 	return nil
 }

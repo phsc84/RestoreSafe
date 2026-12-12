@@ -2,13 +2,17 @@ package logging_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/phsc84/restoresafe/internal/buildinfo"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 func TestLoggerWritesEveryLevel(t *testing.T) {
@@ -147,7 +151,7 @@ func TestCloseKeepsTheTempFileWhenTheLogCannotBeWritten(t *testing.T) {
 	err = log.Close()
 
 	var fe *logging.FileError
-	if !errors.As(err, &fe) || fe.Kept == "" || !strings.Contains(fe.Error(), "could not be added") {
+	if !errors.As(err, &fe) || fe.Kept == "" || !strings.Contains(fe.Error(), "can't be written to") {
 		t.Fatalf("expected the failure with the temp file, got %v", err)
 	}
 	t.Cleanup(func() { os.Remove(fe.Kept) })
@@ -186,5 +190,36 @@ func TestLivePathHoldsTheLinesUntilClose(t *testing.T) {
 	}
 	if (*logging.Logger)(nil).LivePath() != "" {
 		t.Fatal("a logger without a file has no live file")
+	}
+}
+
+// A line words its errors as the window does and adds what that leaves out:
+// the number of the Windows error, and the remedy (RF-132).
+func TestLogLineOfAnError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "run.log")
+	log, err := logging.NewLogger(path, "info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := &os.PathError{Op: "open", Path: `C:\Docs\a.txt`, Err: windows.ERROR_SHARING_VIOLATION}
+	log.Error("%v", problem.Errorf("docs wasn't backed up: %w.", busy).WithRemedy("Close it."))
+	log.Warn("Old logs can't be deleted: %v", busy)
+	log.Info("Nothing: %v", errors.New("no system error"))
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	for _, want := range []string{
+		`ERROR - docs wasn't backed up: C:\Docs\a.txt: another program is using it (Windows error 32). Remedy: Close it.`,
+		`WARN  - Old logs can't be deleted: C:\Docs\a.txt: another program is using it (Windows error 32)`,
+		"INFO  - Nothing: no system error",
+	} {
+		if !strings.Contains(string(data), want+"\n") {
+			t.Errorf("no line %q in %q", want, data)
+		}
+	}
+	var fe *logging.FileError
+	if err := fmt.Errorf("run: %w", &logging.FileError{Err: busy}); !errors.As(err, &fe) || !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		t.Error("the cause of a FileError must stay reachable")
 	}
 }

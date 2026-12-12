@@ -162,6 +162,7 @@ The hero on Create backup leaves out the problems of existing backups: a missing
 
 - Sentence case everywhere. Buttons start with a verb. A button that opens another dialog ends with "…".
 - Say what happened, then what to do, in one or two sentences. The workflow's full message, file names and `Remedy:` text go into "Show details" or the log.
+- An error names a path once, as Windows writes it, and its cause in plain words ("the drive is full", "another program is using it"), without the names of Windows functions or error numbers; the log has the same words and the number. The rules for writing one are in CONTRIBUTING section 6.
 - No exclamation marks, no "successfully", no "please". Relative dates ("today, 09:12", "Sun 27 Sep, 20:05") with the exact timestamp in a tooltip.
 - Folders are named by their backup name (`Documents`, or the alias `Documents__from__C_RootA` when two folders share a name) with the full path in the tooltip and on Settings.
 - A backup set is referred to as "Documents, differential 3 of 27 Sep" in text; the set name (`Documents_ABC123_2026-09-27_DIFF003`) appears only in details, logs and tooltips.

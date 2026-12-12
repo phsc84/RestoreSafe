@@ -9,6 +9,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
@@ -144,13 +145,13 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 		check, err := ks.Unlock(i, s.secret)
 		if err != nil || !bytes.Equal(check, master) {
 			cryptox.ZeroBytes(master)
-			return nil, nil, fmt.Errorf("Internal error: new key slot %d does not unlock. No backup was written.", i)
+			return nil, nil, fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
 		}
 		cryptox.ZeroBytes(check)
 	}
 	if err := ks.Validate(); err != nil {
 		cryptox.ZeroBytes(master)
-		return nil, nil, fmt.Errorf("Internal error: new keys are invalid: %w", err)
+		return nil, nil, problem.Errorf("Internal error: the new keys are invalid: %w.", err)
 	}
 
 	log.Info("New keys created (%s).", ks.Summary())
@@ -186,7 +187,7 @@ func readNewPassword(u interact.UI, minLength int) ([]byte, error) {
 		}
 		return pw, nil
 	}
-	return nil, fmt.Errorf("No valid new password entered. No backup was written.")
+	return nil, problem.New("No valid new password was entered. No backup was written.")
 }
 
 // registerYubiKey registers the connected YubiKey: Windows asks for its PIN
@@ -197,12 +198,12 @@ func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newS
 	}
 	combined, challengeJSON, err := combineWithPasswordFn(password, mode == config.AuthModeYubiKey)
 	if err != nil {
-		return newSlot{}, fmt.Errorf("YubiKey authentication failed: %w", err)
+		return newSlot{}, err
 	}
 	cd, err := yubikey.ParseChallengeJSON(challengeJSON)
 	if err != nil {
 		cryptox.ZeroBytes(combined)
-		return newSlot{}, fmt.Errorf("YubiKey registration returned invalid data: %w", err)
+		return newSlot{}, problem.Errorf("The YubiKey can't be registered: %w.", err)
 	}
 	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &cd}, nil
 }

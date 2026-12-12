@@ -28,7 +28,7 @@ func TestInsufficientBackupSpace(t *testing.T) {
 	t.Parallel()
 
 	got := InsufficientBackupSpace(2*1024*1024, 512*1024).Error()
-	want := "Insufficient free space for backup: needed 2.00 MB, available 512.00 KB. Remedy: Free disk space or choose a different backup directory."
+	want := "Not enough free space for the backup: 2.00 MB needed, 512.00 KB free. Remedy: Free up space, or choose another backup directory."
 	if got != want {
 		t.Fatalf("unexpected message: got %q want %q", got, want)
 	}
@@ -38,7 +38,7 @@ func TestInsufficientRestoreSpace(t *testing.T) {
 	t.Parallel()
 
 	got := InsufficientRestoreSpace(2*1024*1024, 512*1024).Error()
-	want := "Insufficient free space for restore: needed 2.00 MB, available 512.00 KB. Remedy: Free disk space or choose a different restore destination."
+	want := "Not enough free space for the restore: 2.00 MB needed, 512.00 KB free. Remedy: Free up space, or choose another destination."
 	if got != want {
 		t.Fatalf("unexpected message: got %q want %q", got, want)
 	}

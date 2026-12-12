@@ -185,7 +185,7 @@ func checkWriting(t *testing.T, v any) {
 		case reflect.String:
 			s := r.String()
 			lower := strings.ToLower(s)
-			for _, bad := range []string{"!", "successfully", "please", "remedy:", "error:", "%!"} {
+			for _, bad := range []string{"!", "successfully", "please", "remedy:", "error:", "%!", `:\\`, "failed to", "cannot "} {
 				if strings.Contains(lower, bad) {
 					t.Errorf("text %q contains %q", s, bad)
 				}

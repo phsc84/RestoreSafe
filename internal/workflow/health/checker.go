@@ -16,7 +16,7 @@ const SnapshotTimeout = 5 * time.Second
 // Checker takes snapshots, at most one at a time. A snapshot can block for
 // a long time on an unreachable drive or share (Windows waits for the
 // network); a caller waits only as long as its context allows and then gets
-// a snapshot saying the backup directory does not respond. The blocked
+// a snapshot saying the backup directory doesn't respond. The blocked
 // snapshot keeps running, and later callers wait for it instead of starting
 // another one.
 type Checker struct {
@@ -69,7 +69,7 @@ func unresponsive(p Params) Snapshot {
 		Severity: healthError,
 		Code:     interact.CodeBackupDirUnreachable,
 		Scope:    healthScopeBackupDirectory,
-		Detail:   backupDir + " does not respond. Remedy: Check the drive or the network connection, then check again.",
+		Detail:   backupDir + " does not respond. Check the drive or the network connection, then check again.",
 	}
 	return Snapshot{
 		State:     StateError,

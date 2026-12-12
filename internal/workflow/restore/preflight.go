@@ -1,7 +1,6 @@
 package restore
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,7 +46,7 @@ func buildRestorePreflight(selected, inventory []catalog.SetInfo, restorePath st
 			item.OutputDirErr, item.OutputDirCode = nameErr, interact.CodeRestoreTargetInvalid
 		} else if dir := existingRestoreDir(item.OutputDir); dir != "" {
 			item.ExistingDir = dir
-			item.OutputDirErr, item.OutputDirCode = problem.Errorf("Restore directory already exists: %s.", filepath.ToSlash(dir)).WithRemedy("Choose a different restore destination or rename/delete the existing restore directory."), interact.CodeRestoreTargetExists
+			item.OutputDirErr, item.OutputDirCode = problem.Errorf("The folder %s already exists.", problem.Path(dir)).WithRemedy("Choose another destination, or rename or move the folder."), interact.CodeRestoreTargetExists
 		}
 		items = append(items, item)
 	}
@@ -88,7 +87,7 @@ func restorePreflightReport(
 	rows = append(rows, interact.Heading("Restore destination"))
 	if restoreFreeErr != nil {
 		rows = append(rows, interact.Item(interact.StatusError, destDisplay))
-		addError(interact.CodeFreeSpaceUnknown, fmt.Errorf("Cannot query free space for restore destination %s: %v", destDisplay, restoreFreeErr))
+		addError(interact.CodeFreeSpaceUnknown, problem.Errorf("The free space of the destination %s can't be read: %w.", destDisplay, restoreFreeErr))
 	} else {
 		rows = append(rows, interact.Item(interact.StatusOK, destDisplay))
 		if fsx.IsSpaceInsufficient(estimatedRestoreBytes, restoreFreeBytes) {
@@ -112,7 +111,7 @@ func restorePreflightReport(
 		summary[0].Text = fsx.FormatBytesBinary(uint64(estimatedRestoreBytes))
 	}
 	if restoreFreeErr != nil {
-		summary = append(summary, interact.Field("Free space", fmt.Sprintf("unknown (%v)", restoreFreeErr)))
+		summary = append(summary, interact.Field("Free space", problem.Format("unknown (%v)", restoreFreeErr)))
 	} else {
 		summary = append(summary, interact.Field("Free space", fsx.FormatBytesBinary(restoreFreeBytes)))
 	}
@@ -126,15 +125,15 @@ func displayRestoreOutputDir(outputDir string) string {
 	if err != nil {
 		absoluteOutputDir = filepath.Clean(outputDir)
 	}
-	return filepath.ToSlash(absoluteOutputDir)
+	return problem.Path(absoluteOutputDir)
 }
 
 func validateRestorePreflight(items []restorePreflightItem) error {
 	return job.ValidatePreflightItems(
 		items,
 		func(item restorePreflightItem) bool { return item.Err != nil || item.OutputDirErr != nil },
-		"Restore preflight failed: %d selected item(s) are invalid.",
-		"Fix the [ERROR] entries above and start restore again.",
+		"One folder can't be restored.", "%d folders can't be restored.",
+		"Solve the problems listed, then start the restore again.",
 	)
 }
 
@@ -153,7 +152,7 @@ func validateRestoreTargetSpace(restorePath string, items []restorePreflightItem
 		return nil
 	}
 
-	return fmt.Errorf("Restore preflight failed: %w", fsx.InsufficientRestoreSpace(uint64(estimatedRestoreBytes), restoreFreeBytes))
+	return fsx.InsufficientRestoreSpace(uint64(estimatedRestoreBytes), restoreFreeBytes)
 }
 
 func estimateRestoreBytes(items []restorePreflightItem) int64 {

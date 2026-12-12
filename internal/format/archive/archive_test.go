@@ -186,7 +186,7 @@ func TestVerifyModeWritesNothingAndDetectsCorruption(t *testing.T) {
 
 	corrupt := bytes.Replace(tarData, []byte("verify me"), []byte("verify ME"), 1)
 	err := restore(t, m, corrupt, dest, true)
-	if err == nil || !strings.Contains(err.Error(), "does not match its checksum") {
+	if err == nil || !strings.Contains(err.Error(), "doesn't match its checksum") {
 		t.Fatalf("expected checksum error, got %v", err)
 	}
 }
@@ -205,7 +205,7 @@ func TestRestoreRejectsUnknownTarEntry(t *testing.T) {
 	tw.Close()
 
 	err := restore(t, m, buf.Bytes(), t.TempDir(), true)
-	if err == nil || !strings.Contains(err.Error(), "not in the manifest") {
+	if err == nil || !strings.Contains(err.Error(), "isn't in the backup's file list") {
 		t.Fatalf("expected unknown-entry error, got %v", err)
 	}
 }

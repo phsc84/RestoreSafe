@@ -8,7 +8,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
-	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/unlock"
 )
@@ -43,7 +42,7 @@ func OpenSelection(ctx context.Context, u interact.UI, cfg *config.Config, backu
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
 		lock.Release()
-		return nil, problem.Errorf("Failed to scan backup directory %q: %w.", backupDir, err).WithRemedy("Check the backup_directory path in config.yaml and ensure the directory exists and is readable.")
+		return nil, err
 	}
 	selected, err := SelectSets(infos, sets)
 	if err != nil {

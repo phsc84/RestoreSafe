@@ -87,7 +87,9 @@ type unreadableError struct {
 	headerWritten bool
 }
 
-func (e *unreadableError) Error() string { return fmt.Sprintf("Cannot read %q: %v", e.path, e.err) }
+func (e *unreadableError) Error() string {
+	return problem.Format("%s can't be read: %v", problem.Path(e.path), e.err)
+}
 
 func (e *unreadableError) Unwrap() error { return e.err }
 
@@ -97,6 +99,17 @@ func (e *unreadableError) Unwrap() error { return e.err }
 func newUnreadable(path string, err error, headerWritten bool) error {
 	return problem.Errorf("%w.", &unreadableError{path: path, err: err, headerWritten: headerWritten}).
 		WithRemedy("Close programs that lock or modify the file and start the backup again, or set 'on_unreadable_file: skip' in config.yaml to back up everything else and list such files as warnings.")
+}
+
+// sourceGone returns the error of a source directory that can't be read
+// although it could when the backup was planned.
+func sourceGone(dir string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return problem.Errorf("The folder %s doesn't exist any more.", problem.Path(dir)).WithCause(err).
+			WithRemedy("If you moved or renamed it, change source_directories in config.yaml; otherwise check that its drive is connected.")
+	}
+	return problem.Errorf("The folder %s can't be read: %w.", problem.Path(dir), err).
+		WithRemedy("Check that its drive is connected and that you may read it.")
 }
 
 // BuildTar walks opts.SourceDir, writes the content of every file as a TAR
@@ -111,7 +124,7 @@ func BuildTar(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.
 		return err
 	}
 	if err := b.tw.Close(); err != nil {
-		return fmt.Errorf("Failed to finish TAR stream: %w", err)
+		return problem.Errorf("The backup can't be written: %w.", err)
 	}
 	return nil
 }
@@ -167,13 +180,13 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	}
 	if path == b.srcDir {
 		if err != nil {
-			return fmt.Errorf("Failed to scan source directory %q: %w", path, err)
+			return sourceGone(b.opts.SourceDir, err)
 		}
 		return nil
 	}
 	rel, relErr := filepath.Rel(b.srcDir, path)
 	if relErr != nil {
-		return fmt.Errorf("Failed to compute relative path: %w", relErr)
+		return problem.Errorf("Internal error: no relative path: %w.", relErr)
 	}
 	rel = filepath.ToSlash(rel)
 
@@ -243,8 +256,8 @@ func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error 
 	}
 	// WalkDir reports a directory it cannot list after it was recorded;
 	// turn that record into a skipped entry.
-	if !b.mb.SkipLastDirectory(rel, err.Error()) {
-		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: err.Error()})
+	if !b.mb.SkipLastDirectory(rel, problem.Reason(err)) {
+		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err)})
 	}
 	b.skip(rel, err)
 	return skipDirOrNil(path, d)
@@ -260,7 +273,7 @@ func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) erro
 		return newUnreadable(path, err, false)
 	}
 	if d.IsDir() {
-		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: err.Error()})
+		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err)})
 		b.skip(rel, err)
 		return filepath.SkipDir
 	}
@@ -280,7 +293,7 @@ func (b *tarBuilder) addDir(path, rel string) error {
 		if !b.opts.SkipUnreadable {
 			return newUnreadable(path, err, false)
 		}
-		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: err.Error()})
+		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err)})
 		b.skip(rel, err)
 		return filepath.SkipDir
 	}
@@ -324,7 +337,7 @@ func (b *tarBuilder) addFile(path, rel string, size int64) error {
 func (b *tarBuilder) skip(rel string, err error) {
 	b.stats.Skipped++
 	if b.opts.OnSkip != nil {
-		b.opts.OnSkip(rel, err.Error(), false)
+		b.opts.OnSkip(rel, problem.Reason(err), false)
 	}
 }
 
@@ -335,11 +348,11 @@ func (b *tarBuilder) skipFile(rel string, err error, headerWritten bool) {
 		b.mb.Add(fromBase(base, true, headerWritten))
 		b.stats.Stale++
 		if b.opts.OnSkip != nil {
-			b.opts.OnSkip(rel, err.Error(), true)
+			b.opts.OnSkip(rel, problem.Reason(err), true)
 		}
 		return
 	}
-	b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: err.Error(), Void: headerWritten})
+	b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err), Void: headerWritten})
 	b.skip(rel, err)
 }
 
@@ -420,12 +433,12 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 	// Flush the padding of the previous entry so the counter points exactly
 	// at this entry's header.
 	if err := b.tw.Flush(); err != nil {
-		return manifest.Entry{}, fmt.Errorf("Failed to write TAR stream: %w", err)
+		return manifest.Entry{}, problem.Errorf("The backup can't be written: %w.", err)
 	}
 	offset := b.cw.n
 	hdr := &tar.Header{Name: rel, Size: size, Mode: 0o600, Typeflag: tar.TypeReg, Format: tar.FormatPAX}
 	if err := b.tw.WriteHeader(hdr); err != nil {
-		return manifest.Entry{}, fmt.Errorf("Failed to write TAR header for %q: %w", path, err)
+		return manifest.Entry{}, problem.Errorf("%s can't be written to the backup: %w.", problem.Path(path), err)
 	}
 
 	hasher := sha256.New()
@@ -437,20 +450,20 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 	if err != nil {
 		readFailed := src.err != nil || errors.Is(err, io.EOF)
 		if !readFailed {
-			return manifest.Entry{}, fmt.Errorf("Failed to write %q to the backup: %w", path, err)
+			return manifest.Entry{}, problem.Errorf("%s can't be written to the backup: %w.", problem.Path(path), err)
 		}
 		if _, padErr := io.CopyN(b.tw, zeroReader{}, size-copied); padErr != nil {
-			return manifest.Entry{}, fmt.Errorf("Failed to write TAR stream: %w", padErr)
+			return manifest.Entry{}, problem.Errorf("The backup can't be written: %w.", padErr)
 		}
 		cause := src.err
 		if cause == nil {
-			cause = fmt.Errorf("the file became smaller during backup (%d of %d bytes)", copied, size)
+			cause = fmt.Errorf("it became smaller while it was backed up (%d of %d bytes)", copied, size)
 		}
 		return manifest.Entry{}, newUnreadable(path, cause, true)
 	}
 	var probe [1]byte
 	if n, _ := f.Read(probe[:]); n > 0 {
-		return manifest.Entry{}, newUnreadable(path, errors.New("the file grew during backup"), true)
+		return manifest.Entry{}, newUnreadable(path, errors.New("it grew while it was backed up"), true)
 	}
 
 	return manifest.Entry{

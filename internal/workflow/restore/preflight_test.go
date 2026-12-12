@@ -76,7 +76,7 @@ func TestRestorePreflightReportShowsRestoreDirectoriesWithPerDirectoryErrors(t *
 	output := sb.String()
 
 	selectionLine := "  [OK] " + docsEntry.String() + " (parts: 4)"
-	directoryLine := "  [ERROR] " + filepath.ToSlash(outputDir)
+	directoryLine := "  [ERROR] " + outputDir
 	errorText := "Restore directory already exists. Remedy: Choose a different restore destination or rename/delete the existing restore directory."
 	if !strings.Contains(output, selectionLine) {
 		t.Fatalf("expected backup selection to remain an OK archive entry, got: %q", output)
@@ -97,8 +97,8 @@ func TestRestorePreflightReportShowsYubiKeyStatus(t *testing.T) {
 		connected error
 		want      string
 	}{
-		{nil, "  [OK] YubiKey connected. Keep it connected before starting restore."},
-		{errors.New("no YubiKey detected"), "  [WARN] YubiKey not connected. Remedy: Connect the YubiKey before starting restore."},
+		{nil, "  [OK] YubiKey connected. Keep it connected for the restore."},
+		{errors.New("no YubiKey detected"), "  [WARN] YubiKey not connected. Connect it before you start the restore."},
 	} {
 		var sb strings.Builder
 		connected := tc.connected
@@ -121,7 +121,7 @@ func TestRestorePreflightReportShowsInsufficientSpaceError(t *testing.T) {
 	items := []restorePreflightItem{{Entry: docsEntry, PartCount: 1, TotalSizeBytes: math.MaxInt64}}
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), items, config.AuthModePassword, func() error { return nil }))
-	if !strings.Contains(sb.String(), "[ERROR] Insufficient free space for restore:") {
+	if !strings.Contains(sb.String(), "[ERROR] Not enough free space for the restore:") {
 		t.Fatalf("expected insufficient-space restore error line, got: %q", sb.String())
 	}
 }
@@ -134,7 +134,7 @@ func TestValidateRestorePreflight(t *testing.T) {
 		t.Fatalf("expected no error for valid items, got %v", err)
 	}
 	partErr := []restorePreflightItem{{PartCount: 1}, {Err: errors.New("no parts found")}}
-	if err := validateRestorePreflight(partErr); err == nil || !strings.Contains(err.Error(), "1 selected item") {
+	if err := validateRestorePreflight(partErr); err == nil || !strings.Contains(err.Error(), "One folder can't be restored.") {
 		t.Fatalf("expected one invalid item, got %v", err)
 	}
 	dirErr := []restorePreflightItem{{PartCount: 1, OutputDirErr: errors.New("already exists")}}
@@ -147,7 +147,7 @@ func TestValidateRestoreTargetSpace(t *testing.T) {
 	t.Parallel()
 
 	err := validateRestoreTargetSpace(t.TempDir(), []restorePreflightItem{{Entry: docsEntry, PartCount: 1, TotalSizeBytes: math.MaxInt64}})
-	if err == nil || !strings.Contains(err.Error(), "Restore preflight failed: Insufficient free space for restore:") {
+	if err == nil || !strings.Contains(err.Error(), "Not enough free space for the restore:") {
 		t.Fatalf("expected insufficient-space error, got: %v", err)
 	}
 	if err := validateRestoreTargetSpace(t.TempDir(), []restorePreflightItem{{TotalSizeBytes: 0}}); err != nil {
@@ -176,11 +176,11 @@ func TestEstimateRestoreBytesSkipsItemsWithErrors(t *testing.T) {
 	}
 }
 
-func TestDisplayRestoreOutputDirReturnsForwardSlashPath(t *testing.T) {
+func TestDisplayRestoreOutputDirReturnsAWindowsPath(t *testing.T) {
 	t.Parallel()
 
 	got := displayRestoreOutputDir(filepath.Join(t.TempDir(), "Docs"))
-	if strings.Contains(got, `\`) || !strings.HasSuffix(got, "/Docs") {
+	if strings.Contains(got, "/") || !strings.HasSuffix(got, `\Docs`) {
 		t.Fatalf("unexpected display path %q", got)
 	}
 }

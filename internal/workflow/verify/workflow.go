@@ -4,7 +4,6 @@ package verify
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
@@ -90,7 +90,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 		warningCount++
 	}
 
-	o.log.Info("Verification completed successfully.")
+	o.log.Info("Verification completed.")
 	if job.CloseLog(u, o.log) {
 		warningCount++
 	}
@@ -123,8 +123,8 @@ func validateVerifyPreflight(items []job.SelectionItem) error {
 	return job.ValidatePreflightItems(
 		items,
 		func(item job.SelectionItem) bool { return item.Err != nil },
-		"Verification preflight failed: %d selected item(s) are incomplete or invalid.",
-		"Fix the [ERROR] entries above and start verification again.",
+		"One folder can't be verified.", "%d folders can't be verified.",
+		"Solve the problems listed, then start the verification again.",
 	)
 }
 
@@ -139,7 +139,7 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 			if ctx.Err() == nil {
 				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Error: err.Error()})
 			}
-			return fmt.Errorf("Failed to verify directory %q: %w", info.Entry.String(), err)
+			return problem.Errorf("The verification of %s stopped: %w.", info.Entry.DirectoryName, err)
 		}
 		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String()})
 		skipped += missing
@@ -168,7 +168,7 @@ func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReport
 	if err != nil {
 		return 0, err
 	}
-	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] successfully verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
+	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	return restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log), nil
 }
 

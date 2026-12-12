@@ -74,7 +74,7 @@ func TestLockWaitsOnlyForAnOrphan(t *testing.T) {
 	if err != nil || lock == nil || calls != 4 {
 		t.Fatalf("expected the lock on the fourth try, got %v, %v after %d", lock, err, calls)
 	}
-	if len(u.LockWaits) != 1 || !strings.Contains(u.LockWaits[0], `"//nas/Backups" is locked, probably by this PC after a lost connection`) || !strings.Contains(u.LockWaits[0], "every 5 seconds") {
+	if len(u.LockWaits) != 1 || !strings.Contains(u.LockWaits[0], `\\nas\Backups is locked, probably by this PC after a lost connection`) || !strings.Contains(u.LockWaits[0], "every 5 seconds") {
 		t.Fatalf("expected the wait once, got %q", u.LockWaits)
 	}
 }

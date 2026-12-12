@@ -137,7 +137,7 @@ func TestResolveSourcesMarksIdenticalDuplicateAsSkipped(t *testing.T) {
 	if !plans[1].Skip {
 		t.Fatal("expected duplicate source to be skipped")
 	}
-	if !strings.Contains(strings.ToLower(plans[1].Warning), "identical duplicate") {
+	if !strings.Contains(strings.ToLower(plans[1].Warning), "the same folder as") {
 		t.Fatalf("expected duplicate warning, got %q", plans[1].Warning)
 	}
 	if plans[0].BackupName == "" || plans[1].BackupName == "" {
@@ -325,7 +325,7 @@ func TestAssignNamesByGroupSetsCollisionErrorForIdenticalAliases(t *testing.T) {
 	if sources[1].Err == nil {
 		t.Fatal("expected collision error on second source, got nil")
 	}
-	if !strings.Contains(sources[0].Err.Error(), "alias collision") {
+	if !strings.Contains(sources[0].Err.Error(), "would both be backed up as") {
 		t.Fatalf("expected 'alias collision' in error, got: %v", sources[0].Err)
 	}
 }

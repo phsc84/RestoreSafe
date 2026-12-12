@@ -46,17 +46,17 @@ func (t Trailer) Encode() []byte {
 // DecodeTrailer parses and checksums a trailer.
 func DecodeTrailer(b []byte) (Trailer, error) {
 	if len(b) != TrailerLen {
-		return Trailer{}, incompleteErr("trailer has wrong length")
+		return Trailer{}, incompleteErr("its end has the wrong length")
 	}
 	if !bytes.Equal(b[:8], trailerMagic) {
-		return Trailer{}, incompleteErr("trailer not found")
+		return Trailer{}, incompleteErr("its end is missing")
 	}
 	sum := sha256.Sum256(b[:48])
 	if !bytes.Equal(sum[:16], b[48:64]) {
-		return Trailer{}, incompleteErr("trailer checksum mismatch")
+		return Trailer{}, incompleteErr("its end is damaged")
 	}
 	if binary.BigEndian.Uint32(b[44:48]) != 0 {
-		return Trailer{}, incompleteErr("trailer reserved field is not zero")
+		return Trailer{}, incompleteErr("its end is damaged (reserved field)")
 	}
 	t := Trailer{
 		DataOffset:     int64(binary.BigEndian.Uint64(b[8:16])),
@@ -73,15 +73,15 @@ func DecodeTrailer(b []byte) (Trailer, error) {
 func (t Trailer) check(headerLen, totalSize int64, partsPresent int) error {
 	switch {
 	case t.DataOffset != headerLen:
-		return incompleteErr("data section does not start after the header")
+		return incompleteErr("its data doesn't start after the header")
 	case t.DataLength < minSectionLen || t.ManifestLength < minSectionLen:
-		return incompleteErr("section too short")
+		return incompleteErr("one of its sections is too short")
 	case t.ManifestOffset != t.DataOffset+t.DataLength:
-		return incompleteErr("sections are not adjacent")
+		return incompleteErr("its sections don't follow each other")
 	case t.ManifestOffset+t.ManifestLength+TrailerLen != totalSize:
-		return incompleteErr("size of the part files does not match the trailer")
+		return incompleteErr("its files don't have the size they were written with")
 	case t.PartCount != partsPresent:
-		return incompleteErr(fmt.Sprintf("trailer expects %d part file(s), found %d", t.PartCount, partsPresent))
+		return incompleteErr(fmt.Sprintf("it was written as %d file(s), but there are %d", t.PartCount, partsPresent))
 	}
 	return nil
 }
@@ -90,11 +90,11 @@ func (t Trailer) check(headerLen, totalSize int64, partsPresent int) error {
 // backup was interrupted, or part files are missing or damaged.
 type ErrIncomplete struct{ Reason string }
 
-func (e *ErrIncomplete) Error() string { return "Backup set is incomplete: " + e.Reason }
+func (e *ErrIncomplete) Error() string { return "The backup is incomplete: " + e.Reason }
 
 // incompleteErr returns the error of an incomplete set, with what the user
 // does about it; errors.As finds the *ErrIncomplete in it.
 func incompleteErr(reason string) error {
 	return problem.Errorf("%w.", &ErrIncomplete{Reason: reason}).
-		WithRemedy("Make sure all .enc part files of this backup are present and unmodified, or create a new backup.")
+		WithRemedy("Check that all .enc files of this backup are there and unmodified, or create a new backup.")
 }

@@ -31,13 +31,13 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
-		return fmt.Errorf("Failed to scan backups for retention: %w", err)
+		return err
 	}
 	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials)
 	var unreadable *plan.UnreadableSetError
 	if errors.As(err, &unreadable) {
-		log.Warn("Retention cleanup skipped: %v", err)
-		log.Warn("No retention cleanup was performed to avoid deleting backups based on incomplete metadata.")
+		log.Warn("No old backups were deleted: %v", err)
+		log.Warn("RestoreSafe deletes old backups only when it can read every backup of a folder.")
 		log.Fact(logging.Fact{Kind: logging.FactCleanup, Result: logging.ResultWarnings, Error: err.Error()})
 		return nil
 	}
@@ -67,14 +67,14 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 	removed := logging.Fact{Kind: logging.FactCleanup, Result: logging.ResultOK}
 	for _, directory := range directories {
 		if hold[directory] {
-			log.Warn("Cleanup old data skipped for [%s]: the new backup misses files that could not be read, so older backups are kept.", directory)
+			log.Warn("Cleanup old data skipped for [%s]: files that couldn't be read are missing in the new backup, so older backups are kept.", directory)
 			continue
 		}
 		for _, info := range removals[directory] {
 			deleted, err := deleteSetFiles(info.Parts)
 			logDeleted(deleted)
 			if err != nil {
-				err = problem.Errorf("Failed to delete old backup set %s: %w.", info.Entry.String(), err).WithRemedy("Check delete permissions in the backup directory.")
+				err = problem.Errorf("The old backup %s can't be deleted: %w.", info.Entry.String(), err).WithRemedy("Check that you may delete files in the backup directory and that no program uses them.")
 				removed.Result, removed.Error = logging.ResultFailed, err.Error()
 				log.Fact(removed)
 				return err
@@ -86,7 +86,7 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 
 	deletedLogs, err := deleteOrphanLogFiles(backupDir)
 	if err != nil {
-		log.Warn("Retention log cleanup failed: %v", err)
+		log.Warn("Old logs can't be deleted: %v", err)
 	}
 	logDeleted(deletedLogs)
 
@@ -146,7 +146,7 @@ func deleteSetFiles(parts []string) ([]string, error) {
 func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
@@ -162,7 +162,7 @@ func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 
 	des, err := os.ReadDir(backupDir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -228,8 +229,8 @@ const (
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, problem.Errorf("Config file not found: %w", err).
-			WithRemedyOnOwnLine("Place 'config.yaml' in the same directory as the application or start RestoreSafe from that directory.")
+		return nil, problem.New("config.yaml can't be read: " + problem.Reason(err) + ".").WithCause(err).
+			WithRemedyOnOwnLine("Put config.yaml into the folder of RestoreSafe.exe, or start RestoreSafe with -config=<full path of config.yaml>.")
 	}
 
 	return parse(data)
@@ -288,7 +289,7 @@ func document(data []byte) (*yaml.Node, error) {
 	case 1:
 		return &docs[0], nil
 	}
-	return nil, problem.New("Config file is invalid: it has more than one YAML document.").WithRemedyOnOwnLine("Keep the settings in one document: remove the line \"---\" between them, and what doesn't belong to the settings.")
+	return nil, problem.New("config.yaml is invalid: it has more than one YAML document.").WithRemedyOnOwnLine("Keep the settings in one document: remove the line \"---\" between them, and what doesn't belong to the settings.")
 }
 
 // syntaxError explains an error of yaml: the file is no valid YAML, or a
@@ -296,26 +297,26 @@ func document(data []byte) (*yaml.Node, error) {
 func syntaxError(err error) error {
 	// yaml's own text names its processing stages; its message and the line
 	// are what helps.
-	var lines []string
 	var many *yaml.LoadErrors
-	var one *yaml.LoadError
 	if errors.As(err, &many) {
+		var lines []string
+		// Valid YAML whose values don't fit their settings.
 		for _, e := range many.Errors {
 			lines = append(lines, lineMessage(e))
 		}
-	} else if errors.As(err, &one) {
-		lines = append(lines, lineMessage(one))
-	} else {
-		lines = append(lines, err.Error())
+		return problem.New("config.yaml is invalid: " + strings.Join(lines, "; ") + ".").WithCause(err).
+			WithRemedyOnOwnLine("Correct it; config-SAMPLE.yaml describes every setting.")
 	}
-	remedy := "Check YAML syntax (space indentation, correct colons, no tabs)."
-	text := strings.Join(lines, "; ")
-	if strings.Contains(text, "hexadecimal number") || strings.Contains(text, "unknown escape character") {
+	text := err.Error()
+	var one *yaml.LoadError
+	if errors.As(err, &one) {
+		text = lineMessage(one)
+	}
+	remedy := "Check the YAML syntax (space indentation, correct colons, no tabs); config-SAMPLE.yaml shows every setting."
+	if strings.Contains(text, yamlWords["found unknown escape character"]) {
 		remedy += " For Windows paths, prefer forward slashes (e.g. C:/Users/Name) or escaped backslashes inside quotes (C:\\\\Users\\\\Name)."
 	}
-	e := problem.New("Config file is invalid: " + text).WithRemedyOnOwnLine(remedy)
-	e.Err = err
-	return e
+	return problem.New("config.yaml is invalid: " + text + ".").WithCause(err).WithRemedyOnOwnLine(remedy)
 }
 
 // lineMessage is the message of e with the line it is about, if known: where
@@ -326,10 +327,61 @@ func lineMessage(e *yaml.LoadError) string {
 	if e.ContextMark.Line > 0 && !strings.Contains(e.ContextMsg, "block") {
 		line = e.ContextMark.Line
 	}
-	if line == 0 {
-		return e.Message
+	message := e.Message
+	if words, ok := yamlWords[message]; ok {
+		message = words
+	} else if m := wrongKind.FindStringSubmatch(message); m != nil {
+		message = wrongValue(m[1], m[2], m[3])
+	} else if m := twice.FindStringSubmatch(message); m != nil {
+		message = fmt.Sprintf("'%s' is already set in line %s", m[1], m[2])
 	}
-	return fmt.Sprintf("line %d: %s", line, e.Message)
+	if line == 0 {
+		return message
+	}
+	return fmt.Sprintf("line %d: %s", line, message)
+}
+
+// yamlWords say what yaml's commonest messages mean in a config.yaml; any
+// other keeps yaml's text.
+var yamlWords = map[string]string{
+	"found character that cannot start any token":                  "a tab or another character that isn't allowed here",
+	"found a tab character where an indentation space is expected": "a tab where spaces are needed",
+	"could not find expected ':'":                                  "a colon is missing",
+	"mapping values are not allowed in this context":               "a colon isn't allowed here, or the indentation is wrong",
+	"did not find expected key":                                    "the indentation doesn't match the lines above",
+	"did not find expected ',' or ']'":                             "the list in brackets isn't closed",
+	"found unexpected end of stream":                               "the quotation mark isn't closed",
+	"did not find expected hexadecimal number":                     "a backslash isn't allowed here",
+	"found unknown escape character":                               "a backslash isn't allowed here",
+}
+
+var (
+	wrongKind = regexp.MustCompile(`^cannot construct !!(\w+) (?:\x60(.*)\x60 )?into (\S+)$`)
+	twice     = regexp.MustCompile(`^mapping key "(.*)" already defined at line (\d+)$`)
+)
+
+// wrongValue words a value of another kind than its setting: the value of
+// yaml's kind tag ("" for a list or a block) for a setting of Go's type.
+func wrongValue(tag, value, goType string) string {
+	found := fmt.Sprintf("'%s'", value)
+	switch {
+	case tag == "seq":
+		found = "a list"
+	case tag == "map":
+		found = "a block of settings"
+	}
+	want := "a block of settings"
+	switch {
+	case strings.HasPrefix(goType, "int"), strings.HasSuffix(goType, "AuthMode"):
+		want = "a whole number"
+	case goType == "bool":
+		want = "true or false"
+	case goType == "string":
+		want = "a text"
+	case strings.HasPrefix(goType, "[]"):
+		want = "a list"
+	}
+	return found + " isn't " + want
 }
 
 // clampArgon2 lowers any argon2 value that exceeds its enforced maximum and
@@ -380,10 +432,10 @@ func (c *Config) withDefaults() {
 
 func (c *Config) validate() error {
 	if len(c.SourceDirectories) == 0 {
-		return problem.New("No 'source_directories' specified in config file.").WithRemedy("Add at least one source directory under 'source_directories', e.g. ['C:/Users/Name/Documents'].")
+		return problem.New("config.yaml names no folder to back up.").WithRemedy("Add at least one folder under 'source_directories', e.g. \"C:/Users/Name/Documents\".")
 	}
 	if c.BackupDirectory == "" {
-		return problem.New("No 'backup_directory' specified in config file.").WithRemedy("Set a backup directory, e.g. 'C:/Backups'.")
+		return problem.New("config.yaml names no backup directory.").WithRemedy("Set 'backup_directory', e.g. \"C:/Backups\".")
 	}
 	switch c.LogLevel {
 	case "debug", "info":

@@ -146,13 +146,16 @@ func TestFinalizePartsRefusesToOverwrite(t *testing.T) {
 // TestWriteFailingInASecondPartRemovesAllParts stands for a full disk: the
 // write of part 2 fails after part 1 was written. Here part 2 cannot be
 // created, as a folder of its name is in the way; a full disk fails the same
-// writer. No part, temporary or final, may remain.
+// writer. No part, temporary or final, may remain, and the error names the
+// part, also when the source is read on meanwhile (2 files of 22 MB).
 func TestWriteFailingInASecondPartRemovesAllParts(t *testing.T) {
 	t.Parallel()
 
 	src := t.TempDir()
-	if err := os.WriteFile(filepath.Join(src, "big.bin"), bytes.Repeat([]byte("restoresafe"), 200_000), 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"big.bin", "more.bin"} {
+		if err := os.WriteFile(filepath.Join(src, name), bytes.Repeat([]byte("restoresafe"), 2_000_000), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	backupDir := t.TempDir()
 	entry := naming.BackupEntry{DirectoryName: "x", ChainID: "ABC123", Date: "2026-09-26"}
@@ -167,6 +170,10 @@ func TestWriteFailingInASecondPartRemovesAllParts(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected the write of part 2 to fail")
+	}
+	// The cause, not the abort of the other side of the pipe it led to.
+	if !strings.Contains(err.Error(), "FULL-002.enc") || strings.Contains(err.Error(), "any more") {
+		t.Errorf("the error must name the part that can't be written, got %v", err)
 	}
 	entries, _ := os.ReadDir(backupDir)
 	for _, e := range entries {

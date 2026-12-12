@@ -40,7 +40,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	// Resolve backup directory (may be relative to exe dir).
 	backupDir := fsx.ResolveDir(cfg.BackupDirectory, exeDir)
 	if err := os.MkdirAll(backupDir, 0o750); err != nil {
-		return problem.Errorf("Failed to create backup directory: %w.", err).WithRemedy("Check the path (prefer forward slashes in config.yaml, e.g. C:/Backups) and verify write permissions.")
+		return problem.Errorf("The backup directory %s can't be created: %w.", problem.Path(backupDir), err).WithRemedy("Check backup_directory in config.yaml, that its drive is connected, and that you may write to it.")
 	}
 
 	lock, err := job.Lock(ctx, u, func() (*fsx.BackupLock, error) { return fsx.AcquireBackupLock(backupDir) })
@@ -53,7 +53,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
-		return problem.Errorf("Failed to scan backup directory: %w.", err).WithRemedy("Check read permissions in the backup directory.")
+		return err
 	}
 
 	// Determine backup run identifiers.
@@ -133,7 +133,7 @@ func newRunID(infos []catalog.SetInfo) (naming.BackupID, error) {
 			return id, nil
 		}
 	}
-	return "", fmt.Errorf("Failed to generate a unique backup ID.")
+	return "", problem.New("Internal error: no unused backup ID was found.")
 }
 
 // removeLeftoverTempParts deletes part files an interrupted backup left
@@ -142,12 +142,12 @@ func newRunID(infos []catalog.SetInfo) (naming.BackupID, error) {
 func removeLeftoverTempParts(backupDir string, log *logging.Logger) {
 	names, err := catalog.ListTempParts(backupDir)
 	if err != nil {
-		log.Warn("Failed to look for leftovers of interrupted backups: %v", err)
+		log.Warn("Leftovers of interrupted backups can't be looked for: %v", err)
 		return
 	}
 	for _, name := range names {
 		if err := os.Remove(filepath.Join(backupDir, name)); err != nil {
-			log.Warn("Failed to remove leftover of an interrupted backup %s: %v", name, err)
+			log.Warn("The leftover %s of an interrupted backup can't be deleted: %v", name, err)
 			continue
 		}
 		log.Info("Removed leftover of an interrupted backup: %s", name)
@@ -210,7 +210,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		if folder := plans[directoryName]; folder.IsDiff() {
 			loaded, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
 			if err != nil {
-				o.log.Warn("  The full backup %s cannot be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
+				o.log.Warn("  The full backup %s can't be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
 				warningCount++
 			} else {
 				base = loaded
@@ -223,7 +223,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		index++
 		stats, err := o.backupDirectory(ctx, job.Stamp(u, interact.PhaseBackingUp, index, n), srcAbs, entry, base)
 		if err != nil {
-			return backupFailed(ctx, o.log, start, fmt.Errorf("Backup of %q failed: %w", srcAbs, err))
+			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}
 		setResult := logging.ResultOK
 		if stats.Skipped+stats.Stale > 0 {
@@ -262,19 +262,19 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 	// Retention is skipped when verification failed so a verified older backup
 	// set is never pruned in favour of an unverified new one.
 	if verifyFailed {
-		o.log.Warn("Cleanup old data skipped because post-backup verification failed; existing backup sets left untouched.")
+		o.log.Warn("No old backups were deleted, because the verification of the new backup failed.")
 	} else {
 		job.ReportPhase(u, interact.PhaseCleaningUp, "Cleaning up")
 		if err := applyRetentionPolicy(o.backupDir, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log); err != nil {
-			o.log.Warn("  Cleanup old data failed: %v", err)
+			o.log.Warn("  Old backups weren't cleaned up: %v", err)
 			warningCount++
 		}
 	}
 
 	if len(retentionHold) > 0 {
-		o.log.Warn("Backup completed with warnings: some files could not be read and are not in this backup (see the warnings above).")
+		o.log.Warn("Backup completed with warnings: some files couldn't be read and aren't in this backup (see the warnings above).")
 	} else {
-		o.log.Info("Backup completed successfully")
+		o.log.Info("Backup completed")
 	}
 	result := logging.ResultOK
 	if warningCount > 0 {
@@ -305,7 +305,7 @@ func backupFailed(ctx context.Context, log *logging.Logger, start time.Time, err
 
 // verifyKeptRemedy is appended to each post-backup verification failure so the
 // reason and the "files kept / try a manual restore" guidance live on one line.
-const verifyKeptRemedy = " The backup files were kept; try a manual restore/verify."
+const verifyKeptRemedy = "The backup files were kept; verify the backup on Restore backup."
 
 // verifyBackupAfterWrite re-reads the sets just written, decrypts them, and
 // checks every file against its manifest hash. It reuses the unlocked master
@@ -320,7 +320,7 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 	for i, entry := range entries {
 		set, err := catalog.OpenSet(backupDir, entry)
 		if err != nil {
-			log.Error("  Post-backup verification failed for [%s]: %v.%s", entry.DirectoryName, err, verifyKeptRemedy)
+			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
 			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
 			continue
@@ -337,17 +337,17 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 			return failures, ctxErr
 		}
 		if err != nil {
-			log.Error("  Post-backup verification failed for [%s]: %v.%s", entry.DirectoryName, err, verifyKeptRemedy)
+			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
 			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
 			continue
 		}
-		log.Info("  Verified: %d part file(s), %d file(s) - [%s] successfully verified", parts, m.Footer.Files, entry.DirectoryName)
+		log.Info("  Verified: %d part file(s), %d file(s) - [%s] verified", parts, m.Footer.Files, entry.DirectoryName)
 		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String()})
 	}
 
 	if failures == 0 {
-		log.Info("  Post-backup verification successful")
+		log.Info("  The new backup is verified")
 	}
 	return failures, nil
 }
@@ -418,10 +418,10 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 		SkipUnreadable: o.cfg.SkipUnreadableFiles(),
 		OnSkip: func(rel, reason string, stale bool) {
 			if stale {
-				o.log.Warn("  Older version kept (could not be read): %s → %s", rel, reason)
+				o.log.Warn("  Older version kept (couldn't be read): %s → %s", rel, reason)
 				return
 			}
-			o.log.Warn("  Skipped (could not be read): %s → %s", rel, reason)
+			o.log.Warn("  Skipped (couldn't be read): %s → %s", rel, reason)
 		},
 		OnLeftOut: func(rel, what string) {
 			o.log.Info("  Not backed up (%s): %s", what, rel)
@@ -449,16 +449,16 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 	}
 	leftOut := res.Stats.Links + res.Stats.Other
 	if leftOut > 0 {
-		o.log.Info("  [%s] %d link(s) or other entries are not backed up; RestoreSafe never follows a link (see above).", entry.DirectoryName, leftOut)
+		o.log.Info("  [%s] %d link(s) or other entries aren't backed up; RestoreSafe never follows a link (see above).", entry.DirectoryName, leftOut)
 	}
 	if n := res.Stats.BadNames; n > 0 {
-		o.log.Warn("  [%s] %d file(s) or folder(s) are not backed up because Windows can't restore their names; rename them to back them up (see above).", entry.DirectoryName, n)
+		o.log.Warn("  [%s] %d file(s) or folder(s) aren't backed up because Windows can't restore their names; rename them to back them up (see above).", entry.DirectoryName, n)
 	}
 	if n := res.Stats.Skipped; n > 0 {
-		o.log.Warn("  [%s] %d file(s)/directory(s) could not be read and are not in this backup.", entry.DirectoryName, n)
+		o.log.Warn("  [%s] %d file(s)/directory(s) couldn't be read and aren't in this backup.", entry.DirectoryName, n)
 	}
 	if n := res.Stats.Stale; n > 0 {
-		o.log.Warn("  [%s] %d file(s) could not be read; this backup contains their older version from the full backup.", entry.DirectoryName, n)
+		o.log.Warn("  [%s] %d file(s) couldn't be read; this backup contains their older version from the full backup.", entry.DirectoryName, n)
 	}
 	size := partsSize(res.Parts)
 	// The last report of the step carries the size of the set (GUI spec BR-4).

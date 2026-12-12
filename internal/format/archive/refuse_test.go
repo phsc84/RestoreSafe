@@ -69,10 +69,10 @@ func TestExtractSectionRefusesWhatRestoreSafeNeverWrites(t *testing.T) {
 		tar  []tarEntry
 		want string
 	}{
-		{"a file twice", []tarEntry{{name: "a.txt", data: "alpha", size: -1}, {name: "a.txt", data: "alpha", size: -1}}, "appears twice"},
-		{"a size the manifest does not have", []tarEntry{{name: "a.txt", data: "alphabet", size: -1}}, "does not match the manifest"},
-		{"a directory entry", []tarEntry{{name: "a.txt", typ: tar.TypeDir, size: 0}}, "Unexpected TAR entry type"},
-		{"a file not in the manifest", []tarEntry{{name: "b.txt", data: "beta", size: -1}}, "not in the manifest"},
+		{"a file twice", []tarEntry{{name: "a.txt", data: "alpha", size: -1}, {name: "a.txt", data: "alpha", size: -1}}, "holds a.txt twice"},
+		{"a size the manifest does not have", []tarEntry{{name: "a.txt", data: "alphabet", size: -1}}, "in the backup's file list"},
+		{"a directory entry", []tarEntry{{name: "a.txt", typ: tar.TypeDir, size: 0}}, "something other than a file"},
+		{"a file not in the manifest", []tarEntry{{name: "b.txt", data: "beta", size: -1}}, "isn't in the backup's file list"},
 	} {
 		m := alphaManifest(t)
 		err := restore(t, m, craftTar(t, tc.tar...), t.TempDir(), true)
@@ -89,7 +89,7 @@ func TestExtractSectionRefusesATruncatedStream(t *testing.T) {
 	data := craftTar(t, tarEntry{name: "a.txt", data: "alpha", size: -1})
 	r := NewRestorer(m, t.TempDir(), true)
 	err := r.ExtractSection(bytes.NewReader(data[:100]), DecideOwn(m)) // inside the first header
-	if err == nil || !strings.Contains(err.Error(), "Failed to read TAR entry") {
+	if err == nil || !strings.Contains(err.Error(), "The backup data can't be read: it ends too early") {
 		t.Fatalf("expected a TAR read error, got %v", err)
 	}
 }
@@ -104,7 +104,7 @@ func TestExtractRefusesToOverwriteAFileInTheDestination(t *testing.T) {
 	mustWrite(t, filepath.Join(dest, "a.txt"), []byte("the user's file"))
 
 	err := restore(t, m, data, dest, false)
-	if err == nil || !strings.Contains(err.Error(), "Failed to create file") {
+	if err == nil || !strings.Contains(err.Error(), "can't be created: it already exists") {
 		t.Fatalf("expected the existing file to be refused, got %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(dest, "a.txt")); string(got) != "the user's file" {
@@ -154,7 +154,7 @@ func TestStaleFilesAndDecideFromBaseFollowTheManifest(t *testing.T) {
 			t.Fatalf("decide(%q) = %v, %v, %v; want %v at %d", name, e, action, err, want.action, want.offset)
 		}
 	}
-	if _, _, err := decide("dir/other.txt"); err == nil || !strings.Contains(err.Error(), "not in the manifest") {
+	if _, _, err := decide("dir/other.txt"); err == nil || !strings.Contains(err.Error(), "isn't in the backup's file list") {
 		t.Fatalf("a TAR entry the full backup's manifest doesn't list: got %v", err)
 	}
 }
@@ -181,13 +181,13 @@ func TestExtractSectionBindsOffsetsAndTheEndOfTheArchive(t *testing.T) {
 	shifted := *a.Offset + blockSize
 	a.Offset = &shifted
 	err := restore(t, m, data, t.TempDir(), true)
-	if err == nil || !strings.Contains(err.Error(), `"a.txt" starts at byte 0`) {
+	if err == nil || !strings.Contains(err.Error(), `a.txt starts at byte 0`) {
 		t.Fatalf("an entry shifted by one block: got %v", err)
 	}
 	*a.Offset = 0
 
 	swapped := craftTar(t, tarEntry{name: "b.txt", data: "beta", size: -1}, tarEntry{name: "a.txt", data: "alpha", size: -1})
-	if err := restore(t, m, swapped, t.TempDir(), true); err == nil || !strings.Contains(err.Error(), "the manifest places it at byte") {
+	if err := restore(t, m, swapped, t.TempDir(), true); err == nil || !strings.Contains(err.Error(), "by the backup's file list") {
 		t.Fatalf("entries in another order: got %v", err)
 	}
 
@@ -199,7 +199,7 @@ func TestExtractSectionBindsOffsetsAndTheEndOfTheArchive(t *testing.T) {
 	trailing[len(trailing)-1] = 'x'
 	for _, verifyOnly := range []bool{true, false} {
 		err := restore(t, m, trailing, t.TempDir(), verifyOnly)
-		if err == nil || !strings.Contains(err.Error(), "continues after the end of its TAR archive") {
+		if err == nil || !strings.Contains(err.Error(), "goes on after its end") {
 			t.Fatalf("verifyOnly=%v, data after the end of the archive: got %v", verifyOnly, err)
 		}
 	}
@@ -232,7 +232,7 @@ func TestExtractDeletesAFileThatFailsItsChecksum(t *testing.T) {
 	m := alphaManifest(t)
 	dest := t.TempDir()
 	err := restore(t, m, craftTar(t, tarEntry{name: "a.txt", data: "alphx", size: -1}), dest, false)
-	if err == nil || !strings.Contains(err.Error(), "does not match its checksum") {
+	if err == nil || !strings.Contains(err.Error(), "doesn't match its checksum") {
 		t.Fatalf("expected the checksum error, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "a.txt")); !os.IsNotExist(err) {
@@ -251,7 +251,7 @@ func TestCreateDirectoriesRefusesAFolderThatExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := NewRestorer(m, dest, false).CreateDirectories()
-	if err == nil || !strings.Contains(err.Error(), "Failed to create directory") {
+	if err == nil || !strings.Contains(err.Error(), "can't be created: it already exists") {
 		t.Fatalf("expected the existing folder to be refused, got %v", err)
 	}
 }
@@ -333,7 +333,7 @@ func TestRestoreStopsWhenTheDestinationIsFull(t *testing.T) {
 		testHookRestoreWriter = func(f io.Writer) io.Writer { return &fullDisk{w: f, n: n} }
 		dest := t.TempDir()
 		err := restore(t, m, tarData, dest, false)
-		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "Failed to write file") || !strings.Contains(err.Error(), "a.bin") {
+		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "can't be written") || !strings.Contains(err.Error(), "a.bin") {
 			t.Fatalf("destination full after %d bytes: expected the write error naming a.bin, got %v", n, err)
 		}
 		if _, err := os.Stat(filepath.Join(dest, "a.bin")); !os.IsNotExist(err) {
@@ -355,7 +355,7 @@ func TestBuildTarStopsWhenTheOutputFails(t *testing.T) {
 	for _, n := range []int{100, 100_000, 200_512 + 100} {
 		mb := manifest.NewBuilder(manifest.Header{SetType: manifest.SetTypeFull, ChainID: "ABC123", DirectoryName: "src", SourcePath: src})
 		err := BuildTar(context.Background(), &failingWriter{n: n}, BuildOptions{SourceDir: src}, mb)
-		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "Failed to") {
+		if !errors.Is(err, errDiskFull) || !strings.Contains(err.Error(), "can't be written") {
 			t.Fatalf("output failing after %d bytes: expected the write error, got %v", n, err)
 		}
 	}
@@ -367,7 +367,7 @@ func TestBuildTarReportsAMissingSourceFolder(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "gone")
 	mb := manifest.NewBuilder(manifest.Header{SetType: manifest.SetTypeFull, ChainID: "ABC123", DirectoryName: "gone", SourcePath: src})
 	err := BuildTar(context.Background(), &bytes.Buffer{}, BuildOptions{SourceDir: src}, mb)
-	if err == nil || !strings.Contains(err.Error(), "Failed to scan source directory") {
+	if err == nil || !strings.Contains(err.Error(), "gone doesn't exist any more") {
 		t.Fatalf("expected the missing folder to be reported, got %v", err)
 	}
 }

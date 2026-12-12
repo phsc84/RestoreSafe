@@ -46,8 +46,8 @@ func fido2Log(format string, args ...any) {
 
 // ── Sentinel errors ───────────────────────────────────────────────────────────
 
-var ErrNotConnected = errors.New("no FIDO2 authenticator detected")
-var ErrRequired = problem.New("FIDO2 authenticator is required but none was detected.").WithRemedy("Connect the YubiKey and retry.")
+var ErrNotConnected = errors.New("no YubiKey is connected")
+var ErrRequired = problem.New("No YubiKey is connected.").WithRemedy("Connect the YubiKey, then try again.")
 
 // ── Injectable vars (overridden in tests) ─────────────────────────────────────
 
@@ -117,16 +117,16 @@ func ProbeCapability() error {
 func CombineWithPassword(password []byte, noPassword bool) (combined []byte, challengeJSON string, err error) {
 	salt := make([]byte, fido2SaltSize)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, "", fmt.Errorf("failed to generate hmac-secret salt: %w", err)
+		return nil, "", problem.Errorf("Internal error: no random salt: %w.", err)
 	}
 	credID, err := fido2MakeCredFn()
 	if err != nil {
-		return nil, "", fmt.Errorf("FIDO2 credential creation failed: %w", err)
+		return nil, "", problem.Errorf("The YubiKey can't be registered: %w.", err)
 	}
 
 	secret, err := fido2GetHmacFn(credID, salt)
 	if err != nil {
-		return nil, "", fmt.Errorf("FIDO2 hmac-secret failed: %w", err)
+		return nil, "", problem.Errorf("The YubiKey gave no secret: %w.", err)
 	}
 	defer cryptox.ZeroBytes(secret)
 	if err := validateFIDO2Secret(secret); err != nil {
@@ -142,7 +142,7 @@ func CombineWithPassword(password []byte, noPassword bool) (combined []byte, cha
 	cd.Sum = challengeChecksum(cd)
 	jsonBytes, err := json.Marshal(cd)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to encode challenge data: %w", err)
+		return nil, "", problem.Errorf("Internal error: the YubiKey data can't be encoded: %w.", err)
 	}
 
 	return CombinePasswordWithSecret(password, secret), string(jsonBytes), nil
@@ -163,7 +163,7 @@ func DeriveFIDO2Secret(cd ChallengeData) ([]byte, error) {
 
 	secret, err := fido2GetHmacFn(credID, salt)
 	if err != nil {
-		return nil, fmt.Errorf("FIDO2 hmac-secret failed: %w", err)
+		return nil, problem.Errorf("The YubiKey gave no secret: %w.", err)
 	}
 	if err := validateFIDO2Secret(secret); err != nil {
 		cryptox.ZeroBytes(secret)

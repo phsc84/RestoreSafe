@@ -5,7 +5,6 @@ package container
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -78,7 +77,7 @@ func (s *Writer) SetSyncOnClose(enabled bool) {
 // Write implements io.Writer. It splits data across files as needed.
 func (s *Writer) Write(p []byte) (int, error) {
 	if s.maxBytes <= 0 {
-		return 0, problem.Errorf("Invalid split part size: %d.", s.maxBytes).WithRemedy("Configure split_size_mb to a value greater than 0.")
+		return 0, problem.Errorf("The size of the backup's files is invalid: %d bytes.", s.maxBytes).WithRemedy("Set split_size_mb in config.yaml to a value greater than 0.")
 	}
 
 	total := 0
@@ -103,7 +102,7 @@ func (s *Writer) Write(p []byte) (int, error) {
 		p = p[written:]
 
 		if err != nil {
-			return total, fmt.Errorf("Failed to write to part file: %w", err)
+			return total, writeError(s.current.Name(), err)
 		}
 
 		if s.written >= s.maxBytes {
@@ -140,12 +139,12 @@ func (s *Writer) openNext() error {
 	path := filepath.Clean(s.nameFunc(s.seq))
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return fmt.Errorf("Failed to create output directory: %w", err)
+		return writeError(path, err)
 	}
 
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
-		return fmt.Errorf("Failed to create part file %q: %w", path, err)
+		return writeError(path, err)
 	}
 
 	s.current = f
@@ -176,11 +175,16 @@ func (s *Writer) closeCurrent() error {
 	closeErr := s.current.Close()
 	s.current = nil
 	s.partsClosed++
-	if syncErr != nil {
-		syncErr = fmt.Errorf("Failed to sync part file %q to disk: %w", path, syncErr)
+	if err := errors.Join(syncErr, closeErr); err != nil {
+		if syncErr != nil {
+			err = syncErr // the close fails for the same reason
+		}
+		return writeError(path, err)
 	}
-	if closeErr != nil {
-		closeErr = fmt.Errorf("Failed to close part file %q: %w", path, closeErr)
-	}
-	return errors.Join(syncErr, closeErr)
+	return nil
+}
+
+// writeError returns the error of a part file that can't be written.
+func writeError(path string, err error) error {
+	return problem.Errorf("The backup file %s can't be written: %w.", problem.Path(path), err).WithRemedy("Check the free space of the backup directory, and the connection to its drive.")
 }

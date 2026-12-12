@@ -177,9 +177,9 @@ func unknownKeys(root *yaml.Node) (retired []Retired, unknownErr error) {
 	switch len(unknown) {
 	case 0:
 	case 1:
-		unknownErr = problem.New("Config file has an unknown setting: " + unknown[0] + ".").WithRemedyOnOwnLine(remedy)
+		unknownErr = problem.New("config.yaml has an unknown setting: " + unknown[0] + ".").WithRemedyOnOwnLine(remedy)
 	default:
-		unknownErr = problem.New("Config file has unknown settings: " + strings.Join(unknown, ", ") + ".").WithRemedyOnOwnLine(remedy)
+		unknownErr = problem.New("config.yaml has unknown settings: " + strings.Join(unknown, ", ") + ".").WithRemedyOnOwnLine(remedy)
 	}
 	return retired, unknownErr
 }
@@ -194,7 +194,7 @@ func unknownKeys(root *yaml.Node) (retired []Retired, unknownErr error) {
 func Update(path string, now time.Time) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("Config file can't be read: %w", err)
+		return "", problem.Errorf("config.yaml can't be read: %w.", err)
 	}
 	before, err := parse(data)
 	if err != nil {
@@ -218,7 +218,7 @@ func Update(path string, now time.Time) (string, error) {
 		err = errors.New("the values would change")
 	}
 	if err != nil {
-		return "", problem.Errorf("RestoreSafe couldn't update %s: %v.", path, err).WithRemedyOnOwnLine(byHand)
+		return "", problem.Errorf("RestoreSafe couldn't update %s: %v.", problem.Path(path), err).WithRemedyOnOwnLine(byHand)
 	}
 
 	mode := os.FileMode(0o600)
@@ -227,10 +227,10 @@ func Update(path string, now time.Time) (string, error) {
 	}
 	backup := path + "." + now.Format("2006-01-02_150405") + ".bak"
 	if err := os.WriteFile(backup, data, mode); err != nil {
-		return "", problem.Errorf("The copy of the config file can't be saved: %w", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
+		return "", problem.Errorf("The copy of config.yaml can't be saved: %w.", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
 	}
 	if err := replaceFile(path, text, mode); err != nil {
-		return "", problem.Errorf("The config file can't be written: %w", err).WithRemedyOnOwnLine("Check that the file isn't read-only, or add the settings by hand.")
+		return "", problem.Errorf("config.yaml can't be written: %w.", err).WithRemedyOnOwnLine("Check that the file isn't read-only, or add the settings by hand.")
 	}
 	return backup, nil
 }
@@ -292,7 +292,7 @@ func updated(data []byte, now time.Time) ([]byte, error) {
 		return nil, err
 	}
 	root := topMapping(doc)
-	flow := problem.New("Config file is written in YAML flow style ({ … }), so RestoreSafe can't change it.").WithRemedyOnOwnLine(byHand)
+	flow := problem.New("config.yaml is written in YAML flow style ({ … }), so RestoreSafe can't change it.").WithRemedyOnOwnLine(byHand)
 	if root == nil || root.Style&yaml.FlowStyle != 0 {
 		return nil, flow
 	}
@@ -400,7 +400,7 @@ func retiredLines(root *yaml.Node, lines []string) (map[int]bool, error) {
 			continue
 		}
 		if m.Style&yaml.FlowStyle != 0 {
-			return nil, problem.New("Config file is written in YAML flow style ({ … }), so RestoreSafe can't change it.").WithRemedyOnOwnLine(byHand)
+			return nil, problem.New("config.yaml is written in YAML flow style ({ … }), so RestoreSafe can't change it.").WithRemedyOnOwnLine(byHand)
 		}
 		col := k.Column - 1
 		first, last := k.Line, max(k.Line, lastLine(v))

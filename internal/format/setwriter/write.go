@@ -75,6 +75,10 @@ type Result struct {
 	Stats    archive.BuildStats
 }
 
+// errWriteStopped ends the reading of the source once the backup can't be
+// written any more.
+var errWriteStopped = errors.New("the backup can't be written any more")
+
 // Write writes a full backup of p.SourceDir, or a differential when p.Base
 // is set. Parts are written with the temporary suffix and renamed to their
 // final names only after the trailer is on disk, so an interrupted backup
@@ -161,7 +165,7 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 		}
 		return mb.Encode(w)
 	})
-	pr.CloseWithError(errors.New("backup aborted")) //nolint:errcheck
+	pr.CloseWithError(errWriteStopped) //nolint:errcheck
 	if !tarDone {
 		tarErr = <-tarErrCh
 	}
@@ -170,11 +174,11 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 	closeErr := sw.Close()
 	tempParts := sw.Paths()
 
+	if errors.Is(tarErr, errWriteStopped) && writeErr != nil {
+		tarErr = nil // it only followed from writeErr, the cause
+	}
 	if err := firstError(tarErr, writeErr, flushErr, closeErr); err != nil {
 		removeAll(tempParts)
-		if tarErr != nil {
-			return nil, fmt.Errorf("Creating TAR failed: %w", tarErr)
-		}
 		return nil, err
 	}
 	if len(tempParts) != res.Trailer.PartCount {
@@ -197,13 +201,13 @@ func FinalizeParts(tempParts []string) ([]string, error) {
 	for i, tmp := range tempParts {
 		dst := strings.TrimSuffix(tmp, naming.TempSuffix)
 		if dst == tmp {
-			return nil, fmt.Errorf("Internal error: part %q has no temporary suffix.", tmp)
+			return nil, problem.Errorf("Internal error: the part %s has no temporary name.", problem.Path(tmp))
 		}
 		if _, err := os.Stat(dst); err == nil {
-			return nil, problem.Errorf("Backup file %q already exists.", dst).WithRemedy("Remove or rename the existing file and start the backup again.")
+			return nil, problem.Errorf("The backup file %s already exists.", problem.Path(dst)).WithRemedy("Delete or rename it, then start the backup again.")
 		}
 		if err := os.Rename(tmp, dst); err != nil {
-			return nil, problem.Errorf("Failed to finalize part file %q: %w.", tmp, err).WithRemedy("Check write permissions in the backup directory.")
+			return nil, problem.Errorf("The finished backup file can't get its name %s: %w.", problem.Path(dst), err).WithRemedy("Check that you may write to the backup directory.")
 		}
 		final[i] = dst
 	}

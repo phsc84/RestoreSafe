@@ -266,7 +266,7 @@ func TestInspectWarnsOnTrueIdenticalDuplicateSource(t *testing.T) {
 	items := collectStartupHealthItemsWithConfigPath(cfg, exeDir, filepath.Join(exeDir, "config.yaml"))
 	hasDuplicateWarn := false
 	for _, item := range items {
-		if item.Scope == "Source directory(s)" && item.Severity == healthWarn && strings.Contains(strings.ToLower(item.Detail), "identical duplicate") {
+		if item.Scope == "Source directory(s)" && item.Severity == healthWarn && strings.Contains(strings.ToLower(item.Detail), "the same folder as") {
 			hasDuplicateWarn = true
 			break
 		}
@@ -318,7 +318,7 @@ func TestInspectNoAliasCollisionForEncodedSpecialCharacters(t *testing.T) {
 	hasCollisionError := false
 	hasSourceDirectoryError := false
 	for _, item := range items {
-		if item.Scope == "Source directory" && item.Severity == healthError && strings.Contains(strings.ToLower(item.Detail), "alias collision") {
+		if item.Scope == "Source directory" && item.Severity == healthError && strings.Contains(strings.ToLower(item.Detail), "would both be backed up as") {
 			hasCollisionError = true
 		}
 		if item.Scope == "Source directory" && item.Severity == healthError {

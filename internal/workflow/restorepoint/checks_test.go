@@ -51,7 +51,7 @@ func TestVerifyOwnDataDetectsCorruptedPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = VerifyOwnData(context.Background(), openSet(t, fx.BackupDir, fx.Entry), fx.Master, Output{})
-	if err == nil || !strings.Contains(err.Error(), "corrupted or modified") {
+	if err == nil || !strings.Contains(err.Error(), "damaged or was modified") {
 		t.Fatalf("expected corruption error, got %v", err)
 	}
 }
@@ -101,12 +101,12 @@ func TestCheckBaseLinkRejectsEveryMismatch(t *testing.T) {
 		sum  string
 		want string
 	}{
-		{"differential as base", base(func(h *container.Header) { h.SetType = manifest.SetTypeDiff }), "sum", "is not a full backup"},
-		{"other chain", base(func(h *container.Header) { h.ChainID = "XYZ999" }), "sum", "does not belong to differential 002"},
-		{"other folder", base(func(h *container.Header) { h.DirectoryName = "Mail" }), "sum", "does not belong"},
-		{"other date", base(func(h *container.Header) { h.Date = "2026-03-15" }), "sum", "does not belong"},
-		{"other keys", base(func(h *container.Header) { h.KeySet.ID = "other" }), "sum", "uses different keys"},
-		{"other manifest", base(nil), "other", "manifest checksum mismatch"},
+		{"differential as base", base(func(h *container.Header) { h.SetType = manifest.SetTypeDiff }), "sum", "isn't a full backup"},
+		{"other chain", base(func(h *container.Header) { h.ChainID = "XYZ999" }), "sum", "doesn't belong to differential 2"},
+		{"other folder", base(func(h *container.Header) { h.DirectoryName = "Mail" }), "sum", "doesn't belong"},
+		{"other date", base(func(h *container.Header) { h.Date = "2026-03-15" }), "sum", "doesn't belong"},
+		{"other keys", base(func(h *container.Header) { h.KeySet.ID = "other" }), "sum", "has other keys"},
+		{"other manifest", base(nil), "other", "the checksum of its file list differs"},
 	} {
 		if err := checkBaseLink(diff, c.base, c.sum); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: expected %q, got %v", c.name, c.want, err)
@@ -129,7 +129,7 @@ func TestReportSkippedAndStaleFiles(t *testing.T) {
 	if n := ReportStaleFiles(m, "Docs", log); n != 1 {
 		t.Fatalf("ReportStaleFiles = %d, want 1", n)
 	}
-	for _, want := range []string{"[Docs] 1 file(s) are not in this backup", "Mail/archive.pst", "older version of the full backup", "busy.db"} {
+	for _, want := range []string{"[Docs] 1 file(s) aren't in this backup", "Mail\\archive.pst", "older version of the full backup", "busy.db"} {
 		if !strings.Contains(out(), want) {
 			t.Fatalf("expected %q in %q", want, out())
 		}
@@ -158,7 +158,7 @@ func TestReportUnrestorableNamesNamesEachOnce(t *testing.T) {
 	if n := ReportUnrestorableNames(m, "Docs", log); n != 2 {
 		t.Fatalf("ReportUnrestorableNames = %d, want 2", n)
 	}
-	for _, want := range []string{"[Docs] 2 file(s) or folder(s) were not restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok/aux ("aux" is a device name)`} {
+	for _, want := range []string{"[Docs] 2 file(s) or folder(s) weren't restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok\aux ("aux" is a device name)`} {
 		if !strings.Contains(out(), want) {
 			t.Fatalf("expected %q in %q", want, out())
 		}

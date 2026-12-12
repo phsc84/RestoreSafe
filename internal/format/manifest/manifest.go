@@ -171,22 +171,22 @@ func (b *Builder) Footer() Footer { return computeFooter(b.entries) }
 func (b *Builder) Encode(w io.Writer) error {
 	m := &Manifest{Header: b.header, Entries: b.entries, Footer: computeFooter(b.entries)}
 	if err := m.Validate(); err != nil {
-		return fmt.Errorf("Internal error: generated manifest is invalid: %w", err)
+		return problem.Errorf("Internal error: the new backup's file list is invalid: %w.", err)
 	}
 
 	bw := bufio.NewWriter(w)
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(m.Header); err != nil {
-		return fmt.Errorf("Failed to encode manifest header: %w", err)
+		return err
 	}
 	for _, e := range m.Entries {
 		if err := enc.Encode(e); err != nil {
-			return fmt.Errorf("Failed to encode manifest entry %q: %w", e.Path, err)
+			return err
 		}
 	}
 	if err := enc.Encode(m.Footer); err != nil {
-		return fmt.Errorf("Failed to encode manifest footer: %w", err)
+		return err
 	}
 	return bw.Flush()
 }
@@ -276,7 +276,7 @@ func decodeStrict(line []byte, v any) error {
 }
 
 func manifestErr(format string, args ...any) error {
-	return problem.Errorf("Invalid backup manifest: %s.", fmt.Sprintf(format, args...)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+	return problem.Errorf("The file list of the backup is damaged: %s.", problem.Format(format, args...)).WithRemedy("The backup files were damaged or modified. Use another backup, or a copy of these files.")
 }
 
 // Validate checks the manifest against the rules of the format (core spec 5.2).
@@ -284,7 +284,7 @@ func manifestErr(format string, args ...any) error {
 func (m *Manifest) Validate() error {
 	h := m.Header
 	if h.ManifestVersion != Version {
-		return problem.Errorf("Unsupported backup manifest version %d.", h.ManifestVersion).WithRemedy("Use the RestoreSafe version that created this backup.")
+		return problem.Errorf("This version of RestoreSafe doesn't know the file list of the backup (version %d).", h.ManifestVersion).WithRemedy("Use the RestoreSafe version that created this backup.")
 	}
 	if h.HashAlg != HashAlg {
 		return manifestErr("unsupported hash algorithm %q", h.HashAlg)
@@ -471,7 +471,7 @@ func isDeviceName(seg string) bool {
 // cannot escape the restore directory.
 func ValidatePath(p string) error {
 	invalid := func(reason string) error {
-		return problem.Errorf("Invalid path in backup (%s): %q.", reason, p).WithRemedy("Do not use this backup; use only unmodified, trusted backup files.")
+		return problem.Errorf("The backup holds a path that isn't allowed (%s): %s.", reason, problem.Path(p)).WithRemedy("Don't use this backup; use only unmodified backups from a source you trust.")
 	}
 	if strings.TrimSpace(p) == "" {
 		return invalid("empty")

@@ -555,17 +555,17 @@ func TestBrokenFilesNameTheLine(t *testing.T) {
 	const pathHint = "prefer forward slashes"
 	for name, tc := range map[string]struct{ data, want, remedy string }{
 		"tab":                {"source_directories:\n\t- \"C:/a\"\n", "line 2: ", "no tabs"},
-		"missing colon":      {"source_directories:\n  - \"C:/a\"\nbackup_directory \"D:/b\"\nlog_level: info\n", "line 3: could not find expected ':'", "correct colons"},
+		"missing colon":      {"source_directories:\n  - \"C:/a\"\nbackup_directory \"D:/b\"\nlog_level: info\n", "line 3: a colon is missing", "correct colons"},
 		"indentation":        {good + "argon2:\n    time: 3\n  threads: 2\n", "line 6: ", "indentation"},
 		"backslash, hex":     {"source_directories:\n  - \"C:\\Users\\a\"\n", "line 2: ", pathHint},
 		"backslash, escape":  {"source_directories:\n  - \"D:\\Docs\"\n", "line 2: ", pathHint},
 		"open list":          {good + "exclude: [a\n", "line 4: ", "YAML syntax"},
 		"open quote":         {good + "log_level: \"info\n", "line 4: ", "YAML syntax"},
-		"text for a number":  {good + "retention_keep: many\nsplit_size_mb: big\n", "line 4: ", "YAML syntax"},
-		"a key twice":        {good + "log_level: info\nlog_level: debug\n", "line 5: ", "YAML syntax"},
+		"text for a number":  {good + "retention_keep: many\nsplit_size_mb: big\n", "line 4: 'many' isn't a whole number; line 5: 'big' isn't a whole number", "Correct it"},
+		"a key twice":        {good + "log_level: info\nlog_level: debug\n", "line 5: 'log_level' is already set in line 4", "Correct it"},
 		"a second document":  {good + "---\nlog_level: debug\n", "more than one YAML document", "one document"},
-		"no document at all": {"# only a comment\n", "source_directories", "Add at least one"},
-		"empty":              {"", "source_directories", "Add at least one"},
+		"no document at all": {"# only a comment\n", "names no folder", "source_directories"},
+		"empty":              {"", "names no folder", "source_directories"},
 	} {
 		_, err := parse([]byte(tc.data))
 		text, remedy := problem.Split(err)

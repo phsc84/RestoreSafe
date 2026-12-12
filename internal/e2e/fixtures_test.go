@@ -164,7 +164,7 @@ func writeFixtureBackups(t *testing.T, root string) (recoveryCode string) {
 			t.Fatalf("backup: %v", err)
 		}
 		s.done()
-		if out := s.output(); !strings.Contains(out, "Skipped (could not be read): Mail/archive.pst") {
+		if out := s.output(); !strings.Contains(out, "Skipped (couldn't be read): Mail/archive.pst") {
 			t.Fatalf("the full backup must skip the locked file: %q", out)
 		}
 		if c.recoveryCode {

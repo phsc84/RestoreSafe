@@ -73,7 +73,7 @@ func TestRestorePointDetectsCorruptedPart(t *testing.T) {
 
 	set := openSet(t, fx.BackupDir, fx.Entry)
 	_, err = Verify(context.Background(), set, nil, fx.Master, Output{})
-	if err == nil || !strings.Contains(err.Error(), "corrupted or modified") {
+	if err == nil || !strings.Contains(err.Error(), "damaged or was modified") {
 		t.Fatalf("expected corruption error, got %v", err)
 	}
 }
@@ -138,14 +138,14 @@ func TestRestorePointRejectsWrongOrMissingBase(t *testing.T) {
 	fx, diff := diffFixture(t)
 	set := openSet(t, fx.BackupDir, diff)
 
-	if _, err := Verify(context.Background(), set, nil, fx.Master, Output{}); err == nil || !strings.Contains(err.Error(), "is required") {
+	if _, err := Verify(context.Background(), set, nil, fx.Master, Output{}); err == nil || !strings.Contains(err.Error(), "needs is missing") {
 		t.Fatalf("expected missing-base error, got %v", err)
 	}
 
 	other := naming.BackupEntry{DirectoryName: "Other", ChainID: "OTH001", Date: "2026-03-14"}
 	fx.CreateBackupInDir(t, other)
 	wrong := openSet(t, fx.BackupDir, other)
-	if _, err := Verify(context.Background(), set, wrong, fx.Master, Output{}); err == nil || !strings.Contains(err.Error(), "does not belong to differential") {
+	if _, err := Verify(context.Background(), set, wrong, fx.Master, Output{}); err == nil || !strings.Contains(err.Error(), "doesn't belong to differential") {
 		t.Fatalf("expected base mismatch error, got %v", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestRestorePointDetectsReplacedBase(t *testing.T) {
 	set := openSet(t, fx.BackupDir, diff)
 	base := openSet(t, fx.BackupDir, fx.Entry)
 	_, err := Verify(context.Background(), set, base, fx.Master, Output{})
-	if err == nil || !strings.Contains(err.Error(), "manifest checksum mismatch") {
+	if err == nil || !strings.Contains(err.Error(), "the checksum of its file list differs") {
 		t.Fatalf("expected manifest checksum error, got %v", err)
 	}
 }

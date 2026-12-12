@@ -127,7 +127,7 @@ func TestFailuresKeepTheirHRESULT(t *testing.T) {
 		{"cancelled match", keySet(config.AuthModeYubiKey), wrap(0x800704C7), Match, true, 0x800704C7},
 		{"failed match", keySet(config.AuthModePasswordYubiKey), wrap(0x80090029), Match, false, 0x80090029},
 		{"cancelled capability", nil, wrap(0x80090036), Capability, true, 0x80090036},
-		{"error without a code", nil, errors.New("no FIDO2 authenticator detected"), Capability, false, 0},
+		{"error without a code", nil, errors.New("no YubiKey is connected"), Capability, false, 0},
 	} {
 		f := stub(t, tc.err)
 		r := Run(tc.ks, now)

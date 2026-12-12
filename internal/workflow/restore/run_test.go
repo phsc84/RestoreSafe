@@ -97,7 +97,7 @@ func TestRunRefusesADestinationThatHoldsTheFolderBeforeAsking(t *testing.T) {
 	}
 
 	err := Run(context.Background(), &interacttest.Script{}, fx.Config(), "", req)
-	if err == nil || !strings.Contains(err.Error(), "Restore preflight failed") {
+	if err == nil || !strings.Contains(err.Error(), "One folder can't be restored.") {
 		t.Fatalf("expected the preflight to refuse the destination, got %v", err)
 	}
 	if entries, _ := os.ReadDir(existing); len(entries) != 0 {
@@ -136,7 +136,7 @@ func TestRunReportsADamagedPartAndTheIncompleteFolder(t *testing.T) {
 	infos := inventory.Read(t, fx.BackupDir)
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
 	err := op.run(context.Background(), &interacttest.Script{}, 0)
-	if err == nil || !strings.Contains(err.Error(), "Failed to restore directory") || !strings.Contains(err.Error(), "corrupted or modified") {
+	if err == nil || !strings.Contains(err.Error(), "src-data wasn't restored: ") || !strings.Contains(err.Error(), "damaged or was modified") {
 		t.Fatalf("expected the damaged part to fail the restore, got %v", err)
 	}
 	if !strings.Contains(out(), "is INCOMPLETE") {
@@ -144,7 +144,7 @@ func TestRunReportsADamagedPartAndTheIncompleteFolder(t *testing.T) {
 	}
 	assertLeftIncomplete(t, filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
 	lines := testutil.ErrorLines(out())
-	if len(lines) != 2 || !strings.Contains(lines[0], "is INCOMPLETE") || !strings.HasPrefix(lines[1], "Failed to restore directory") {
+	if len(lines) != 2 || !strings.Contains(lines[0], "is INCOMPLETE") || !strings.HasPrefix(lines[1], "src-data wasn't restored: ") {
 		t.Fatalf("the incomplete folder and the failure must be ERROR lines, got %q", lines)
 	}
 }
@@ -311,7 +311,7 @@ func TestOperationRunRestoresFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("operation.run: %v", err)
 	}
-	if !strings.Contains(output, "Restore completed successfully.") || !strings.Contains(output, "successfully restored and checked") {
+	if !strings.Contains(output, "Restore completed.") || !strings.Contains(output, "restored and checked") {
 		t.Fatalf("unexpected output: %q", output)
 	}
 	assertTreesEqual(t, fx.SrcDir, filepath.Join(fx.RestoreRoot, fx.Entry.DirectoryName))
@@ -368,7 +368,7 @@ func TestRestoreEntryRejectsWrongKey(t *testing.T) {
 	wrong, _ := cryptox.RandomBytes(cryptox.KeyLen)
 
 	_, err := entryOperation(fx.BackupDir, fx.RestoreRoot).restoreEntry(context.Background(), nil, fx.Entry, nil, wrong)
-	if err == nil || !strings.Contains(err.Error(), "corrupted or modified") {
+	if err == nil || !strings.Contains(err.Error(), "damaged or was modified") {
 		t.Fatalf("expected authentication failure, got %v", err)
 	}
 }
@@ -388,7 +388,7 @@ func TestRestoreEntryReturnsErrorWhenNoPartsFound(t *testing.T) {
 	t.Parallel()
 	entry := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-03-14"}
 	_, err := entryOperation(t.TempDir(), t.TempDir()).restoreEntry(context.Background(), nil, entry, nil, make([]byte, 32))
-	if err == nil || !strings.Contains(err.Error(), "No part files found") {
+	if err == nil || !strings.Contains(err.Error(), "The files of the backup are missing") {
 		t.Fatalf("expected no-parts error, got %v", err)
 	}
 }
@@ -397,7 +397,7 @@ func TestRunReturnsErrorWhenBackupDirNotFound(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{BackupDirectory: filepath.Join(t.TempDir(), "does-not-exist")}
 	req := Request{Sets: []naming.BackupEntry{{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-03-14"}}, Destination: t.TempDir()}
-	if err := Run(context.Background(), &interacttest.Script{}, cfg, "", req); err == nil || !strings.Contains(err.Error(), "Failed to scan backup directory") {
+	if err := Run(context.Background(), &interacttest.Script{}, cfg, "", req); err == nil || !strings.Contains(err.Error(), "can't be read: it doesn't exist") {
 		t.Fatalf("expected scan-error message, got: %v", err)
 	}
 }

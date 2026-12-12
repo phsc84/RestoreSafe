@@ -8,6 +8,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 // ── HID enumeration (SetupDi, configuration manager) ─────────────────────────
@@ -57,7 +59,7 @@ func yubiKeyOf(parent, instanceID string) string {
 func yubicoHIDDevices() ([]hidDevice, error) {
 	set, err := windows.SetupDiGetClassDevsEx(&guidDevInterfaceHID, "", 0, windows.DIGCF_PRESENT|windows.DIGCF_DEVICEINTERFACE, 0, "")
 	if err != nil {
-		return nil, fmt.Errorf("SetupDiGetClassDevsEx: %w", err)
+		return nil, problem.Errorf("The connected devices can't be listed: %w.", err)
 	}
 	defer set.Close()
 

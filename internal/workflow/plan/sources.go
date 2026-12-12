@@ -1,13 +1,13 @@
 package plan
 
 import (
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 // Source is one configured source directory, resolved and checked.
@@ -99,9 +99,9 @@ func assignNamesByGroup(sources []Source, grouped map[string][]int) {
 			if ownerIndex, exists := aliasOwners[backupName]; exists {
 				ownerPath := sources[ownerIndex].Resolved
 				currentPath := sources[index].Resolved
-				errText := fmt.Sprintf("backup name alias collision: %s and %s both resolve to %q; adjust one source path to avoid ambiguity", ownerPath, currentPath, backupName)
-				sources[ownerIndex].Err = errors.New(errText)
-				sources[index].Err = errors.New(errText)
+				err := problem.Errorf("%s and %s would both be backed up as %s.", problem.Path(ownerPath), problem.Path(currentPath), backupName).WithRemedy("Rename one of the two folders.")
+				sources[ownerIndex].Err = err
+				sources[index].Err = err
 				continue
 			}
 

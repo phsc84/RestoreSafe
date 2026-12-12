@@ -19,9 +19,9 @@ func TestConfigPathFromArgs(t *testing.T) {
 		{[]string{"-config=" + custom}, custom, ""},
 		{[]string{"--config=" + custom}, custom, ""},
 		{[]string{"-config=" + `D:\Configs\..\Configs\home.yaml`}, custom, ""},
-		{[]string{"-config", custom}, "", "equals form only"},
-		{[]string{"-config="}, "", "requires an absolute path"},
-		{[]string{"-config=home.yaml"}, "", "requires an absolute path"},
+		{[]string{"-config", custom}, "", "after an equals sign"},
+		{[]string{"-config="}, "", "needs a full path"},
+		{[]string{"-config=home.yaml"}, "", "needs a full path"},
 	}
 	for _, c := range cases {
 		got, err := configPathFromArgs(c.args, exeDir)

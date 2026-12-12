@@ -10,7 +10,6 @@ package restore
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,7 +110,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 		warningCount++
 	}
 
-	o.log.Info("Restore completed successfully.")
+	o.log.Info("Restore completed.")
 	if job.CloseLog(u, o.log) {
 		warningCount++
 	}
@@ -128,7 +127,7 @@ func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporte
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
 		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
-			return fmt.Errorf("Failed to restore directory %q: %w", info.Entry.String(), err)
+			return problem.Errorf("%s wasn't restored: %w.", info.Entry.DirectoryName, err)
 		}
 		skipped += missing
 		return nil
@@ -170,10 +169,10 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		return 0, err
 	}
 	if err := os.MkdirAll(o.restorePath, 0o750); err != nil {
-		return 0, problem.Errorf("Failed to create restore directory: %w.", err).WithRemedy("Check write permissions and use a valid destination path.")
+		return 0, problem.Errorf("The folder %s can't be created: %w.", problem.Path(o.restorePath), err).WithRemedy("Check that its drive is connected and that you may write to it, or choose another destination.")
 	}
 	exists := func(dir string) error {
-		return problem.Errorf("Restore directory already exists: %s.", filepath.ToSlash(dir)).WithRemedy("Choose a different restore destination or rename/delete the existing restore directory.")
+		return problem.Errorf("The folder %s already exists.", problem.Path(dir)).WithRemedy("Choose another destination, or rename or move the folder.")
 	}
 	if _, err := os.Lstat(outDir); err == nil {
 		return 0, exists(outDir)
@@ -182,7 +181,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		if errors.Is(err, os.ErrExist) {
 			return 0, exists(workDir)
 		}
-		return 0, problem.Errorf("Failed to create restore directory: %w.", err).WithRemedy("Check write permissions and use a valid destination path.")
+		return 0, problem.Errorf("The folder %s can't be created: %w.", problem.Path(workDir), err).WithRemedy("Check that its drive is connected and that you may write to it, or choose another destination.")
 	}
 
 	var done atomic.Int64
@@ -195,14 +194,14 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		if ctx.Err() != nil {
 			incomplete = o.log.Warn
 		}
-		incomplete("  The restore of [%s] is INCOMPLETE: %s may contain only part of the backup.", entry.DirectoryName, filepath.ToSlash(workDir))
+		incomplete("  The restore of [%s] is INCOMPLETE: %s may contain only part of the backup.", entry.DirectoryName, problem.Path(workDir))
 		return 0, err
 	}
-	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] successfully restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
+	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	kept := ""
 	if err := renameWhenFree(workDir, outDir); err != nil {
 		kept = workDir
-		o.log.Warn("  [%s] is complete and checked, but its folder couldn't be renamed: %v. Rename %s to %s.", entry.DirectoryName, err, filepath.ToSlash(workDir), filepath.Base(outDir))
+		o.log.Warn("  [%s] is complete and checked, but its folder couldn't be renamed: %v. Rename %s to %s.", entry.DirectoryName, err, problem.Path(workDir), filepath.Base(outDir))
 	}
 	stale := restorepoint.ReportStaleFiles(m, entry.DirectoryName, o.log)
 	skipped := restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log)

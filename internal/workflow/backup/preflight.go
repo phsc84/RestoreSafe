@@ -85,7 +85,7 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files moved or renamed since the full backup; a differential stores them again."))
 	}
 	if freeErr != nil {
-		settings = append(settings, interact.Field("Free space", fmt.Sprintf("unknown (%v)", freeErr)))
+		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", freeErr)))
 	} else {
 		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(freeBytes)))
 	}
@@ -157,7 +157,6 @@ func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEst
 			first = check.err
 		}
 		issue := interact.IssueOf(interact.StatusError, check.code, check.err)
-		issue.Text = strings.TrimPrefix(issue.Text, "Backup preflight failed: ")
 		issues = append(issues, issue)
 	}
 	if targetWarn != "" {
@@ -181,8 +180,8 @@ func validateSourceDirectories(sources []plan.Source) error {
 	return job.ValidatePreflightItems(
 		sources,
 		func(src plan.Source) bool { return src.Err != nil },
-		"Backup preflight failed: %d source directory(s) are invalid or inaccessible.",
-		"Fix the [ERROR] entries above and start backup again.",
+		"One folder can't be backed up.", "%d folders can't be backed up.",
+		"Solve the problems listed, then start the backup again.",
 	)
 }
 
@@ -202,7 +201,7 @@ func validateTargetSpaceForBackup(backupDir string, est spaceEstimate) (warning 
 		return "", nil
 	}
 	if fsx.IsSpaceInsufficient(est.likely, freeBytes) {
-		return "", fmt.Errorf("Backup preflight failed: %w", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes))
+		return "", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes)
 	}
 	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, freeBytes) {
 		return spaceWarning("in the backup directory", est, freeBytes), nil
@@ -250,8 +249,8 @@ func partCountAdvisory(maxPartCount int64) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"Largest source is approaching the %d-part limit (≈ %d parts incl. %d%% overhead margin). Remedy: Increase split_size_mb in config.yaml to keep future backups within the limit.",
-		naming.MaxPartSequence, maxPartCount, partCountSafetyMarginPercent,
+		"The largest folder needs about %d of the %d files one backup can have. Set a larger split_size_mb in config.yaml before it grows further.",
+		maxPartCount, naming.MaxPartSequence,
 	)
 }
 
@@ -279,7 +278,7 @@ func validateBackupPartCount(cfg *config.Config, sources []plan.Source) error {
 
 		estimatedParts := estimatePartCountWithMargin(size, splitSizeBytes)
 		if estimatedParts > naming.MaxPartSequence {
-			return problem.Errorf("Backup preflight failed: %q is approximately %s, which at a split size of %d MB would create about %d part files (incl. %d%% overhead margin) - exceeding the %d-part limit of the backup naming scheme.", source.Resolved, fsx.FormatBytesBinary(uint64(size)), cfg.SplitSizeMB, estimatedParts, partCountSafetyMarginPercent, naming.MaxPartSequence).WithRemedy(fmt.Sprintf("Increase split_size_mb in config.yaml so the backup fits within %d parts, or split the source into smaller backups.", naming.MaxPartSequence))
+			return problem.Errorf("The backup of %s (%s) would need about %d files of %d MB; one backup can have %d.", problem.Path(source.Resolved), fsx.FormatBytesBinary(uint64(size)), estimatedParts, cfg.SplitSizeMB, naming.MaxPartSequence).WithRemedy("Set a larger split_size_mb in config.yaml, or back up its subfolders one by one.")
 		}
 	}
 
@@ -360,7 +359,7 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 		}
 		m, err := archive.MeasureSource(archive.BuildOptions{SourceDir: src.Resolved, ExcludeDirs: []string{backupDir}, Exclude: cfg.ExcludeMatcher}, since)
 		if err != nil {
-			sizes.warnings = append(sizes.warnings, fmt.Sprintf("%s (%v)", src.Resolved, err))
+			sizes.warnings = append(sizes.warnings, problem.Format("%s (%v)", src.Resolved, err))
 			continue
 		}
 		sizes.names = append(sizes.names, name)

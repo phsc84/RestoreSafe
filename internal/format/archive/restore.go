@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -64,7 +63,7 @@ func (r *Restorer) targetPath(rel string) (string, error) {
 	p := filepath.Join(r.destDir, filepath.FromSlash(rel))
 	root := filepath.Clean(r.destDir) + string(os.PathSeparator)
 	if !strings.HasPrefix(filepath.Clean(p)+string(os.PathSeparator), root) {
-		return "", problem.Errorf("Invalid path in backup (path traversal): %q.", rel).WithRemedy("Do not use this backup; use only unmodified, trusted backup files.")
+		return "", problem.Errorf("The backup holds a path that leads out of the restore folder: %s.", problem.Path(rel)).WithRemedy("Don't use this backup; use only unmodified backups from a source you trust.")
 	}
 	return p, nil
 }
@@ -88,7 +87,7 @@ func (r *Restorer) CreateDirectories() error {
 			return err
 		}
 		if err := os.Mkdir(p, 0o750); err != nil {
-			return problem.Errorf("Failed to create directory %q: %w.", p, err).WithRemedy("Check write permissions in the restore destination.")
+			return problem.Errorf("The folder %s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
 		}
 		if err := checkNotReparsePoint(p); err != nil {
 			return err
@@ -115,10 +114,10 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 			return r.checkZeroTail(counted)
 		}
 		if err != nil {
-			return problem.Errorf("Failed to read TAR entry: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		if hdr.Typeflag != tar.TypeReg {
-			return problem.Errorf("Unexpected TAR entry type %q for %q.", hdr.Typeflag, hdr.Name).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data holds %s as something other than a file (type %q).", problem.Path(hdr.Name), hdr.Typeflag).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		entry, action, err := decide(hdr.Name)
 		if err != nil {
@@ -129,21 +128,21 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 				return err
 			}
 			if _, err := io.Copy(io.Discard, tr); err != nil {
-				return fmt.Errorf("Failed to read TAR entry %q: %w", hdr.Name, err)
+				return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(hdr.Name), err)
 			}
 			continue
 		}
 		if entry == nil || entry.Type != manifest.TypeFile || entry.Path != hdr.Name {
-			return fmt.Errorf("Internal error: no manifest entry for %q.", hdr.Name)
+			return problem.Errorf("Internal error: the file list has no entry for %s.", problem.Path(hdr.Name))
 		}
 		if r.done[entry.Path] {
-			return problem.Errorf("File %q appears twice in the backup.", entry.Path).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup holds %s twice.", problem.Path(entry.Path)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		if err := checkOffset(entry, hdr.Name, start); err != nil {
 			return err
 		}
 		if hdr.Size != entry.Size {
-			return problem.Errorf("Size of %q in the backup (%d bytes) does not match the manifest (%d bytes).", entry.Path, hdr.Size, entry.Size).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("%s has %d bytes in the backup, but %d in the backup's file list.", problem.Path(entry.Path), hdr.Size, entry.Size).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		if err := r.extractFile(tr, entry); err != nil {
 			return err
@@ -162,7 +161,7 @@ func checkOffset(e *manifest.Entry, name string, start int64) error {
 	if e == nil || e.Offset == nil || *e.Offset == start {
 		return nil
 	}
-	return problem.Errorf("TAR entry %q starts at byte %d of the backup data, but the manifest places it at byte %d.", name, start, *e.Offset).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+	return problem.Errorf("%s starts at byte %d of the backup data, but at byte %d by the backup's file list.", problem.Path(name), start, *e.Offset).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 }
 
 // checkZeroTail reads the rest of a data section after the end-of-archive
@@ -172,14 +171,14 @@ func (r *Restorer) checkZeroTail(rest io.Reader) error {
 		n, err := rest.Read(r.buf)
 		for _, b := range r.buf[:n] {
 			if b != 0 {
-				return problem.New("The backup data continues after the end of its TAR archive.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+				return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
 			}
 		}
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
-			return fmt.Errorf("Failed to read the end of the backup data: %w", err)
+			return problem.Errorf("The end of the backup data can't be read: %w.", err)
 		}
 	}
 }
@@ -194,7 +193,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	// written, but its content is checked like any other (core spec 5.2.1).
 	if r.verifyOnly || manifest.CheckWindowsName(e.Path) != nil {
 		if _, err := io.CopyBuffer(hasher, content, r.buf); err != nil {
-			return fmt.Errorf("Failed to read %q from the backup: %w", e.Path, err)
+			return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(e.Path), err)
 		}
 		return r.checkHash(e, hasher.Sum(nil))
 	}
@@ -208,7 +207,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
-		return problem.Errorf("Failed to create file %q: %w.", p, err).WithRemedy("Check write permissions in the restore destination.")
+		return problem.Errorf("%s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
 	}
 	var out io.Writer = f
 	if testHookRestoreWriter != nil {
@@ -219,9 +218,9 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	err = nil
 	switch {
 	case copyErr != nil:
-		err = fmt.Errorf("Failed to write file %q: %w", p, copyErr)
+		err = problem.Errorf("%s can't be written: %w.", problem.Path(p), copyErr)
 	case closeErr != nil:
-		err = fmt.Errorf("Failed to close file %q: %w", p, closeErr)
+		err = problem.Errorf("%s can't be written: %w.", problem.Path(p), closeErr)
 	default:
 		err = r.checkHash(e, hasher.Sum(nil))
 	}
@@ -229,7 +228,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		// No file with wrong or missing content stays under its real name
 		// (core spec 7.7).
 		if rmErr := os.Remove(p); rmErr != nil {
-			return errors.Join(err, fmt.Errorf("Failed to delete the incomplete file %q: %w", p, rmErr))
+			return problem.Errorf("%w. The incomplete file can't be deleted either: %w.", err, rmErr)
 		}
 		return err
 	}
@@ -241,7 +240,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 
 func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
 	if hex.EncodeToString(sum) != e.Hash {
-		return problem.Errorf("Content of %q does not match its checksum.", e.Path).WithRemedy("The backup is damaged; use another backup.")
+		return problem.Errorf("The content of %s doesn't match its checksum.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
 	}
 	return nil
 }
@@ -262,7 +261,7 @@ func (r *Restorer) Finish() error {
 	}
 	if len(missing) > 0 {
 		r.failures = missing
-		return problem.Errorf("%d file(s) listed in the manifest were not found in the backup data (first: %q).", len(missing), missing[0]).WithRemedy("The backup is damaged or incomplete; use another backup.")
+		return problem.Errorf("%d file(s) of the backup's file list are missing in its data, the first is %s.", len(missing), problem.Path(missing[0])).WithRemedy("The backup is damaged or incomplete; use another backup.")
 	}
 	if r.verifyOnly {
 		return nil
@@ -388,7 +387,7 @@ func DecideOwn(m *manifest.Manifest) Decide {
 		case ok && e.Void:
 			return nil, ActionSkip, nil
 		default:
-			return nil, ActionSkip, problem.Errorf("Backup data contains %q, which is not in the manifest.", name).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return nil, ActionSkip, problem.Errorf("The backup data holds %s, which isn't in the backup's file list.", problem.Path(name)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 	}
 }

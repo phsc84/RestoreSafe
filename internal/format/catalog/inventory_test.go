@@ -141,7 +141,7 @@ func TestOpenSetRejectsRenamedFiles(t *testing.T) {
 		}
 	}
 	_, err := OpenSet(fx.BackupDir, renamed)
-	if err == nil || !strings.Contains(err.Error(), "does not match the backup header") {
+	if err == nil || !strings.Contains(err.Error(), "were renamed") {
 		t.Fatalf("expected name/header mismatch, got %v", err)
 	}
 	if f := FaultOf(err); f != FaultRenamed {
@@ -184,7 +184,7 @@ func TestOpenSetDetectsMissingMiddlePart(t *testing.T) {
 	if err := os.Remove(parts[1]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := OpenSet(fx.BackupDir, fx.Entry); err == nil || !strings.Contains(err.Error(), "Missing part file 002") {
+	if _, err := OpenSet(fx.BackupDir, fx.Entry); err == nil || !strings.Contains(err.Error(), "Part file 002 is missing") {
 		t.Fatalf("expected missing part error, got %v", err)
 	}
 }

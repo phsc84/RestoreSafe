@@ -19,7 +19,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
 	"regexp"
 	"time"
@@ -136,26 +135,26 @@ func (h *Header) Validate() error {
 		return headerErr("unsupported chunk size %d", h.ChunkSize)
 	}
 	if h.Compression != CompressionNone {
-		return problem.Errorf("Backup uses compression %q, which this RestoreSafe version does not support.", h.Compression).WithRemedy("Use the newer RestoreSafe version that created this backup: https://github.com/phsc84/RestoreSafe/releases")
+		return problem.Errorf("The backup uses the compression %q, which this version of RestoreSafe doesn't know.", h.Compression).WithRemedy("Use the newer RestoreSafe version that created this backup: https://github.com/phsc84/RestoreSafe/releases")
 	}
 	return h.KeySet.Validate()
 }
 
 func headerErr(format string, args ...any) error {
-	return problem.Errorf("Invalid backup header: %s.", fmt.Sprintf(format, args...)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+	return problem.Errorf("The header of the backup is damaged: %s.", problem.Format(format, args...)).WithRemedy("The backup files were damaged or modified. Use another backup, or a copy of these files.")
 }
 
 // Encode validates the header and returns its on-disk bytes.
 func (h *Header) Encode() ([]byte, error) {
 	if err := h.Validate(); err != nil {
-		return nil, fmt.Errorf("Internal error: refusing to write invalid header: %w", err)
+		return nil, problem.Errorf("Internal error: the new backup's header is invalid: %w.", err)
 	}
 	body, err := json.Marshal(h)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to encode backup header: %w", err)
+		return nil, problem.Errorf("Internal error: the backup's header can't be encoded: %w.", err)
 	}
 	if len(body) > maxHeaderJSON {
-		return nil, fmt.Errorf("Backup header too large (%d bytes).", len(body))
+		return nil, problem.Errorf("Internal error: the backup's header is too large (%d bytes).", len(body))
 	}
 	buf := make([]byte, headerPrefixLen, headerPrefixLen+len(body))
 	copy(buf, magicPrefix)
@@ -176,16 +175,16 @@ func HashHeader(encoded []byte) []byte {
 func ReadHeader(r io.Reader) (*Header, []byte, error) {
 	prefix := make([]byte, headerPrefixLen)
 	if _, err := io.ReadFull(r, prefix); err != nil {
-		return nil, nil, problem.Errorf("Failed to read backup header: %w.", err).WithRemedy("Check that the backup file is complete and readable.")
+		return nil, nil, problem.Errorf("The header of the backup can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 	}
 	if string(prefix[:len(magicPrefix)]) != magicPrefix {
-		return nil, nil, problem.New("Invalid file format (not a RestoreSafe backup).").WithRemedy("Select a valid RestoreSafe .enc backup file.")
+		return nil, nil, problem.New("The file isn't a RestoreSafe backup.").WithRemedy("It was damaged or comes from another program. Use another backup, or a copy of this file.")
 	}
 	if version := prefix[6]; version != FormatVersion {
 		if version < FormatVersion {
-			return nil, nil, problem.Errorf("Backup was created by RestoreSafe 1.x (backup format %d) and cannot be read by RestoreSafe 2.", version).WithRemedy("Restore it with RestoreSafe 1.0.2: https://github.com/phsc84/RestoreSafe/releases")
+			return nil, nil, problem.Errorf("The backup was made with RestoreSafe 1.x (backup format %d); RestoreSafe 2 can't read it.", version).WithRemedy("Restore it with RestoreSafe 1.0.2: https://github.com/phsc84/RestoreSafe/releases")
 		}
-		return nil, nil, problem.Errorf("Backup format %d is newer than this RestoreSafe version supports (format %d).", version, FormatVersion).WithRemedy("Use the newer RestoreSafe version that created this backup: https://github.com/phsc84/RestoreSafe/releases")
+		return nil, nil, problem.Errorf("The backup was made with a newer version of RestoreSafe (backup format %d; this version reads format %d).", version, FormatVersion).WithRemedy("Use the newer RestoreSafe version that created this backup: https://github.com/phsc84/RestoreSafe/releases")
 	}
 	if prefix[7] != 0 {
 		return nil, nil, headerErr("reserved byte is not zero")
@@ -196,7 +195,7 @@ func ReadHeader(r io.Reader) (*Header, []byte, error) {
 	}
 	body := make([]byte, length)
 	if _, err := io.ReadFull(r, body); err != nil {
-		return nil, nil, problem.Errorf("Failed to read backup header: %w.", err).WithRemedy("Check that the backup file is complete and readable.")
+		return nil, nil, problem.Errorf("The header of the backup can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 	}
 
 	var h Header

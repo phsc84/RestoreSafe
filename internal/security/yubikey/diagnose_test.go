@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/phsc84/restoresafe/internal/problem"
 	"golang.org/x/sys/windows"
+
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 // stubDiagnose replaces what Diagnose reads from Windows for one test.
@@ -132,14 +133,14 @@ func TestDiagnoseReportsAnEnumerationError(t *testing.T) {
 
 func TestDiagnoseReportsWhatWindowsLacks(t *testing.T) {
 	stubDiagnose(t, nil, nil, 0, errors.New("The specified module could not be found."))
-	if d := Diagnose(); d.APIErr == nil || !strings.Contains(d.APIErr.Error(), "webauthn.dll not available") || !strings.Contains(d.APIErr.Error(), "22H2") {
+	if d := Diagnose(); d.APIErr == nil || !strings.Contains(d.APIErr.Error(), "webauthn.dll is missing") || !strings.Contains(d.APIErr.Error(), "22H2") {
 		t.Fatalf("missing: %v", d.APIErr)
 	}
 	stubDiagnose(t, nil, nil, 3, nil)
-	if d := Diagnose(); d.APIErr == nil || !strings.Contains(d.APIErr.Error(), "version 3 is too old") || d.APIVersion != 3 {
+	if d := Diagnose(); d.APIErr == nil || !strings.Contains(d.APIErr.Error(), "WebAuthn version 3") || d.APIVersion != 3 {
 		t.Fatalf("too old: %v", d.APIErr)
 	}
-	if err := CheckConnected(); err == nil || !strings.Contains(err.Error(), "too old") {
+	if err := CheckConnected(); err == nil || !strings.Contains(err.Error(), "is too old for") {
 		t.Fatalf("CheckConnected must report the same error, got %v", err)
 	}
 }
@@ -163,7 +164,7 @@ func TestFormatRevision(t *testing.T) {
 
 func TestHRESULTErrorSurvivesTheWrapping(t *testing.T) {
 	cause := problem.Errorf("%w.", &HRESULTError{Op: "WebAuthNAuthenticatorGetAssertion", Code: hresultNTEUserCancelled}).WithRemedy("Ensure a YubiKey registered for this backup is connected.")
-	if !strings.HasPrefix(cause.Error(), "WebAuthNAuthenticatorGetAssertion: HRESULT 0x80090036.") {
+	if !strings.HasPrefix(cause.Error(), "The Windows Security prompt was cancelled") {
 		t.Fatalf("text: %q", cause.Error())
 	}
 	stubWebAuthn(t, nil, func(_, _ []byte) ([]byte, error) { return nil, cause })

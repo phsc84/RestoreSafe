@@ -2,7 +2,6 @@ package restorepoint
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"sync/atomic"
 
@@ -35,9 +34,9 @@ func (r *recordingWriter) Write(p []byte) (int, error) {
 // forever writing to a consumer that has stopped reading. When both sides
 // fail, the error of the side that failed first is reported.
 func (rd reading) decrypt(ctx context.Context, set *container.Set, keys *container.SectionKeys, consume func(io.Reader) error) error {
-	verb, failure := "decrypted", "Extraction"
+	verb := "decrypted"
 	if rd.verifyOnly {
-		verb, failure = "verified", "Verification"
+		verb = "verified"
 	}
 	done := rd.out.Done
 	var outBytes atomic.Int64
@@ -60,10 +59,7 @@ func (rd reading) decrypt(ctx context.Context, set *container.Set, keys *contain
 	decErr := <-decErrCh
 
 	if consumeErr != nil && (decErr == nil || rw.failed.Load()) {
-		return fmt.Errorf("%s failed: %w", failure, consumeErr)
+		return consumeErr
 	}
-	if decErr != nil {
-		return fmt.Errorf("Decryption failed: %w", decErr)
-	}
-	return nil
+	return decErr
 }

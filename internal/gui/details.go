@@ -1,9 +1,6 @@
 package gui
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +8,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -118,14 +116,9 @@ func readLog(path, live string) (string, error) {
 	return b.String(), nil
 }
 
-// cannotOpen words a file that couldn't be opened: its path once, in the
-// Windows form, and the reason without the path that Go's error repeats.
+// cannotOpen words a file that couldn't be opened.
 func cannotOpen(path string, err error) string {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
-		err = pe.Err
-	}
-	return fmt.Sprintf("Cannot open %s: %v", filepath.FromSlash(path), err)
+	return problem.Format("%s can't be opened: %v.", problem.Path(path), err)
 }
 
 // showViewer shows a read-only rich edit that fill fills, modal to owner,
