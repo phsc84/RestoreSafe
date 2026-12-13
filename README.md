@@ -110,7 +110,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    Optional, for checking that the download is unchanged: download `SHA256SUMS.txt` of the same release into the same folder as the ZIP and run this in PowerShell there (it prints `True`):
 
    ```powershell
-   (Get-FileHash .\RestoreSafe-2.0.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+   (Get-FileHash .\RestoreSafe-2.2.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
    ```
 2. Rename `config-SAMPLE.yaml` to `config.yaml`.
 

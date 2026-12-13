@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-10-18; baseline measured 2026-10-18; reviewed 2026-10-24: the size of the code and SPEC-refactoring 5.1, 5.2 and 5.4 to 5.7 (sections 6 to 11); section 5 reviewed 2026-10-25 (section 12); 5.3 Performance postponed; phases proposed |
+| Status | **Done 2026-12-13**, closed with 2.2.0: every item done, result in section 2, the rest under "Carried over". Prepared 2026-10-18; baseline measured 2026-10-18; reviewed 2026-10-24: the size of the code and SPEC-refactoring 5.1, 5.2 and 5.4 to 5.7 (sections 6 to 11); section 5 reviewed 2026-10-25 (section 12); 5.3 Performance postponed; phases proposed |
 | Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
 | Previous round | The round after 2.0.0 (RF-40, RF-65 to RF-97), done 2026-10-15; its plan is in git history (`git show v2.1.0:docs/PLAN-refactoring.md`). The round of 2.0 (RF-1 to RF-64): `git show v2.0.0:docs/PLAN-refactoring.md` |
 | Baseline | `dev` at `139ab93` (2.1.0 is `735395c`; since then only `tools/ci` changed in Go) |
@@ -57,29 +57,31 @@ New items start at RF-98 (IDs count on across rounds, SPEC-refactoring section 1
 
 The first two columns are the results of the previous rounds. The column of this round was measured on `139ab93` (SPEC-refactoring section 4): the CI measures from run 39147764145, the rest locally. Throughput ran in `sandbox\bench` on the SSD and on `M:\RestoreSafe-test`, nothing else running. On the SSD, the code was compared with `7dc1742`, the previous round's result, not with `v2.1.0`: since `v2.1.0` only `tools/ci` changed, so that comparison would measure the same code twice. Backup is within the machine's own variance; restore is 6 % lower in both rounds, which the review looks at when it profiles restore (SPEC-refactoring 5.3).
 
-| Measure | Round of 2.0, result (2026-10-09, `a5986bb`) | Round after 2.0.0, result (2026-10-15, `7dc1742`) | This round, start |
-|---|---|---|---|
-| Tracked files / Go lines | 337 / 44,303 | 376 / 47,720 | 390 / 50,789 |
-| Go toolchain | go 1.27.2 | go 1.27.2 (the current release) | go 1.27.2 (the current release) |
-| Dependency updates | not recorded | none for a direct dependency or tool | none for a direct dependency (`x/crypto` 0.58.0, `x/sys` 0.49.0, `yaml` 3.0.5) or tool (staticcheck 0.8.2, govulncheck 1.9.0, `x/tools` 0.52.0, goversioninfo 1.7.0); updates only for modules in the graph, not in `go.mod` (testify, go-spew, goldmark, `x/exp`, `renameio`) |
-| `go vet`, `gofmt -l` | nothing reported | nothing reported | nothing reported; `go mod tidy -diff` too (in CI since 2026-10-18) |
-| staticcheck | nothing reported | nothing reported | nothing reported |
-| `deadcode -test` | nothing reported | nothing reported; fails CI since RF-86 | nothing reported |
-| `deadcode` (without `-test`) | not measured | nothing outside the test-support packages; fails CI since RF-86 | nothing outside the test-support packages |
-| `govulncheck` | 0 called, 0 imported; 1 required-only (`x/crypto/openpgp`) | unchanged: 1 required-only, GO-2026-5932 | unchanged: 1 required-only, GO-2026-5932 (`x/crypto` 0.58.0, no fix) |
-| `go test ./...` | passes, including the 2.0.0 format fixtures | passes, 610 tests; slowest packages `container` 56 s, `e2e` 26 s, `health` 17 s; the whole run 73 s on a slow day of the machine (50 s the day before) | passes, 637 tests (801 with subtests; `7dc1742` counted the same way today: 601 and 758); slowest packages `container` 45 s, `backup` 35 s, `e2e` 22 s, `gui/view` 18 s; the whole run 62 s |
-| Race, fuzzing | pass in CI | pass in CI (run 38767528308 on `7dc1742`) | pass in CI (run 39147764145 on `139ab93`), 11 fuzz targets |
-| Markers (`TODO`, `FIXME`, `XXX`, `HACK`) | none | none | none |
-| CI | check, tests with coverage floors, race, fuzzing, GUI smoke test | the same five jobs, each one run of `tools/ci` (RF-87), with annotations per failure; about 7 min 20 s, fuzzing the longest; a pre-push hook runs `fast` | the same five jobs, once per commit (on push only); 7 min 20 s, fuzzing 7 min 20 s, race 2 min 15 s, test 2 min, static 1 min 50 s, gui 1 min 10 s |
-| Coverage, total | 54.5 % | 56.6 %, every package at its target | 57.3 % in CI (57.6 % locally, with a YubiKey plugged in), every package at its floor |
-| Largest production files | `yubikey/fido2.go` 908, `gui/view/strings.go` 516, `archive/build.go` 504 | `archive/build.go` 554, `gui/view/strings.go` 516, `gui/win32/listview.go` 487 | `gui/view/strings.go` 659, `archive/build.go` 554, `gui/view/createpage.go` 493, `gui/win32/listview.go` 487, `gui/view/result.go` 485 |
-| Throughput, SSD (backup / restore) | 329–338 / 255 MiB/s | 217–254 / 144–150 MiB/s, alternating with `v2.0.0` at 252–254 / 142–150 on the same day | 266–315 / 148–176 MiB/s, alternating with `7dc1742` at 231–306 / 157–188 on the same data (two rounds, median of 3 runs each; restore 6 % lower than `7dc1742` in both rounds, under the 10 % of SPEC-refactoring 5.3) |
-| Throughput, network share (backup / restore) | 29.3 / 56.9 MiB/s | 22.5 / 33.4 MiB/s (one backup run of three took 266 s instead of 75 s) | 26.6 / 54.6 MiB/s (runs within 3 %; `dev` only, as in the previous round) |
-| Docs index | complete | complete, with SPEC-ci | complete; `PLAN-yubikey-page.md` deleted after its release |
+| Measure | Round of 2.0, result (2026-10-09, `a5986bb`) | Round after 2.0.0, result (2026-10-15, `7dc1742`) | This round, start | This round, result (2026-12-13, `44c344e`) |
+|---|---|---|---|---|
+| Tracked files / Go lines | 337 / 44,303 | 376 / 47,720 | 390 / 50,789 | 440 / 57,768 (with the features of 2.2.0 and their tests, and `tools/visualdiff`) |
+| Go toolchain | go 1.27.2 | go 1.27.2 (the current release) | go 1.27.2 (the current release) | go 1.27.5 (the current release) |
+| Dependency updates | not recorded | none for a direct dependency or tool | none for a direct dependency (`x/crypto` 0.58.0, `x/sys` 0.49.0, `yaml` 3.0.5) or tool (staticcheck 0.8.2, govulncheck 1.9.0, `x/tools` 0.52.0, goversioninfo 1.7.0); updates only for modules in the graph, not in `go.mod` (testify, go-spew, goldmark, `x/exp`, `renameio`) | none for a direct dependency (`yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0) or for staticcheck and goversioninfo; tools `x/vuln` 1.10.0 → 1.11.0 and `x/tools` 0.53.0 → 0.54.0 available (carried over) |
+| `go vet`, `gofmt -l` | nothing reported | nothing reported | nothing reported; `go mod tidy -diff` too (in CI since 2026-10-18) | nothing reported; `go mod tidy -diff` too |
+| staticcheck | nothing reported | nothing reported | nothing reported | nothing reported |
+| `deadcode -test` | nothing reported | nothing reported; fails CI since RF-86 | nothing reported | nothing reported |
+| `deadcode` (without `-test`) | not measured | nothing outside the test-support packages; fails CI since RF-86 | nothing outside the test-support packages | nothing outside the test-support packages |
+| `govulncheck` | 0 called, 0 imported; 1 required-only (`x/crypto/openpgp`) | unchanged: 1 required-only, GO-2026-5932 | unchanged: 1 required-only, GO-2026-5932 (`x/crypto` 0.58.0, no fix) | nothing called or imported (the `static` job passes) |
+| `go test ./...` | passes, including the 2.0.0 format fixtures | passes, 610 tests; slowest packages `container` 56 s, `e2e` 26 s, `health` 17 s; the whole run 73 s on a slow day of the machine (50 s the day before) | passes, 637 tests (801 with subtests; `7dc1742` counted the same way today: 601 and 758); slowest packages `container` 45 s, `backup` 35 s, `e2e` 22 s, `gui/view` 18 s; the whole run 62 s | passes, 736 tests (945 with subtests), including the 2.0.0 format fixtures; slowest packages `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s |
+| Race, fuzzing | pass in CI | pass in CI (run 38767528308 on `7dc1742`) | pass in CI (run 39147764145 on `139ab93`), 11 fuzz targets | pass in CI (run 49092383443 on `44c344e`), 13 fuzz targets |
+| Markers (`TODO`, `FIXME`, `XXX`, `HACK`) | none | none | none | none |
+| CI | check, tests with coverage floors, race, fuzzing, GUI smoke test | the same five jobs, each one run of `tools/ci` (RF-87), with annotations per failure; about 7 min 20 s, fuzzing the longest; a pre-push hook runs `fast` | the same five jobs, once per commit (on push only); 7 min 20 s, fuzzing 7 min 20 s, race 2 min 15 s, test 2 min, static 1 min 50 s, gui 1 min 10 s | the same five jobs; 8 min 10 s, fuzzing 8 min 10 s, race 2 min 15 s, test 1 min 55 s, static 1 min 45 s, gui 1 min 35 s |
+| Coverage, total | 54.5 % | 56.6 %, every package at its target | 57.3 % in CI (57.6 % locally, with a YubiKey plugged in), every package at its floor | 59.9 % in CI (60.3 % locally), every package at its floor |
+| Largest production files | `yubikey/fido2.go` 908, `gui/view/strings.go` 516, `archive/build.go` 504 | `archive/build.go` 554, `gui/view/strings.go` 516, `gui/win32/listview.go` 487 | `gui/view/strings.go` 659, `archive/build.go` 554, `gui/view/createpage.go` 493, `gui/win32/listview.go` 487, `gui/view/result.go` 485 | `gui/view/strings.go` 690, `archive/build.go` 616, `gui/view/createpage.go` 534, `backup/preflight.go` 533, `gui/view/result.go` 529 |
+| Throughput, SSD (backup / restore) | 329–338 / 255 MiB/s | 217–254 / 144–150 MiB/s, alternating with `v2.0.0` at 252–254 / 142–150 on the same day | 266–315 / 148–176 MiB/s, alternating with `7dc1742` at 231–306 / 157–188 on the same data (two rounds, median of 3 runs each; restore 6 % lower than `7dc1742` in both rounds, under the 10 % of SPEC-refactoring 5.3) | 300–341 / 175–185 MiB/s, alternating with `v2.1.0` at 329–332 / 167–185 on the same data (two rounds, median of 3 runs each): no difference beyond the machine's variance |
+| Throughput, network share (backup / restore) | 29.3 / 56.9 MiB/s | 22.5 / 33.4 MiB/s (one backup run of three took 266 s instead of 75 s) | 26.6 / 54.6 MiB/s (runs within 3 %; `dev` only, as in the previous round) | 29.6 / 55.9 MiB/s |
+| Docs index | complete | complete, with SPEC-ci | complete; `PLAN-yubikey-page.md` deleted after its release | complete |
 
 Coverage by package at the result of the previous round (CI run of `7dc1742`): cryptox 94.1, recovery 98.5, yubikey 62.3; config 92.6, logging 91.8, problem 100; manifest 92.4, naming 92.5, container 85.5, setwriter 85.2, catalog 94.0, archive 86.8; fsx 92.9; health 95.1, plan 93.3, restorepoint 90.9, unlock 87.4, job 90.8, backup 85.7, restore 90.3, interact 100, verify 93.9; gui/view 91.0, gui/flow 95.8, gui/widget 85.2; tools/ci/check 98.4.
 
 Coverage by package at the start of this round (CI run of `139ab93`): cryptox 94.1, recovery 98.5, yubikey 61.3; config 94.0, logging 91.8, problem 100; manifest 92.4, naming 92.5, container 85.7, setwriter 85.2, catalog 94.0, archive 86.8; fsx 92.9; health 95.5, plan 93.3, restorepoint 90.9, unlock 89.5, job 90.8, backup 86.9, restore 90.3, interact 100, verify 93.9, keycheck 100 (new); gui/view 92.7, gui/flow 95.9, gui/widget 86.4, gui/win32 10.4, gui 1.8; cmd/restoresafe 33.3; tools/ci/check 98.4.
+
+Coverage by package at the result of this round (CI run of `44c344e`): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 95.3, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.0, archive 86.8; fsx 92.8; health 95.6, plan 93.3, restorepoint 91.5, unlock 91.6, job 91.5, backup 88.6, restore 92.8, interact 100, verify 97.2, keycheck 100; gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 11.8, gui 5.0; cmd/restoresafe 33.3; tools/ci/check 98.4, tools/visualdiff/compare 89.7 (new).
 
 ## 3. Constraints
 
@@ -390,3 +392,12 @@ Each phase ends with the baseline commands of SPEC-refactoring section 4 and the
 - The inputs of sections 4 and 5 that are no item yet are an item, dropped with a reason, or carried over.
 
 ## Carried over (filled in when the round closes)
+
+For the round after 2.2.0. None of these is an item yet; the next round's review decides.
+
+- **SPEC-refactoring 5.3 Performance** was postponed by the owner (2026-10-24) and not looked at in this round. Throughput at the close is that of 2.1.0 (section 2).
+- **Files over 500 lines** (SPEC-refactoring 5.1): `archive/build.go` 616 (554 at the start; the walk, `tarBuilder` and its methods, could go to a file of its own), `gui/view/createpage.go` 534, `backup/preflight.go` 533, `gui/view/result.go` 529, `backup/workflow.go` 506. `gui/view/strings.go` (690) holds only texts.
+- **Retention after a failed verification has no test of its own** (RF-123): it needs a set that is damaged between writing and verifying.
+- **Tool updates:** `golang.org/x/vuln` 1.11.0 and `golang.org/x/tools` 0.54.0, not taken on the day of the release.
+
+Not carried over: the follow-ups of section 5.1 without an item are in [PLAN-spec-followups.md](PLAN-spec-followups.md), the GUI test automation in [SPEC-gui-automation.md](SPEC-gui-automation.md); both are work of their own.

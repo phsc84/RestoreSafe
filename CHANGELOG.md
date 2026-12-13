@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.2.0] - 2026-12-13
 
 ### Security
 - New keys make guessing your password much more expensive: each guess now needs 4 GB of memory instead of 512 MB, with 2 passes instead of 3 (`argon2` in `config.yaml`). Unlocking takes 5 to 7 seconds on an ordinary PC, creating new keys up to half a minute, and both need a PC with 8 GB of memory or more. Your current keys stay as they are and all older backups still open; Create backup tells you when your keys are weaker than new ones would be, and **New keys + full backup…** creates stronger ones. Most `config.yaml` files still hold the old values (`time: 3`, `memory_mb: 512`, `threads: 4`), because they were in `config-SAMPLE.yaml`: RestoreSafe warns about them until you raise `memory_mb` to 4096, or remove the `argon2` block and let RestoreSafe add it with the new values at its next start. Backups with the new default keys can also be restored with RestoreSafe 2.0 and 2.1.
@@ -20,7 +20,6 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - "Never reset your YubiKey" on Create backup is shown as information, no longer as a warning: there is nothing to fix.
 - Messages are easier to read, in the window and in the log: an error names the folder or file once, as Windows writes the path, and says in plain words what happened and what to do, for example "Docs wasn't backed up: the folder D:\Docs doesn't exist any more. If you moved or renamed it, change source_directories in config.yaml". Before, such a message repeated the path up to three times, named functions of Windows and chained "failed" several times. The log adds the number of the Windows error. Scripts that search the logs for the old wording need a change.
 - The `argon2` settings are no longer capped or refused at start. `memory_mb` can be up to 32768 and `time` can be 1; a value that new keys shouldn't have is used with a warning, and one that isn't possible stops only a backup that creates new keys, never a restore. If your file says more than 4096 for `memory_mb`, which earlier versions lowered to 4096, it now takes effect with the next new keys. Backups whose keys use more than 4096 or one pass need this version or later to restore.
-
 - A changed `config.yaml` is used without **Reload** or **Refresh**: RestoreSafe reads it again when you return to its window and before a backup, restore or verification. Before, **Back up now…** planned with the settings read last, so a backup could go to the previous backup directory or miss a folder you had just added. When you save a change while the Create backup window is open, the window updates its plan. While the file has an error, no backup starts, and Create backup shows the error.
 - While the Create backup window is open, the main window behind it stands still. Before, its progress bar moved as if the backup had already started.
 - When your keys have other `argon2` settings than `config.yaml`, the Create backup window says that the keys keep their own, and **Show details** lists those. Before, it listed the settings of the file, which count only for new keys.
