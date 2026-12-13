@@ -9,8 +9,9 @@
 #   ST-2  Reload after a valid change updates Settings; after an invalid one,
 #         Settings shows the error and keeps the previous values, and Create
 #         backup shows that config.yaml can't be loaded. A change without
-#         Reload: Back up now plans with the changed file; a file that
-#         doesn't load opens no plan.
+#         Reload: Back up now plans with the changed file; Start in a plan
+#         that is older than the file plans again; a file that doesn't load
+#         opens no plan.
 # config.yaml is changed for ST-2 and put back as it was.
 #
 # .\Check-Interactions.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml `
@@ -181,6 +182,16 @@ try {
   $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" } | Select-Object -First 1 } 120 "the plan's heading"
   Snap $plan "changed-directory"
   Check "ST-2" ($heading -like "*other-backup-directory*") "changed without Reload: $heading"
+
+  # The file changes while the plan is open: Start must not back up with it.
+  Wait-Until { Find-Control $plan PlanStart -Enabled } 120 "Start" | Out-Null
+  [IO.File]::WriteAllBytes($Config, $originalBytes)
+  Click-Control $plan PlanStart
+  $old = $plan
+  $plan = Wait-Until { Find-Window $p.Id "RestoreSafePlan" | Where-Object { $_ -ne $old } } 60 "a new Create backup window"
+  $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" } | Select-Object -First 1 } 120 "the plan's heading"
+  $written = @(Get-ChildItem -Recurse -Filter *.enc $other).Count
+  Check "ST-2" ($heading -notlike "*other-backup-directory*" -and $written -eq 0) "changed while the plan is open, then Start: planned again: $heading"
   Click-Control $plan PlanCancel
   Wait-Until { -not (Find-Window $p.Id "RestoreSafePlan") } 20 "Create backup window closed" | Out-Null
 

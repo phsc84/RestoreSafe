@@ -142,10 +142,12 @@ func (p *planDialog) command(id uint16) {
 		if p.answer == nil {
 			return
 		}
-		answer := p.takeAnswer()
-		p.close()
-		a.runStarted()
-		answer(interact.BackupAsPlanned, nil)
+		p.ifCurrent(func() {
+			answer := p.takeAnswer()
+			p.close()
+			a.runStarted()
+			answer(interact.BackupAsPlanned, nil)
+		})
 	case idPlanFull:
 		if p.answer == nil {
 			return
@@ -179,6 +181,27 @@ func (p *planDialog) command(id uint16) {
 		p.showRemoves = !p.showRemoves
 		p.build(false)
 	}
+}
+
+// ifCurrent calls then when the plan follows the configuration in the file
+// (GUI spec ST-2). When the file has changed, it ends this backup, which has
+// written nothing yet, and plans it again. Neither happens once the plan was
+// answered, or while a dialog is open over it: Start looks again.
+func (p *planDialog) ifCurrent(then func()) {
+	a := p.a
+	a.statConfig(func(changed bool) {
+		if a.plan != p || p.answer == nil || !win32.IsEnabled(p.win.hwnd) {
+			return
+		}
+		if !changed {
+			then()
+			return
+		}
+		a.replan = true
+		answer := p.takeAnswer()
+		p.close()
+		answer(interact.BackupCancel, nil)
+	})
 }
 
 // takeAnswer returns the pending answer and forgets it, so it is given once.

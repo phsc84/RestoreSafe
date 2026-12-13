@@ -190,7 +190,12 @@ func (a *app) onWorkerDone() {
 		a.useConfig(cfg)
 	}
 	// What changed in the file during the operation counts from now on.
-	a.followConfig()
+	if a.replan {
+		a.replan = false
+		a.backUp()
+	} else {
+		a.followConfig()
+	}
 	a.offerPostponedUpdate()
 	if run := a.machine.Current(); run.Op == flow.OpRestore && a.restore != nil && a.restore.workerDone() {
 		// The restore ended before it started; the Restore backup window shows why.

@@ -26,7 +26,7 @@ const (
 	heroReloadTitle        = "config.yaml can't be loaded"
 	heroYubiKeys           = "More than one YubiKey is connected"
 	heroYubiKeysLine       = "A backup would register or ask the one you touch. Connect only the YubiKey you back up with."
-	heroReloadLine         = "RestoreSafe keeps using the previous settings. Fix config.yaml, then click Refresh. %s"
+	heroReloadLine         = "RestoreSafe keeps using the previous settings until you fix config.yaml. %s"
 	heroDirUnreachable     = "The backup directory isn't reachable"
 	heroDirUnreachLine     = "%s doesn't respond. Check the drive or the network connection."
 	heroDirNotWritable     = "RestoreSafe can't write to the backup directory"

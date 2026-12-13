@@ -137,12 +137,7 @@ func (a *app) do(action view.Action) {
 	switch action {
 	case view.ActionBackUp:
 		if a.snapshot != nil && !a.snapshot.Check.BlocksBackup() {
-			a.withCurrentConfig(func(ok bool) {
-				// A file that doesn't load: the hero says so.
-				if ok {
-					a.startOperation(opRequest{op: flow.OpBackup})
-				}
-			})
+			a.backUp()
 		}
 	case view.ActionRestore:
 		b := a.shell.restore
@@ -196,6 +191,16 @@ func (a *app) do(action view.Action) {
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
 	}
+}
+
+// backUp plans a backup with the configuration in the file. With a file that
+// doesn't load, the hero says so and nothing starts.
+func (a *app) backUp() {
+	a.withCurrentConfig(func(ok bool) {
+		if ok {
+			a.startOperation(opRequest{op: flow.OpBackup})
+		}
+	})
 }
 
 // withSameBackups calls then with the configuration in the file, for an

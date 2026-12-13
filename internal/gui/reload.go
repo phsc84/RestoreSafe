@@ -95,16 +95,13 @@ func (a *app) reloadDone() {
 // configStat is the stamp of the configuration file and what waits for it.
 type configStat struct {
 	stamp config.Stamp
-	then  func(ok bool)
+	then  func(changed bool)
 }
 
-// withCurrentConfig calls then once the configuration in use is the one in
-// the file (GUI spec ST-2): right away when the file is unchanged since it
-// was read, else after reading it again. ok is false when the file doesn't
-// load, and the previous configuration stays in use. The file is looked at
-// on a worker goroutine: it can be on an unreachable network drive. While an
-// operation runs, nothing is read again.
-func (a *app) withCurrentConfig(then func(ok bool)) {
+// statConfig calls then with whether the configuration file has changed
+// since it was read. The file is looked at on a worker goroutine: it can be
+// on an unreachable network drive.
+func (a *app) statConfig(then func(changed bool)) {
 	path := a.opts.ConfigPath
 	go func() {
 		s := configStat{stamp: config.StampOf(path), then: then}
@@ -115,22 +112,33 @@ func (a *app) withCurrentConfig(then func(ok bool)) {
 	}()
 }
 
-// configStatDone continues withCurrentConfig with the stamp of the file.
+// configStatDone continues statConfig with the stamp of the file.
 func (a *app) configStatDone() {
 	a.mu.Lock()
 	stats := a.pendingStats
 	a.pendingStats = nil
 	a.mu.Unlock()
 	for _, s := range stats {
-		if !a.reloading && s.stamp != a.configStamp {
+		s.then(s.stamp != a.configStamp)
+	}
+}
+
+// withCurrentConfig calls then once the configuration in use is the one in
+// the file (GUI spec ST-2): right away when the file is unchanged since it
+// was read, else after reading it again. ok is false when the file doesn't
+// load, and the previous configuration stays in use. While an operation
+// runs, nothing is read again.
+func (a *app) withCurrentConfig(then func(ok bool)) {
+	a.statConfig(func(changed bool) {
+		if changed && !a.reloading {
 			a.reload()
 		}
 		if a.reloading {
-			a.afterReload = append(a.afterReload, s.then)
-			continue
+			a.afterReload = append(a.afterReload, then)
+			return
 		}
-		s.then(a.reloadErr == nil)
-	}
+		then(a.reloadErr == nil)
+	})
 }
 
 // resumeAfterReload continues what waited for the reload. It looks at the
@@ -144,13 +152,16 @@ func (a *app) resumeAfterReload() {
 }
 
 // followConfig reads the configuration file again when it has changed and
-// nothing uses the configuration: no operation and no window that shows a
-// part of it.
+// nothing uses the configuration: no operation and no Restore backup window.
+// A backup that still shows its plan is planned again.
 func (a *app) followConfig() {
-	if a.snapshot == nil || a.run != nil || a.restore != nil {
-		return
+	switch {
+	case a.snapshot == nil || a.restore != nil:
+	case a.run == nil:
+		a.withCurrentConfig(func(bool) {})
+	case a.plan != nil:
+		a.plan.ifCurrent(func() {})
 	}
-	a.withCurrentConfig(func(bool) {})
 }
 
 // useConfig swaps the configuration and checks the backups with it.

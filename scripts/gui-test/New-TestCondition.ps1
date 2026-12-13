@@ -31,8 +31,12 @@ $text = $text -replace '(?m)^backup_directory:.*$', ('backup_directory: "' + ($b
 # condition creates keys.
 $text = $text -replace '(?m)^argon2:[^\n]*\n(?:[ \t]+[^\n]*(?:\n|$))*', ''
 
-# The newest run's log and the sets it wrote (from its set facts).
-function Newest-Log { Get-ChildItem $backups -Filter "*.log" | Sort-Object LastWriteTime | Select-Object -Last 1 }
+# The newest log of a run that wrote sets, and those sets (from its set
+# facts). A cancelled plan leaves a log too, without facts.
+function Newest-Log {
+  Get-ChildItem $backups -Filter "*.log" | Where-Object { Select-String -Path $_.FullName -Pattern '"kind":"set"' -Quiet } |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+}
 function Sets-Of($log) {
   Select-String -Path $log.FullName -Pattern '"kind":"set".*"set":"([^"]+)"' | ForEach-Object { $_.Matches[0].Groups[1].Value }
 }
