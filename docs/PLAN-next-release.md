@@ -40,6 +40,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Open |
+| SF-20 | P2 | Every dependency and tool up to date | Small | Open |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
 
@@ -55,7 +56,7 @@ P2: a backup or restore can be worse than the user believes. P3: rare, or only a
 6. **SF-17**, after SF-10, with its section in the specs first.
 7. **SF-18**, on its own: it changes three pages, the screenshots and the scripts.
 
-**SF-19** is small and protects from losing a code: it can go first.
+**SF-19** is small and protects from losing a code: it can go first. **SF-20** goes before everything else, so the items are tested with the new tools, and is checked once more right before the release.
 
 Before the work starts, compare the living specs with the code once more: this list holds the follow-ups the review wrote down, and doesn't prove that there are no others.
 
@@ -135,6 +136,10 @@ Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with it
 Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Decided by the owner, 2026-12-13: only this line. No countdown, which would name a limit that doesn't exist, and no extra time after **Continue**, which would leave the code readable for other programs longer.
 Acceptance: a `gui/view` test for the text; GUI figure 9.3 and 13.3 and checklist row CR-2. **Owner:** copy, read, paste, **Continue**.
 
+**SF-20 (P2) Every dependency and tool up to date.** Evidence (`go list -m -u all`, 2026-12-13): `golang.org/x/vuln` (govulncheck) 1.10.0, 1.11.0 is out; `golang.org/x/tools` (deadcode) 0.53.0, 0.54.0 is out; with them `x/exp/typeparams` and `x/telemetry`. Current: Go 1.27.5, `yaml/v4`, `x/crypto`, `x/sys`, staticcheck, goversioninfo, and the major versions of the GitHub actions.
+Change: `go get -u ./...`, `go get tool`, `go mod tidy` (GUIDE-development section 9), and fix what the new tools report. Once more right before the release, with the Go version and the GitHub actions, since more updates will be out by then.
+Acceptance: `go list -m -u all` shows no update for a module in `go.mod`, or the plan says why one is left out; CI is green. A CHANGELOG entry only for what is built into `RestoreSafe.exe`.
+
 # Part B: Refactoring round
 
 The review has not started. It runs after the features, so it also covers their code, or before them where an item makes a feature easier.
@@ -168,7 +173,6 @@ None of these is an item yet; the review decides.
 - **SPEC-refactoring 5.3 Performance** wasn't looked at in the previous round. Nothing points to a problem. The development machine varies by a third from day to day, so compare only in alternating runs with `v2.2.0`.
 - **Files over 500 lines:** `archive/build.go` 616 (the walk, `tarBuilder` and its methods, could go to a file of its own), `gui/view/createpage.go` 534, `backup/preflight.go` 533, `gui/view/result.go` 529, `backup/workflow.go` 506. `gui/view/strings.go` (690) holds only texts.
 - **Retention after a failed verification has no test of its own:** it needs a set that is damaged between writing and verifying.
-- **Tool updates:** `golang.org/x/vuln` 1.11.0 and `golang.org/x/tools` 0.54.0.
 
 Considered in the previous round and left out, so they needn't be found again: the Restore backup window on the shared plan window, one registry for all window procedures, a common core of the three plan views, merging `gui/view` into `gui`, generated Win32 bindings (reasons: "Not part of this round" in its plan).
 

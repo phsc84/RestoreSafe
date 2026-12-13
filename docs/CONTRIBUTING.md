@@ -87,6 +87,8 @@ The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-r
 
 ## 7. Releases
 
+A release ships with every dependency up to date: the Go version, the modules, the tools in `go.mod`, and the GitHub actions ([GUIDE-development.md](GUIDE-development.md) section 9). Look for updates (`go list -m -u all`) at the start of the work on a release and again right before it; one that is left out needs a reason in the plan.
+
 1. On `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `build/versioninfo.json`, write the release notes for users into `release-notes/<version>.md`, push, and wait for CI to be green.
 2. Merge `dev` into `main` with a pull request (`gh pr create --base main --head dev --title "Release 2.1.0"`); CI checks the release state once more before `main` changes.
 3. On `dev`, with a clean working tree, run `build-release.ps1`: it updates the local `main` from `origin`, switches to it, builds, and switches back to `dev`. It writes `dist/RestoreSafe-<version>.zip`, `dist/SHA256SUMS.txt`, and `dist/RELEASE-NOTES-<version>.md`, and `sandbox/RestoreSafe.exe`. Always build in your working checkout, not in a separate clone, so `dist/` and `sandbox/` hold the release.

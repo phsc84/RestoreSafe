@@ -95,7 +95,7 @@ A check that needs a person or hardware for one item of a plan names who does it
 
 ## 8. Release gate
 
-A release ships only when all five CI jobs are green. One that changes the window also needs:
+A release ships only when all five CI jobs are green and every dependency and tool is up to date (CONTRIBUTING section 7). One that changes the window also needs:
 
 - the GUI scripts pass at 100 % and 150 %;
 - the rows of the checklist that the changes touch are tested by hand (all rows for a major release or a redesign of the window), or accepted with a reason;
