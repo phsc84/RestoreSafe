@@ -101,6 +101,9 @@ type app struct {
 	// while an operation waits for withCurrentConfig.
 	replan   bool
 	starting bool
+	// shellStale is set when the main window has something new to show once
+	// the Create backup window closes (shellWaits).
+	shellStale bool
 
 	// taskbar shows the operation on the taskbar button once it exists;
 	// taskbarCreated is the message that says so.

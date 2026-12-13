@@ -116,8 +116,10 @@ func (a *app) runStarted() {
 // refreshRun shows the state of the operation on its page, and on the
 // taskbar button.
 func (a *app) refreshRun() {
-	a.shell.create.updateRun()
-	a.shell.restore.updateRun()
+	if !a.shellWaits() {
+		a.shell.create.updateRun()
+		a.shell.restore.updateRun()
+	}
 	a.updateTaskbar()
 }
 

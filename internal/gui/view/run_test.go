@@ -139,12 +139,12 @@ func TestProgressCardWhilePlanning(t *testing.T) {
 	m := &flow.Machine{}
 	m.Start(flow.OpBackup)
 	c := ProgressCardOf(m.Current(), planNow)
-	if c.Line != "Preparing the backup plan…" || c.Fraction != -1 || !c.Cancel.Enabled || strings.Contains(trail(c), "*") {
+	if c.Line != "Check the plan, then start the backup." || c.Fraction != 0 || !c.Cancel.Enabled || strings.Contains(trail(c), "*") {
 		t.Fatalf("before the plan: %+v, trail %q", c, trail(c))
 	}
 	m.PlanShown(samplePlan())
-	if c := ProgressCardOf(m.Current(), planNow); c.Line != "Check the plan, then start the backup." {
-		t.Fatalf("with the plan: %q", c.Line)
+	if with := ProgressCardOf(m.Current(), planNow); with.Line != c.Line || with.Fraction != c.Fraction {
+		t.Fatalf("the plan changes the card behind it: %+v, then %+v", c, with)
 	}
 	if f := RunFolders(m.Current()); f["Documents"].Badge.Text != "DIFF 4" || f["Pictures"].Badge.Text != "FULL" {
 		t.Fatalf("planned types %+v", f)

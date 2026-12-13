@@ -22,6 +22,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The `argon2` settings are no longer capped or refused at start. `memory_mb` can be up to 32768 and `time` can be 1; a value that new keys shouldn't have is used with a warning, and one that isn't possible stops only a backup that creates new keys, never a restore. If your file says more than 4096 for `memory_mb`, which earlier versions lowered to 4096, it now takes effect with the next new keys. Backups whose keys use more than 4096 or one pass need this version or later to restore.
 
 - A changed `config.yaml` is used without **Reload** or **Refresh**: RestoreSafe reads it again when you return to its window and before a backup, restore or verification. Before, **Back up now…** planned with the settings read last, so a backup could go to the previous backup directory or miss a folder you had just added. When you save a change while the Create backup window is open, the window updates its plan. While the file has an error, no backup starts, and Create backup shows the error.
+- While the Create backup window is open, the main window behind it stands still. Before, its progress bar moved as if the backup had already started.
 - When your keys have other `argon2` settings than `config.yaml`, the Create backup window says that the keys keep their own, and **Show details** lists those. Before, it listed the settings of the file, which count only for new keys.
 
 ### Dependencies

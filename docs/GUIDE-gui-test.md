@@ -107,7 +107,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) | |
 | ST-2 | Reload after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
 | ST-2 | Reload after an invalid change: error on the card, previous configuration still active | `Check-Interactions.ps1` |
-| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe without Reload: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
+| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe without Reload: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing, and the main window behind it doesn't change until it closes | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
 | ST-2 | Reload disabled while an operation runs | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |

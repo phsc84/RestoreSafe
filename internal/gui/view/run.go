@@ -50,8 +50,10 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 		Log:      Button{Text: linkShowLog, Action: ActionShowLog, Enabled: true},
 	}
 	if r.Stage == flow.StagePlanning {
-		c.Line, c.Fraction = progressPreparing, -1
-		if r.Plan != nil {
+		// The window in front shows the work on the plan; a moving bar behind
+		// it would look like a running operation.
+		c.Line, c.Fraction = progressPreparing, 0
+		if r.Op == flow.OpBackup {
 			c.Line = progressCheckPlan
 		}
 		for i := range c.Steps {

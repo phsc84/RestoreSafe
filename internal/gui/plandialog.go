@@ -230,4 +230,8 @@ func (p *planDialog) close() {
 	}
 	a.plan = nil
 	p.destroy()
+	if a.shellStale {
+		a.shellStale = false
+		a.refreshShell()
+	}
 }

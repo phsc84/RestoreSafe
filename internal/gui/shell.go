@@ -110,7 +110,7 @@ func (a *app) layoutShell(client win32.Rect) {
 
 // refreshShell shows the current snapshot on the pages and the status bar.
 func (a *app) refreshShell() {
-	if a.shell.create == nil {
+	if a.shell.create == nil || a.shellWaits() {
 		return
 	}
 	a.shell.create.update()
@@ -119,6 +119,18 @@ func (a *app) refreshShell() {
 	a.shell.yubiKey.update()
 	a.showYubiKeyItem()
 	a.layout()
+}
+
+// shellWaits reports whether the main window keeps what it shows because the
+// Create backup window is open over it (GUI spec ST-2): a check or a plan
+// made again would change the pages several times behind the plan. They are
+// refreshed once when that window closes.
+func (a *app) shellWaits() bool {
+	if a.plan == nil {
+		return false
+	}
+	a.shellStale = true
+	return true
 }
 
 // restyleShell applies the theme's fonts after a DPI change.
