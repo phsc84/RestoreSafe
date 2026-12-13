@@ -1,6 +1,6 @@
 # GUI manual test checklist
 
-What to test by hand in the window: the manual part of the GUI test plan ([SPEC-gui.md](SPEC-gui.md), sections 16.5 and 16.6). Pick the sections that cover what changed since the last release; the full list fits a major release or a redesign of the window.
+What to test by hand in the window: the manual part of the GUI test plan ([SPEC-gui.md](SPEC-gui.md), section 16.2). Pick the sections that cover what changed since the last release; the full list fits a major release or a redesign of the window.
 
 Test on a real Windows 11 machine, after `go test ./...` and the scripts in [scripts/gui-test](../scripts/gui-test/README.md) have passed. Use test configurations and directories in `sandbox\`, never your real backups; `New-TestCondition.ps1` prepares the conditions named below.
 
@@ -143,7 +143,7 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 
 | ID | Check | Hints |
 |---|---|---|
-| 3.3 | A screenshot of every page and dialog (`Smoke-BackupRestore.ps1 -ScreenshotDir`, `Check-States.ps1`; the Settings page by hand) reviewed against GUI spec 3.3 (colours, spacing, fonts) and the wireframes | |
+| 3.3 | A screenshot of every page and dialog (`Smoke-BackupRestore.ps1 -ScreenshotDir`, `Check-States.ps1`; the Settings page by hand) reviewed against GUI spec 3.3 (colours, spacing, fonts) and the figures | |
 | 15 | 100%, 125%, 150% and 200%: layout, fonts, icons, badges on every page and dialog | |
 | 15 | Moving the window between monitors with different scaling | Without a second monitor: change the scaling in Windows settings while RestoreSafe runs, with the main window and a dialog open; Windows sends the same `WM_DPICHANGED`. |
 | 3.2 | Minimum window size: nothing overlaps, all buttons visible | |
@@ -162,12 +162,12 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 | 15 | Access keys are unique per page and dialog; hidden pages don't react to them | `Accessibility.ps1` |
 | 15 | Narrator: sidebar, hero state, card contents, list rows with status, step trail, progress, credential fields are announced in a sensible order | |
 
-## 10. Usability session (16.6)
+## 10. Usability session
 
-For a major change of the window: give one person who hasn't seen it a test configuration and the tasks of GUI spec 16.6, without further help, and write down where they hesitate or go wrong.
+Before a major release or a redesign of the window: give one person who hasn't seen it a test configuration and these tasks, without further help, and write down where they hesitate or go wrong. A task that fails or needs help is a defect in the window or its texts, not in the user.
 
 1. Are your folders protected?
 2. Back up; what type does Documents get, and why?
 3. Documents as of last Sunday into D:\Restore.
-4. One file from Pictures.
+4. One file from Pictures. (Expected: restore the folder to a new place, then copy the file; the note in the Restore backup window should get them there.)
 5. What's wrong (`BaseMissing`), what to do?

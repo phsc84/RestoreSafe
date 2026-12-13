@@ -687,48 +687,14 @@ Allow `exclude` per source directory in addition to the global list.
   - otherwise (this PC and the process doesn't run, or no line and no other RestoreSafe process here) the lock is probably left by this PC: a network share keeps the lock of a client that disappeared (switched off, crashed) for a few minutes, 2 min 22 s measured on the Mac (refactoring plan RF-126). The run says so in its window ("…is locked, probably by this PC after a lost connection. A network drive releases such a lock within a few minutes; RestoreSafe tries again every 5 seconds.", `interact.UI.WaitingForLock`) and tries again every 5 seconds for up to 5 minutes; **Cancel** of the window ends the wait. After 5 minutes it fails with "The backup directory "…" is still locked, probably by this PC after a lost connection."
 - **Network drops.** A drop doesn't need its own handling of the lock (measured, refactoring plan RF-126): a handle kept open through a drop of minutes reattaches with its lock, and a handle closed during a drop (a run that ends with a network error) leaves nothing behind once this PC reconnects. A server may also hold up the open of `restoresafe.lock` itself while a client that disappeared still has it open, until it drops that open; the run then never sees the lock held and doesn't show the wait, and its window seems to hang for those minutes (seen once on the Mac, for a restore).
 
-## 15. Test plan
+## 15. Tests
 
-### 15.1 Unit tests
+The tests are next to the code; `internal/e2e` runs the workflows on real files. A change keeps these covered:
 
-- Header: encode/decode, every field validated, unknown fields rejected, length bounds, `compression` other than `"none"` rejected, bit flip in any header byte causes authentication failure of the sections.
-- Key sets: each slot type unwraps with the correct credential and fails with a wrong one; slot swap/reorder fails (AAD); modified slot fails; recovery code format, checksum (with its prefix, against a fixed known-answer vector), normalization (case, dashes, spaces, I/L/O); a second YubiKey slot rejected; key material zeroed.
-- Key set trust (6.3): a forged newest set (copied header with the recovery slot replaced, valid trailer, garbage sections) is detected after unlock, nothing is written, and the error names the set.
-- Future dates (6.1.1): a set dated more than 24 hours ahead is neither key set source nor base, is reported, and is neither deleted nor ranked newest by retention.
-- Trailer: checksum, bounds, part-count mismatch, a gap in the part numbers with the right count, trailer spanning two parts.
-- Restore safety (5.2.1, 7.2.1, 7.4): every path rule; each kind of name Windows can't create, left out by a backup and not created by a restore of a set that holds it, whose other files restore; a reparse point placed in the restore tree during the restore; an existing file of the same name (also differing in case); a TAR link entry, a TAR entry whose name, offset or size disagrees with the manifest, bytes after the end-of-archive marker.
-- Sections: key separation (data key cannot decrypt manifest), section swap between sets fails, truncation of each section detected.
-- Manifest: round trip, every rule in 5.2, fuzz tests for the header JSON and manifest parsers.
-- Change detection: new, changed size, changed mtime only, changed ctime only (mtime reset via `SetFileTime`), attribute change only (also on a FAT source), creation time change only, unchanged, deleted file, deleted directory, new empty directory, case-only rename, FAT source (`c = 0`).
-- Exclude patterns: name vs rooted patterns, case-insensitivity, directory subtree, invalid pattern rejected at startup, pattern change between full and differential.
-- Unreadable files: locked file with `fail` and `skip`, failure after TAR header (void entry), stale entry in differential, retention skipped.
-- Password minimum: shorter than `password_min_length` rejected, characters counted (not bytes), config values below 8 rejected, only at enrollment.
-- Type selection: every rule in 6.1 including boundary values and key set mismatch.
-- Retention: chains, keep-differentials, incomplete sets, 1.x files untouched, logs kept while any set references their run ID, skipped/stale rule; each precondition of section 9 (a directory whose backup failed or was cancelled keeps everything; a new set whose re-read fails keeps everything); a chain with an incomplete full doesn't count; deletion order; a failed deletion stops that chain's cleanup.
-- Walk (6.4.1, 6.4.2): a cloud file (online-only and local), a WOF-compressed file and a deduplicated file are backed up; a symbolic link, junction and mount point are counted, logged and not followed; a junction as source root is walked; the backup directory inside a source is left out; a source inside the backup directory is rejected.
-- Torn copy (6.5): a file rewritten during the copy with the same size is unreadable; the recorded metadata are those before the copy.
-- Enrollment (6.3): a recovery slot that doesn't unwrap from the parsed display text stops enrollment.
-- Differential restore (7.5): an `o:"F"` entry without a matching base entry fails before anything is written.
-- Naming: parse/format round trip, differential numbers never reused after retention, a DIFF file renamed to another chain ID is rejected (file name/header mismatch), and a DIFF whose header `chain_id` was edited fails authentication.
-
-### 15.2 Round-trip tests (restore result compared byte-for-byte and structurally with the source, including timestamps and attributes)
-
-- Full -> restore.
-- Full -> modify (add, change, delete, delete directory, empty directory, rename, case-only rename, attribute change) -> differential -> restore differential == modified source; restore full == original source.
-- Two differentials on the same base; each restores its own state.
-- Differential with no changes.
-- Restore with recovery code.
-- YubiKey modes 2/3 with mocked FIDO2 functions: one touch per backup run and per restore of a differential.
-- Read-only and hidden files and directories restored with their attributes.
-
-### 15.3 Failure tests
-
-- Missing base, base from another chain (renamed files), missing/extra/truncated part of base or differential, wrong password during backup, interrupted backup (process killed before rename) -> set not listed and not usable as a base or key set source, `.tmp` cleanup.
-- Source file changes size during backup with `fail` (clean abort) and `skip` (void entry, warning).
-- Restore that fails (a hash mismatch) and restore that is cancelled: the folder keeps its `(incomplete)` name, the mismatching file is gone, a second restore into the same destination is refused until the folder is removed; a successful restore is renamed; a rename held by an open handle is retried and then reported (7.2.1, 7.7).
-- Destination on FAT32 with a file of 4 GiB or more: refused before writing; on exFAT: warning, restore succeeds.
-- Password encoding (6.6): a password with non-ASCII characters round-trips; a lone surrogate is rejected; leading and trailing spaces are part of the password.
-
-### 15.4 Scale test
-
-Synthetic source with 50,000 files (mixed sizes) and ~5 GB: measure differential creation time with 1 % changed files, peak memory, and manifest size; assert memory stays below a defined budget.
+- **The frozen format:** the fixtures in `internal/format/testdata` restore bit-exact; they are added to, never edited. Parsers of bytes from a backup directory have a fuzz target.
+- **Tampering and damage:** every field and rule of sections 4 and 5; a flipped bit, a swapped section or slot, a missing, extra or truncated part fails with an error that names it. The matrix of faults and operations is in `internal/e2e/doc.go`.
+- **Round trips:** full and differential restores equal the source in content, times and attributes, after every kind of change (6.8), also with a recovery code and, with fake FIDO2 functions, in the YubiKey modes.
+- **Decisions:** each rule of type selection (6.1) and retention (9) at its limits, above all what holds retention back.
+- **Nothing half done:** a cancelled, failed or killed run leaves no set that counts as complete, and no restored folder under its final name (7.2.1).
+- **Secrets:** key material and passwords are zeroed on every path.
+- **Memory:** a manifest of a million entries stays within 5.3.

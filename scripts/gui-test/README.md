@@ -1,6 +1,6 @@
 # GUI test scripts
 
-PowerShell tools that drive the RestoreSafe window like a user: they click buttons, fill dialogs, read control texts, and take screenshots (spec section 16.4 of [docs/SPEC-gui.md](../../docs/SPEC-gui.md)). They support the manual checklist in [docs/GUIDE-gui-test.md](../../docs/GUIDE-gui-test.md); they are not part of `go test`.
+PowerShell tools that drive the RestoreSafe window like a user: they click buttons, fill dialogs, read control texts, and take screenshots (section 16.2 of [docs/SPEC-gui.md](../../docs/SPEC-gui.md)). They support the manual checklist in [docs/GUIDE-gui-test.md](../../docs/GUIDE-gui-test.md); they are not part of `go test`.
 
 Controls are found by their control ID, which is also their UI Automation `AutomationId` (table `$Ids` in `GuiDriver.ps1`; a Go test in `internal/gui` keeps it equal to the code). Windows are found by class: `RestoreSafeMainWindow`, `RestoreSafePlan`, `RestoreSafeVerify`, `RestoreSafeRestore`, `RestoreSafeInputDialog`, `RestoreSafeDetails`, and `#32770` for task dialogs.
 
@@ -42,7 +42,7 @@ $cfg = "C:\dev\RestoreSafe\sandbox\gui-test\config.yaml"
     -Password "correct horse battery"
 ```
 
-The release gate (spec 16.7) runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` at 100 % and 150 % display scaling.
+The release gate (GUI spec 16.3) runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` at 100 % and 150 % display scaling.
 
 ## Shots for the visual comparison
 

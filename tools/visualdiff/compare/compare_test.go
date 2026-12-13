@@ -160,7 +160,7 @@ func TestParseRulesRefusesRulesWithoutAReason(t *testing.T) {
 	}
 }
 
-// Structure snapshots are diffed as text (SS-3); a changed line makes the
+// Structure snapshots are diffed as text; a changed line makes the
 // shot changed even when the pixels are equal.
 func TestStructureSnapshotsAreDiffed(t *testing.T) {
 	t.Parallel()
@@ -268,7 +268,7 @@ func TestWriteReport(t *testing.T) {
 // What differs between two runs of A (the minutes of "today, 18:26") is
 // noise: it is masked, widened by the noise margins, so that B's time,
 // which may differ in another digit, doesn't count; a change further away
-// does (SPEC-gui-automation 7.2).
+// does (SPEC-gui-automation 4).
 func TestNoiseOfASecondRunIsMasked(t *testing.T) {
 	t.Parallel()
 	a, n, b := t.TempDir(), t.TempDir(), t.TempDir()

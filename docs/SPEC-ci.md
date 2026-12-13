@@ -8,28 +8,14 @@
 
 ## 1. Purpose
 
-The checks of CI are defined once, in one Go program, `tools/ci`, which runs a job the same way on a developer's machine and on the GitHub runner:
-
-```powershell
-go run ./tools/ci fast        # static and test, before a push
-go run ./tools/ci all         # what CI runs, except the GUI smoke test
-go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboard)
-```
-
-[ci.yml](../.github/workflows/ci.yml) holds the triggers, the runners, checkout, Go setup and artifact upload; each job's checks are one `go run ./tools/ci <job>` step. Moving to another CI service means rewriting that thin YAML, not the checks.
-
-**Goals**
-
-1. One command per job, identical locally and in CI.
-2. No bash, awk or grep: Go is the only requirement (plus a gcc for `race`, and Windows PowerShell for `gui`).
-3. Test output read as `go test -json` events instead of text patterns.
+The checks of CI are defined once, in one Go program, `tools/ci`, which runs a job the same way on a developer's machine and on the GitHub runner. [ci.yml](../.github/workflows/ci.yml) holds only the triggers, the runners, checkout, Go setup and artifact upload; each job is one `go run ./tools/ci <job>` step. Test output is read as `go test -json` events, not as text patterns.
 
 ## 2. Constraints
 
 1. **Job IDs and names are fixed.** The keys `static`, `test`, `race`, `fuzz`, `gui` and their `name:` values in `ci.yml` are the required checks of [release-branch.json](../.github/rulesets/release-branch.json); renaming one means changing the ruleset in the same commit and applying it (GUIDE-ci.md section 8).
 2. **Standard library only.** `tools/ci` imports nothing outside the standard library and no package of the module. External tools are called through `go tool` (staticcheck, govulncheck, deadcode, as pinned in `go.mod`), `go`, `gofmt`, `gcc` (for the check in 6.3 only) and `powershell.exe` (for `gui` only).
 3. **The project's rules apply to the runner too.** It is vetted, staticchecked and dead-code checked like the rest; its logic package has a coverage floor (section 8); it is in `internal/architecture` (section 3.2).
-4. **No check becomes weaker.** A change of the runner keeps every check of section 4, or the change says why in its commit and in this spec.
+4. **No check becomes weaker.** A change of the runner keeps every check of section 6, or the change says why in its commit and in this spec.
 
 ## 3. Layout
 
@@ -45,29 +31,9 @@ go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboar
 
 ### 3.2 Architecture test
 
-`internal/architecture` puts every package of the module in a layer (`fsx` ... `cmd`) or in `testSupport`; packages under `tools` are a third group, `devTools`. A layer is part of RestoreSafe and may use the layers below it; the runner is not part of the program: it checks the code from outside, by running `go` commands, and needs none of RestoreSafe's packages. In a layer (e.g. next to `cmd`) it could import `internal/...`, and `cmd` could import it.
+Packages under `tools` are the group `devTools` of `internal/architecture`: they import no package of the module, and no package outside `tools` imports them (`TestDevToolsStandAlone`).
 
-`TestDevToolsStandAlone` enforces the separation both ways: a package under `tools` imports no package of the module, and no package outside `tools` imports one under `tools`. `TestImportsPointDownward` needs nothing for them: a package under `tools` imports only the standard library, which is in no layer.
-
-## 4. The checks of each job
-
-| Job | Check | Section |
-|---|---|---|
-| static | `gofmt -l .` is empty | 6.1 step 1 |
-| static | `go mod tidy -diff` shows no difference | 6.1 step 2 |
-| static | `go vet ./...` | 6.1 step 3 |
-| static | `go build -trimpath ./...` with `CGO_ENABLED=0` | 6.1 step 4 |
-| static | `go tool staticcheck ./...` | 6.1 step 5 |
-| static | `go tool govulncheck ./...` | 6.1 step 6 |
-| static | deadcode, with and without `-test` | 6.1 step 7 |
-| test | `go test -count=1 -json -coverprofile ./...`, a failure annotation per failing test | 6.2 step 1 |
-| test | coverage floors | 6.2 step 2 |
-| test | every benchmark once | 6.2 step 3 |
-| test | total coverage | 6.2 step 4 |
-| race | `go test -race -timeout 45m ./...` with `CGO_ENABLED=1`, annotations as in test | 6.3 |
-| fuzz | every fuzz target for 30 s | 6.4 |
-| gui | smoke test, interaction check and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
-| visual | local only, not in `ci.yml`: build A (`-base`, default the newest release tag) and B (`-head`, default the working tree), run A twice and B once through `gui-smoke.ps1 -Binary … -ShotNames stable` in the same directory, compare the shots of A and B with `tools/visualdiff`, masking what differed between the two runs of A (SPEC-gui-automation 7.2) and the rectangles of `testdata/visual/masks.txt`; the report is `<out>/visual/report/report.html` (SPEC-gui-automation V.7) | – |
+(Section 4, a table of the checks, repeated section 6 and is gone.)
 
 ## 5. Command line
 
@@ -155,6 +121,10 @@ Runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\ci\gui-smo
 
 Locally (not `GITHUB_ACTIONS`), the runner prints "The GUI smoke test takes over mouse and keyboard. Starting in 5 s, Ctrl+C to cancel." and waits 5 seconds. On a system other than Windows, the job fails with exit 2.
 
+### 6.6 visual
+
+Local only, named explicitly like `gui`: compares the screenshots of two builds ([SPEC-gui-automation.md](SPEC-gui-automation.md)).
+
 ## 7. GitHub integration
 
 The runner knows it runs in GitHub Actions by `GITHUB_ACTIONS=true`. Only then:
@@ -170,51 +140,15 @@ Locally the same failures are printed as plain text in the summary (CI-6).
 
 ### 7.1 ci.yml
 
-Every job has this shape; only `name`, `timeout-minutes` and the artifact differ:
-
-```yaml
-  test:
-    name: "test: tests and coverage"
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go run ./tools/ci -out "${{ runner.temp }}/ci" test
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: coverage
-          path: ${{ runner.temp }}/ci/test/cover.out
-```
-
 - **Trigger:** `push` to any branch (`branches: ["**"]`, so no tag), and no `pull_request`. Each commit runs once; a pull request shows the checks of its newest commit, and the ruleset of `main` requires them by name on that commit, whichever event ran them. With both triggers, every job ran twice for the release pull request from `dev`. Skipping the `pull_request` runs with a job-level `if` is not an option: a skipped job reports Success under the same name as the push run, which could hide a failure from the ruleset.
 - The steps run in the runner's default shell, PowerShell 7; no `defaults.run.shell`.
 - Artifacts: `coverage` from `ci/test/cover.out` (always); `fuzz-failures` from `internal/**/testdata/fuzz/` (on failure); `gui-screenshots` from `ci/gui/work/shots` and `ci/gui/work/states` (on failure).
 
 ## 8. Tests of the runner
 
-`tools/ci/check` is tested from recorded inputs in `testdata/`, recorded with the Go version of `go.mod` from a small fixture module (a package per case). The data race stream is written by hand in the same format, because recording one needs a gcc. After a Go update, record the streams again when the format of `go test -json` changed.
+`tools/ci/check` is tested from recorded inputs in `testdata/`: `go test -json` streams of a small fixture module, a package per case (failing test, panic, build failure, data race, …), with the console output expected from them as golden files (`go test ./tools/ci/check -run TestReadTest -update` rewrites them). After a Go update, record the streams again when the format of `go test -json` changed; the data race stream is written by hand, since recording one needs a gcc. `check` has a coverage floor of 90; `main` has none, since it only runs commands: a change of it is checked by running the jobs.
 
-| Area | Cases |
-|---|---|
-| Events | all pass; a failing test; a failing subtest; a panic in a test; a package failing outside a test; a build failure; a data race; coverage of a passing and of a failing package; a package without test files |
-| Console output | for the cases above, the printed text matches a golden file (`go test ./tools/ci/check -run TestReadTest -update` rewrites them) |
-| Floors file | comments, blank lines, CRLF, a malformed line (error), a duplicate package (error); the repository's own floors file parses |
-| Floors check | above, exactly at, below the floor; not measured; output sorted |
-| Deadcode filter | both passes empty; findings in pass 1 only; test-only functions inside and outside the test-support packages, with `/` and `\` |
-| Fuzz list | several packages, a package without targets, a line that is not an identifier |
-| Annotations | escaping of message and title; the limit of 10 |
-| Groups | `fast`, `all`, a job named twice, an unknown job |
-
-- `tools/ci/check` has a coverage floor of 90 in `test-coverage-floors.txt`.
-- `tools/ci` (`main`) has no floor: it runs commands. A change of it is checked by running the jobs it changes, locally and in CI.
-- No fuzz target: the runner reads output of `go`, not bytes from a backup directory (GUIDE-ci.md section 6).
-
-## 9. Docs
-
-[GUIDE-ci.md](GUIDE-ci.md) is for the user of CI: what each job checks, how to read a result, how to reproduce and fix a failure, with `go run ./tools/ci <job>` as the way to run a job and single commands where they narrow a failure. This spec is for whoever changes the runner. A change of what the user sees (a job, a step, a command, the summary, an annotation) changes both. [CONTRIBUTING.md](CONTRIBUTING.md) section 4 and [GUIDE-development.md](GUIDE-development.md) section 10 name `go run ./tools/ci fast` before a push, and GUIDE-development.md section 7 the pre-push hook (section 10.1).
+A change the user of CI sees (a job, a step, a command, the summary, an annotation) changes [GUIDE-ci.md](GUIDE-ci.md) too.
 
 ## 10. Decisions
 
@@ -231,11 +165,3 @@ Decided by the owner, 2026-10-14:
 | CI-31 | `.gitattributes` has `.githooks/* text eol=lf`, so the hook keeps LF line endings on Windows. |
 | CI-32 | The hook is turned on per clone with `git config core.hooksPath .githooks` (Git does not take hooks from a clone by itself). GUIDE-development.md says so, and that `git push --no-verify` skips it once, e.g. for a docs-only push. |
 | CI-33 | GUIDE-development.md notes that the hook checks the working tree, not the pushed commits: uncommitted changes are checked along with them. |
-
-## 11. Not part of this spec
-
-- Moving to another forge or CI service, mirroring the repository, self-hosted runners.
-- Changing schedules or which checks are required (e.g. fuzzing only on pull requests into `main`). The trigger is in 7.1.
-- Running jobs in parallel locally.
-- `scripts/build-release.ps1`, `scripts/build-dev.ps1`, releases, `scripts/apply-rulesets.ps1`, `scripts/gui-test/`.
-- A job summary page (`GITHUB_STEP_SUMMARY`); annotations and the log are enough for now.

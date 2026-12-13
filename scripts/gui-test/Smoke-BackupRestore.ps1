@@ -1,7 +1,7 @@
 ﻿# Smoke-BackupRestore.ps1 - backs up twice through the Create backup window (a full,
 # then differentials), restores the folders of the newest run through the
 # Restore backup window, verifies the newest run from the Restore backup page, and
-# compares the restored folders with their sources (spec 16.4).
+# compares the restored folders with their sources (GUI spec 16.2).
 #
 # Use a test configuration with authentication_mode 1 (password only); the
 # script cannot answer YubiKey prompts. It answers new-key setup (password
@@ -20,8 +20,7 @@ param(
   [string]$ScreenshotDir = "",
   # numbered: 01-overview.png, ... (the order of the steps); stable: the
   # step's name only, cropped to the visible frame, so that a step
-  # inserted later doesn't rename every shot after it (SPEC-gui-automation
-  # VC-5, VP-1).
+  # inserted later doesn't rename every shot after it (SPEC-gui-automation 3).
   [ValidateSet("numbered", "stable")][string]$ShotNames = "numbered",
   [int]$Backups = 2
 )

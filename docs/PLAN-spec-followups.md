@@ -2,10 +2,9 @@
 
 | | |
 |---|---|
-| Status | Proposed 2026-12-12. Not part of 2.2.0 (owner, 2026-12-12), except SF-14 and SF-15, done 2026-12-13 (owner, 2026-12-13) |
-| Target | 2.3.0, unless the owner takes an item earlier |
-| Origin | The specification review of 2026-10-24 changed [SPEC-core.md](SPEC-core.md) and [SPEC-gui.md](SPEC-gui.md) ahead of the code and left follow-ups ([PLAN-refactoring.md](PLAN-refactoring.md) section 5.1). These are the ones that never became an item, each checked against the code on 2026-12-12 |
-| Not here | The key derivation ([SPEC-kdf.md](SPEC-kdf.md)), which is part of 2.2.0, and the GUI test automation, which has its own phases ([SPEC-gui-automation.md](SPEC-gui-automation.md)) |
+| Status | Proposed 2026-12-12; nothing started |
+| Target | The release after 2.2.0 |
+| Origin | SF-1 to SF-13: what the specification review of 2026-10-24 put into [SPEC-core.md](SPEC-core.md) and [SPEC-gui.md](SPEC-gui.md) and the code doesn't do yet. From SF-16: wishes of the owner. SF-14 and SF-15 shipped with 2.2.0; their numbers aren't reused |
 
 ## Rules
 
@@ -30,13 +29,12 @@
 | SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Open |
 | SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Open |
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Open |
-| SF-14 | P2 | A changed config.yaml is used without Refresh | Small | Done 2026-12-13, in 2.2.0 |
-| SF-15 | P3 | The plan shows the key settings that apply | Small | Done 2026-12-13, in 2.2.0 |
 | SF-16 | P3 | The log window follows a running operation | Small | Open |
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
+| SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Open |
 
-SF-14 to SF-18 are wishes and findings of the owner from 2026-12-13, not gaps of the specs; they need their requirements in SPEC-gui first.
+SF-16 to SF-19 need their requirements in SPEC-gui first.
 
 P2: a backup or restore can be worse than the user believes. P3: rare, or only a hint.
 
@@ -94,16 +92,6 @@ Acceptance: a `gui/view` test. The character is shown, so check it against GUI 1
 **SF-13 (P3) A known-answer test for the recovery code.** Core 4.4.2. Evidence: the tests of `recovery` compute what they compare with. The alphabet, the checksum and the secret are part of the frozen format.
 Change: a test with a fixed code, its check group and its secret, worked out independently of the code.
 
-**SF-14 (P2) A changed config.yaml is used without Refresh.** Evidence: the file is read at start, by **Refresh** and by **Reload** ([reload.go](../internal/gui/reload.go)), not when a backup is planned. Tested 2026-12-13: `backup_directory` and `memory_mb` changed while RestoreSafe was open, then **Back up now…**: the plan names the old directory and the old value. A backup can so go to the wrong place, leave out a folder just added, or delete old backups by a `retention_keep` that was already raised; and a warning stays after the setting was corrected.
-Change: when the window becomes active and the file has changed since it was read (time or size), read it again, as **Refresh** does. An operation starts only once a reload that is under way has finished, and checks for a change itself, so that the plan always follows the file. A file that doesn't load shows its error as after Reload and blocks the backup until it is fixed. A reload after **Done** is then not needed: the warning is gone before the backup.
-Acceptance: a GUI script that changes `backup_directory` and clicks **Back up now…** without Refresh: the plan names the new one; a broken file: no plan, the error on Create backup.
-Done 2026-12-13 as described (GUI spec ST-2, 11.6); **Restore…** and **Verify…** look at the file too, and the end of an operation does; a plan that is open when the file changes is made again in its window (owner test of 2026-12-13: it kept the old settings until Cancel). `Check-Interactions.ps1` covers the acceptance.
-
-**SF-15 (P3) The plan shows the key settings that apply.** Evidence: a differential and a full backup that reuse the keys use the parameters stored in them; `argon2` in config.yaml counts only for new keys. So a backup with 512 in the file on top of keys with 4096 is as strong as before. But **Show details** lists the values of the file under "KDF (Argon2id)" even when the keys are reused ([preflight.go](../internal/workflow/backup/preflight.go)), which says the opposite.
-Change: with reused keys, show their parameters and, when the file has others, a line of information: "These keys keep their 4 GB; the argon2 settings in config.yaml count only for new keys." Not a warning: nothing is wrong.
-Acceptance: a `backup` test with keys and a file that differ, one with new keys.
-Done 2026-12-13: in **Show details**, and as a note in the Create backup window (GUI spec BP-3).
-
 **SF-16 (P3) The log window follows a running operation.** Evidence: `showLiveLog` ([details.go](../internal/gui/details.go)) reads the lines once.
 Change: while the run goes on, the window adds new lines about once a second and stays at the end, as a terminal does. Once the user scrolls up, it stays where they read, until they scroll to the end again. The filter keeps working; when the run ends, the window shows the end and stops. The selection and Copy survive an update. With `log_level: info`, a large folder logs little for minutes: the window then shows how long the run has been going on, so that it doesn't look stuck.
 Acceptance: a `gui/view` test for the lines that are added; by script, an open window gets the lines of the next folder.
@@ -122,6 +110,11 @@ Change: check the backups each time the window is activated and no operation run
 To look at first: a NAS that sleeps is woken by every return; how long a check takes there; whether a list that is rebuilt on every return keeps its selection and scroll position; how a locked or unreadable config.yaml is read again without Reload (Check again on its hero). Texts that name the buttons: "Check the drive, then click Refresh.".
 Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with its screenshots, GUIDE-gui-test, and the scripts that click **Reload**; by script, a backup deleted while another window is active is gone from the list on return.
 
+**SF-19 (P2) Say how long a copied recovery code stays on the clipboard.** Evidence (owner, 2026-12-13): the code was gone when the owner wanted to paste it into the password manager. There is no time limit: it stays until the dialog closes, and **Continue** removes it ([dialogs.go](../internal/gui/dialogs.go), GUI 13.3). The note says so, but in the last line, in the same words before and after **Copy**. A code lost this way can't be shown again.
+Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." A countdown would name a limit that doesn't exist, and a real one would add a new way to lose the code.
+Option, for the owner to decide: after **Continue**, the code stays for 60 more seconds, and a line on the progress card counts down ("Recovery code on the clipboard for 42 s", **Remove now**). It forgives pasting late, but the code stays readable for every program that much longer, and it must also go when the window closes or the backup ends.
+Acceptance: a `gui/view` test for the text; **Owner:** copy, read, paste, **Continue**.
+
 ## Order
 
 1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
@@ -131,6 +124,8 @@ Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with it
 5. **SF-6**, **SF-7**, **SF-11**, **SF-12**, **SF-16**: what the window says.
 6. **SF-17**, after SF-10, with its section in the specs first.
 7. **SF-18**, on its own: it changes three pages, the screenshots and the scripts.
+
+**SF-19** is small and protects from losing a code: it can go first.
 
 ## Before the work starts
 

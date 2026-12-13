@@ -341,7 +341,7 @@ func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 // may be pointers converted at the call site (SendMessage(h, m, 0,
 // uintptr(unsafe.Pointer(&item)))): the directive keeps the object alive
 // and in place until the call returns, as Proc.Call does (unsafe.Pointer
-// rule 4; SPEC-modernization PA-1).
+// rule 4; CONTRIBUTING section 6).
 //
 //go:uintptrescapes
 func SendMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
