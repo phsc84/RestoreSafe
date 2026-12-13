@@ -164,6 +164,16 @@ func (ks *KeySet) WeakMemory() uint32 {
 	return weakest
 }
 
+// Settings returns the Argon2id settings the keys were created with, those
+// of the slots for the key set's authentication mode.
+func (ks *KeySet) Settings() config.Argon2 {
+	for _, i := range ks.SlotIndexes(RegularSlotType(ks.AuthMode)) {
+		k := ks.Slots[i].KDF
+		return config.Argon2{Time: int(k.Time), MemoryMB: int(k.MemoryKiB / 1024), Threads: int(k.Threads)}
+	}
+	return config.Argon2{}
+}
+
 // SlotIndexes returns the indexes of all slots of the given type.
 func (ks *KeySet) SlotIndexes(slotType string) []int {
 	var out []int

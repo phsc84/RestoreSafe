@@ -43,7 +43,8 @@ type BackupPlanView struct {
 	Title   string
 	Heading string
 	// KeysNote says why new keys are created, or that the reused ones are
-	// weaker than new ones; "" otherwise.
+	// weaker than new ones or keep other settings than config.yaml has; ""
+	// otherwise.
 	KeysNote string
 	Rows     []PlanRow
 	Space    PlanLine
@@ -78,6 +79,8 @@ func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg 
 		v.KeysNote = fmt.Sprintf(planNewKeys, lowerFirst(p.Keys.NewKeysReason))
 	} else if p.Keys.WeakMemory > 0 {
 		v.KeysNote = fmt.Sprintf(planKeysWeak, Size(int64(p.Keys.WeakMemory)))
+	} else if k := p.Keys.Kept; k != nil {
+		v.KeysNote = fmt.Sprintf(planKeysKept, Size(int64(k.MemoryMB)<<20), plural(k.Time, "1 pass", "%d passes"), plural(k.Threads, "1 thread", "%d threads"))
 	}
 	anyDiff := false
 	for _, f := range p.Folders {

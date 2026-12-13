@@ -2,6 +2,7 @@ package backup
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -95,6 +96,40 @@ func TestPlanNamesWeakKeys(t *testing.T) {
 		cfg := &config.Config{Argon2: config.Argon2{Time: 2, MemoryMB: tc.memory, Threads: 4}}
 		if got := keyPlanFor(cfg, plan.Keys{Existing: ks}).WeakMemory; got != tc.want {
 			t.Errorf("configured %d MiB: weak memory %d, want %d", tc.memory, got, tc.want)
+		}
+	}
+}
+
+// Reused keys keep the settings they were created with; those in the
+// configuration count only for new keys.
+func TestPlanShowsTheKeySettingsThatApply(t *testing.T) {
+	t.Parallel()
+	ks, _ := testutil.NewPasswordKeySet(t, []byte("pw"))
+	stored := ks.Settings()
+	other := config.Argon2{Time: stored.Time + 1, MemoryMB: 512, Threads: 4}
+	line := func(a config.Argon2) string {
+		return fmt.Sprintf("time=%d  memory=%d MB  threads=%d", a.Time, a.MemoryMB, a.Threads)
+	}
+	for _, tc := range []struct {
+		name       string
+		configured config.Argon2
+		keys       plan.Keys
+		shown      config.Argon2
+		kept       bool
+	}{
+		{"reused keys, other settings", other, plan.Keys{Existing: ks}, stored, true},
+		{"reused keys, same settings", stored, plan.Keys{Existing: ks}, stored, false},
+		{"new keys", other, plan.Keys{NewKeysReason: "No existing keys"}, other, false},
+	} {
+		cfg := &config.Config{Argon2: tc.configured}
+		var sb strings.Builder
+		interacttest.WriteReport(&sb, interact.Report{Sections: []interact.Section{{Rows: argon2Rows(cfg, tc.keys)}}})
+		if out := sb.String(); !strings.Contains(out, line(tc.shown)) || strings.Contains(out, "count only for new keys") != tc.kept {
+			t.Errorf("%s: details say %q", tc.name, out)
+		}
+		kept := keyPlanFor(cfg, tc.keys).Kept
+		if (kept != nil) != tc.kept || (kept != nil && *kept != tc.shown) {
+			t.Errorf("%s: plan says %+v", tc.name, kept)
 		}
 	}
 }

@@ -387,4 +387,6 @@ func (w *restoreDialog) close() {
 	win32.Enable(a.hwnd, true)
 	w.win.destroy()
 	a.focusPage()
+	a.followConfig()
+	a.offerPostponedUpdate()
 }

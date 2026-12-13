@@ -137,12 +137,18 @@ func (a *app) do(action view.Action) {
 	switch action {
 	case view.ActionBackUp:
 		if a.snapshot != nil && !a.snapshot.Check.BlocksBackup() {
-			a.startOperation(opRequest{op: flow.OpBackup})
+			a.withCurrentConfig(func(ok bool) {
+				// A file that doesn't load: the hero says so.
+				if ok {
+					a.startOperation(opRequest{op: flow.OpBackup})
+				}
+			})
 		}
 	case view.ActionRestore:
 		b := a.shell.restore
 		if sets := b.chosen(); len(sets) > 0 {
-			a.openRestore(b.selRun, sets)
+			run := b.selRun
+			a.withSameBackups(func() { a.openRestore(run, sets) })
 		}
 	case view.ActionOpenRestored:
 		if r := a.machine.Current(); r != nil && r.Restore != nil {
@@ -151,8 +157,10 @@ func (a *app) do(action view.Action) {
 	case view.ActionVerify:
 		if sets := a.shell.restore.chosen(); len(sets) > 0 {
 			bar := a.shell.restore.bar
-			a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
-			a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
+			a.withSameBackups(func() {
+				a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
+				a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
+			})
 		}
 	case view.ActionCheckAgain:
 		a.reload() // re-reads config.yaml, then checks again
@@ -188,6 +196,19 @@ func (a *app) do(action view.Action) {
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
 	}
+}
+
+// withSameBackups calls then with the configuration in the file, for an
+// operation on backups chosen in the list. A file that doesn't load doesn't
+// stop it: the backups are still there. A file that names another backup
+// directory does: the list is about to show other backups.
+func (a *app) withSameBackups(then func()) {
+	dir := a.backupDir
+	a.withCurrentConfig(func(bool) {
+		if a.backupDir == dir {
+			then()
+		}
+	})
 }
 
 // focusPage puts the keyboard focus on the shown page's first action.

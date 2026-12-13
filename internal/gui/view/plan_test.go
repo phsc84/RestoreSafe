@@ -172,6 +172,23 @@ func TestBackupPlanNewKeysAndRemovals(t *testing.T) {
 	checkWriting(t, v)
 }
 
+// Keys keep the settings they were created with: the plan says so when
+// config.yaml has others, unless it already calls the keys weaker.
+func TestBackupPlanSaysWhichKeySettingsApply(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Keys.Kept = &config.Argon2{Time: 2, MemoryMB: 4096, Threads: 4}
+	v := BackupPlanOf(p, nil, nil, planNow)
+	if v.KeysNote != "Your keys keep their own settings: 4.0 GB of memory, 2 passes, 4 threads. The argon2 settings in config.yaml count only for new keys." {
+		t.Fatalf("keys note %q", v.KeysNote)
+	}
+	checkWriting(t, v)
+	p.Keys.WeakMemory = 512 << 20
+	if v = BackupPlanOf(p, nil, nil, planNow); !strings.HasPrefix(v.KeysNote, "Your keys use 512 MB of memory") {
+		t.Fatalf("weak keys: note %q", v.KeysNote)
+	}
+}
+
 func TestNewKeysConfirmNamesTheConfiguredLocks(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{AuthenticationMode: config.AuthModePasswordYubiKey, RecoveryCode: true}

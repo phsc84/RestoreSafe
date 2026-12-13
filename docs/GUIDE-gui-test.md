@@ -45,6 +45,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | CR-5 | YubiKey reset after a backup (keys from 2.0 without a recovery code, and keys with one): **Back up now…** plans a differential; Windows asks for a new PIN, then says the security key doesn't look familiar; after **Abbrechen**/**Cancel**, figure 9.4 with the note that matches the keys. **Try again** asks Windows again; **Create new keys + full backup** reopens Create backup with "New keys will be created: Your YubiKey didn't unlock the current keys" and every folder full; **Start** registers the YubiKey (the new PIN) and shows the recovery code; **Cancel** in figure 9.4 ends with the YubiKey error, nothing written | Needs a test YubiKey to reset. |
 | CR-6 | Keys with the defaults (no `argon2` block): with a browser and other programs open, unlocking takes a few seconds and needs no question; other programs stay usable | |
 | 11.8 | `argon2` block of 2.1 (`3 / 512 / 4`): the hero names `memory_mb`; a backup with the current keys starts without a question; with **New keys + full backup…**, the plan repeats the warning. `memory_mb: 99999`: the plan with new keys can't start, one with the current keys can | `New-TestCondition.ps1` (`Argon2NotAdvised`, `Argon2OutOfRange`) |
+| BP-3 | `argon2.memory_mb: 512` with keys of 4096: the plan says that the keys keep their own settings, and **Show details** lists 4096 | |
 | BP-3 | Keys of 2.1 (512 MB), `argon2` block removed: the Keys card and the plan point to **New keys + full backup…**; after it, they no longer do, and the older backups still restore with the old password | |
 | BR-1 | Progress card: step trail, folder n of N, bytes, speed appear as specified, no time left; Folders card follows; a done folder shows the size of its set (for a differential the same as on the Restore backup page) | Use about 1 GB of data to see it change. |
 | BR-5 | Taskbar button shows progress, indeterminate while unlocking, amber after warnings, red after a failure | |
@@ -106,6 +107,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) | |
 | ST-2 | Reload after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
 | ST-2 | Reload after an invalid change: error on the card, previous configuration still active | `Check-Interactions.ps1` |
+| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe without Reload: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error | `Check-Interactions.ps1` checks **Back up now…** with both. |
 | ST-2 | Reload disabled while an operation runs | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |

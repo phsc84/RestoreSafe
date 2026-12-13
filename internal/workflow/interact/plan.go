@@ -3,6 +3,7 @@ package interact
 import (
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 )
@@ -76,6 +77,9 @@ type KeyPlan struct {
 	// WeakMemory is the memory in bytes the reused keys need when that is
 	// less than new keys would use; 0 otherwise.
 	WeakMemory uint64
+	// Kept are the settings stored in the reused keys, when argon2 in
+	// config.yaml has others: those count only for new keys. nil otherwise.
+	Kept *config.Argon2
 	// New is set when the run creates new keys; NewKeysReason says why.
 	New           bool
 	NewKeysReason string

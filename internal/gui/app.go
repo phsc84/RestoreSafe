@@ -46,6 +46,7 @@ const (
 	msgDestChecked = win32.WM_APP + 6  // the Restore backup window's check of the choices is done
 	msgReloaded    = win32.WM_APP + 7  // the configuration file was read again
 	msgAskUpdate   = win32.WM_APP + 10 // offer to update the configuration file, if it needs it
+	msgConfigStat  = win32.WM_APP + 11 // the configuration file was compared with the one in use
 )
 
 const (
@@ -83,12 +84,18 @@ type app struct {
 	// reloadErr is why it did not load; deferredConfig waits for the
 	// running operation; recheck checks again after the running check,
 	// which used the previous configuration. askingUpdate is set while the
-	// dialog that offers to update the file is open.
+	// dialog that offers to update the file is open, askLater when it waits
+	// until no operation and no other window is open.
 	reloading      bool
 	reloadErr      error
 	deferredConfig *config.Config
 	recheck        bool
 	askingUpdate   bool
+	askLater       bool
+	// configStamp is the file as it was last read; afterReload waits for the
+	// reload under way (withCurrentConfig).
+	configStamp config.Stamp
+	afterReload []func(ok bool)
 
 	// taskbar shows the operation on the taskbar button once it exists;
 	// taskbarCreated is the message that says so.
@@ -124,6 +131,7 @@ type app struct {
 	pendingSn     *health.Snapshot
 	pendingDest   *destCheck
 	pendingReload *reloaded
+	pendingStats  []configStat
 }
 
 // Run shows the main window and runs the message loop until it is closed. It
@@ -141,7 +149,7 @@ func Run(opts Options) error {
 	if err := win32.LoadRichEdit(); err != nil {
 		return err
 	}
-	a := &app{opts: opts, backupDir: fsx.ResolveDir(opts.Config.BackupDirectory, opts.ExeDir)}
+	a := &app{opts: opts, backupDir: fsx.ResolveDir(opts.Config.BackupDirectory, opts.ExeDir), configStamp: config.StampOf(opts.ConfigPath)}
 	if err := a.createWindow(); err != nil {
 		return err
 	}
@@ -359,6 +367,9 @@ func (a *app) message(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) uintp
 		a.paletteChanged()
 		return win32.DefWindowProc(hwnd, msg, wparam, lparam)
 	case win32.WM_ACTIVATEAPP:
+		if wparam != 0 {
+			a.followConfig()
+		}
 		if wparam != 0 && a.run == nil && a.snapshot != nil && time.Since(a.snapshot.Checked) > recheckAfter {
 			a.startCheck()
 		}
@@ -398,6 +409,9 @@ func (a *app) message(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) uintp
 		return 0
 	case msgAskUpdate:
 		a.askConfigUpdate()
+		return 0
+	case msgConfigStat:
+		a.configStatDone()
 		return 0
 	case msgYubiKeyDiagnosed:
 		a.yubiKeyDiagnosed()

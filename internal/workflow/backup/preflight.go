@@ -114,9 +114,9 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	}
 	settings = append(settings,
 		interact.Field("Unreadable files", unreadable),
-		interact.Field("KDF (Argon2id)", fmt.Sprintf("time=%d  memory=%d MB  threads=%d", p.cfg.Argon2.Time, p.cfg.Argon2.MemoryMB, p.cfg.Argon2.Threads)),
-		interact.Field("Log level", strings.ToLower(p.cfg.LogLevel)),
 	)
+	settings = append(settings, argon2Rows(p.cfg, p.keys)...)
+	settings = append(settings, interact.Field("Log level", strings.ToLower(p.cfg.LogLevel)))
 
 	return interact.Report{Title: "Backup preflight", Sections: []interact.Section{{Rows: directories}, {Rows: settings}}}
 }
@@ -132,6 +132,32 @@ func keyPlanRows(keys plan.Keys) []interact.Row {
 		interact.Item(interact.StatusInfo, keys.NewKeysReason+": new keys will be created and every source directory gets a full backup."),
 		interact.Item(interact.StatusInfo, "Passwords, YubiKey registrations, and recovery codes of earlier keys do not open the new backups (they still open older backups)."),
 	}
+}
+
+// argon2Rows state the Argon2id settings that protect this backup: those
+// stored in reused keys, or the configured ones of new keys.
+func argon2Rows(cfg *config.Config, keys plan.Keys) []interact.Row {
+	set := cfg.Argon2
+	if keys.Existing != nil {
+		set = keys.Existing.Settings()
+	}
+	rows := []interact.Row{interact.Field("KDF (Argon2id)", fmt.Sprintf("time=%d  memory=%d MB  threads=%d", set.Time, set.MemoryMB, set.Threads))}
+	if keptSettings(cfg, keys) != nil {
+		rows = append(rows, interact.Item(interact.StatusInfo, "These are the settings stored in your keys; argon2 in config.yaml has others, which count only for new keys."))
+	}
+	return rows
+}
+
+// keptSettings returns the settings stored in reused keys when the
+// configuration has others; nil otherwise.
+func keptSettings(cfg *config.Config, keys plan.Keys) *config.Argon2 {
+	if keys.Existing == nil {
+		return nil
+	}
+	if set := keys.Existing.Settings(); set != cfg.Argon2 {
+		return &set
+	}
+	return nil
 }
 
 // backupPreflightIssues runs the checks that block a backup and returns them
@@ -479,7 +505,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 func keyPlanFor(cfg *config.Config, keys plan.Keys) interact.KeyPlan {
 	if ks := keys.Existing; ks != nil {
 		mode := ks.AuthMode
-		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey()}
+		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
 		// New keys would be stronger only with settings that are.
 		if len(cfg.Argon2.Findings()) == 0 {
 			kp.WeakMemory = uint64(ks.WeakMemory()) << 10

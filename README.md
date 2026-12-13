@@ -120,7 +120,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    "C:\Tools\RestoreSafe\RestoreSafe.exe" -config="D:\Configs\home-backup.yaml"
    ```
 
-   The Settings page shows which configuration is loaded. After changing `config.yaml`, click **Reload** on the Settings page.
+   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window; **Reload** on the Settings page reads the file at once.
 3. In `config.yaml` edit at least parameters `source_directories` and `backup_directory`.
 
    For any other parameters you may keep the default values or adjust them according to your needs. Every parameter is explained in `config-SAMPLE.yaml`.
@@ -180,7 +180,7 @@ Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar,
 - **Settings** - what `config.yaml` says, in words; **Edit config.yaml** and **Reload**.
 - **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
-RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes.
+RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes or after changing `config.yaml`.
 
 ### Create a backup
 Click **Back up now…**. The Create backup window shows, for every folder, whether it gets a full or a differential backup and why, the space needed (for a differential an estimate of the files changed since the full backup), how you will unlock, and what retention removes afterwards (see [Screenshots](#screenshots)). Then choose:

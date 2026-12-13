@@ -8,7 +8,9 @@
 #         field; the right one continues (through a verification).
 #   ST-2  Reload after a valid change updates Settings; after an invalid one,
 #         Settings shows the error and keeps the previous values, and Create
-#         backup shows that config.yaml can't be loaded.
+#         backup shows that config.yaml can't be loaded. A change without
+#         Reload: Back up now plans with the changed file; a file that
+#         doesn't load opens no plan.
 # config.yaml is changed for ST-2 and put back as it was.
 #
 # .\Check-Interactions.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml `
@@ -167,6 +169,31 @@ try {
   Reload $main "At 1.0 MB"
   $hero = Hero $main
   Check "ST-2" ($hero -ne "config.yaml can't be loaded") "file fixed: Create backup: $hero"
+
+  # ST-2 without Reload: the window stays active while the file changes, so
+  # only Back up now can notice it. The plan's heading names the directory.
+  $other = Join-Path (Split-Path $Config) "other-backup-directory"
+  New-Item -ItemType Directory -Force $other | Out-Null
+  Wait-Until { Find-Control $main HeroPrimary -Enabled } 60 "Back up now" | Out-Null
+  Write-Config $original @{ backup_directory = '"' + $other.Replace('\', '/') + '"' }
+  Click-Control $main HeroPrimary 60
+  $plan = Wait-Until { Find-Window $p.Id "RestoreSafePlan" } 20 "Create backup window"
+  $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" } | Select-Object -First 1 } 120 "the plan's heading"
+  Snap $plan "changed-directory"
+  Check "ST-2" ($heading -like "*other-backup-directory*") "changed without Reload: $heading"
+  Click-Control $plan PlanCancel
+  Wait-Until { -not (Find-Window $p.Id "RestoreSafePlan") } 20 "Create backup window closed" | Out-Null
+
+  [IO.File]::WriteAllBytes($Config, $originalBytes)
+  Reload $main "At 1.0 MB"
+  Hero $main | Out-Null
+  Wait-Until { (Text-Of $main HeroPrimary) -like "*Back up now*" -and (Find-Control $main HeroPrimary -Enabled) } 60 "Back up now" | Out-Null
+  Write-Config $original @{ log_level = '"loud"' }
+  Click-Control $main HeroPrimary 60
+  $hero = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -eq "config.yaml can't be loaded") { $t } } 30 "the error on Create backup"
+  Start-Sleep -Seconds 1
+  Check "ST-2" (-not (Find-Window $p.Id "RestoreSafePlan")) "broken without Reload: no plan, Create backup: $hero"
+  [IO.File]::WriteAllBytes($Config, $originalBytes)
 } catch {
   "FAIL  $_"
   $failed++
