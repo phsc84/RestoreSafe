@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. Reviewed 2026-10-24 for gaps, security and robustness; what the code doesn't do yet is marked "not built yet" with its item in [PLAN-spec-followups.md](PLAN-spec-followups.md). |
+| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. Reviewed 2026-10-24 for gaps, security and robustness; what the code doesn't do yet is marked "not built yet" with its item in [PLAN-next-release.md](PLAN-next-release.md). |
 | Compatibility | 2.x cannot read 1.x backups; 1.x cannot read 2.x backups. |
 | User interface | [SPEC-gui.md](SPEC-gui.md) |
 
@@ -689,12 +689,4 @@ Allow `exclude` per source directory in addition to the global list.
 
 ## 15. Tests
 
-The tests are next to the code; `internal/e2e` runs the workflows on real files. A change keeps these covered:
-
-- **The frozen format:** the fixtures in `internal/format/testdata` restore bit-exact; they are added to, never edited. Parsers of bytes from a backup directory have a fuzz target.
-- **Tampering and damage:** every field and rule of sections 4 and 5; a flipped bit, a swapped section or slot, a missing, extra or truncated part fails with an error that names it. The matrix of faults and operations is in `internal/e2e/doc.go`.
-- **Round trips:** full and differential restores equal the source in content, times and attributes, after every kind of change (6.8), also with a recovery code and, with fake FIDO2 functions, in the YubiKey modes.
-- **Decisions:** each rule of type selection (6.1) and retention (9) at its limits, above all what holds retention back.
-- **Nothing half done:** a cancelled, failed or killed run leaves no set that counts as complete, and no restored folder under its final name (7.2.1).
-- **Secrets:** key material and passwords are zeroed on every path.
-- **Memory:** a manifest of a million entries stays within 5.3.
+What the tests must keep covering is in [SPEC-test.md](SPEC-test.md).

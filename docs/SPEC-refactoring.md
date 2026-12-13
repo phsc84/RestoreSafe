@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; the current round is in [PLAN-refactoring.md](PLAN-refactoring.md) |
+| Status | Living; the current round is Part B of [PLAN-next-release.md](PLAN-next-release.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 
@@ -10,7 +10,7 @@
 
 Technical debt grows with every feature. A refactoring round pays it down on purpose instead of in passing: measure the code, review it against a fixed checklist, write down what is worth changing, change it in a safe order, and measure again.
 
-This document says how a round works. The plan of the current round is always `docs/PLAN-refactoring.md`; a new round replaces its content, and git history keeps the earlier rounds. Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
+This document says how a round works. The plan of the current round is always Part B of `docs/PLAN-next-release.md`, next to the features of the same release (Part A); a new round replaces its content, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
 
 **When to start a round:**
 
@@ -109,16 +109,12 @@ For each area: what to look at, and how to find it. Not every point yields an it
 
 - Per-package coverage against the floors in CI; packages that decide whether damage is detected (format, restorepoint) first.
 - Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go run ./tools/ci fast` checks every floor, not only those of the changed packages (RF-96).
-- Inputs that decide which branch runs are fixed in a test, not random: a random recovery code covered different branches from run to run, so the coverage of its package moved by 3 points and broke its floor (RF-40).
-- Tests that are flaky, slow (over 10 s per package), sleep, depend on today's date, or touch process-global state (`os.Stdout`, environment, working directory) while running in parallel.
+- The rules of [SPEC-test.md](SPEC-test.md) section 4 hold; no test is flaky or slow (over 10 s per package).
 - The fault-injection matrix in `internal/e2e/doc.go` (damaged, missing, truncated parts; full disk; cancel in every phase) has a test per row and operation, and no row reads "not simulated".
 - The format fixtures restore bit-exact.
 - The GUI scripts in `scripts/gui-test` still find every control (`ids_test.go`) and run.
 - The manual checklist (`docs/GUIDE-gui-test.md`) has no row that a script could cover instead.
 - Elevated and not elevated: code whose behaviour depends on the process's privileges (backup semantics, file locks, ACLs) is tested both ways. The CI runner is elevated, users usually are not; refactoring 2.0 RF-59 was found only by that difference. A test that needs a permission to be denied (an ACL deny entry) did not take effect on every runner; such a test skips with the reason, and a second test reaches the same code in a way that works everywhere, so the floor does not depend on the runner (RF-68).
-- With and without hardware: coverage of code that talks to a device differs between a machine that has one and the CI runner (`yubikey`: 72 % with a YubiKey plugged in, 61 % in CI). The floor follows the CI number (round after 2.1.0).
-- A window checked by a script is also checked while another one is open over it, and while the focus really leaves and returns: a script that only clicks never sees what changes behind a dialog or on activation (SF-14).
-- A check that only a person can do (Process Monitor, real hardware) names who does it and before which release, in the item itself; otherwise it stays open unnoticed (refactoring 2.0 RF-52).
 
 ### 5.6 Tooling, build and CI
 
@@ -164,12 +160,12 @@ A round is done when every P1 and P2 item is done or dropped with a reason, and 
 2. Copy the unfinished items (P3, and parts of P1 or P2 items that were explicitly deferred), with their evidence re-checked, into a "Carried over" section at the end of the plan; the next round starts from there.
 3. Update this document with what the round taught: a new checklist point for a kind of finding the checklist missed, a new standing constraint, a better command.
 4. Mark the plan "Done <date>" in `docs/README.md`.
-5. Right after the next release, replace the content of `PLAN-refactoring.md` with the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
+5. Right after the next release, replace Part B of `PLAN-next-release.md` with the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
 
 ## 9. Template for a round's plan
 
 ```markdown
-# Plan: Refactoring round after <release>
+# Part B: Refactoring round after <release>
 
 | | |
 |---|---|

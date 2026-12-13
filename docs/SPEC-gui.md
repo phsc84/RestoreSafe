@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; describes 2.2.0 (2026-12-13). What the code doesn't do yet is marked "not built yet" with its item in [PLAN-spec-followups.md](PLAN-spec-followups.md). |
+| Status | Living; describes 2.2.0 (2026-12-13). What the code doesn't do yet is marked "not built yet" with its item in [PLAN-next-release.md](PLAN-next-release.md). |
 | Planned | Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
 | Manual tests | [GUIDE-gui-test.md](GUIDE-gui-test.md) |
@@ -882,7 +882,7 @@ else                                                        -> Protected
 Imports point downward only; `internal/architecture` checks it (its package documentation lists the layers and rules). Two rules shape this layout:
 
 - No workflow package may import `backup`, `restore`, `verify` or `health`. Therefore the backup type planning and the retention selection live in `workflow/plan`, which `backup` and `health` both import. The "next" type on Create backup, the Create backup window, the retention preview and the retention the run performs share one implementation (11.2, 11.3).
-- `gui/flow` and `gui/view` import neither `gui/widget` nor `gui/win32` nor `golang.org/x/sys/windows`; `gui/widget` imports only `gui/win32`. Everything that decides what the user sees is testable without a window (16.1).
+- `gui/flow` and `gui/view` import neither `gui/widget` nor `gui/win32` nor `golang.org/x/sys/windows`; `gui/widget` imports only `gui/win32`. Everything that decides what the user sees is testable without a window (SPEC-test 4).
 
 ### 12.2 Threads and the bridge
 
@@ -982,38 +982,13 @@ The WebAuthn calls take a parent window: `yubikey.SetParentWindow(hwnd)` is set 
 | Accessibility | All functions reachable by keyboard with a logical tab order and visible focus; access keys on all buttons, unique per page and dialog. Controls on hidden pages are disabled, so their access keys can't fire. Text is in standard controls; painted controls (step trail, badges, bars) set an accessible name (3.4), so the hero's title and the current step are read out. Contrast at least 4.5:1 for text. Status never conveyed by color alone. Works in high contrast; switching it on or off rebuilds the pages at once, while a dialog open at that moment keeps its colors until it closes. |
 | DPI | Verified at 100%, 125%, 150% and 200%, and when moving between monitors with different scaling. |
 | Robustness | If the backup directory disappears during an operation, the operation ends as the workflow defines it, the result card explains it, and the hero turns red. |
-| Testability | Every page and dialog is rendered from a view model computed by plain Go functions (16.1). Every interactive control has a fixed control ID, exposed as its UI Automation `AutomationId`, so test scripts don't depend on texts. |
+| Testability | Every page and dialog is rendered from a view model computed by plain Go functions (SPEC-test 4). Every interactive control has a fixed control ID, exposed as its UI Automation `AutomationId`, so test scripts don't depend on texts. |
 | Persistence | None (3.1). |
 | Size | No new modules; the binary grows by at most a few hundred KB. |
 
 ## 16. Tests
 
-The window is only as trustworthy as the backups it describes. The tests focus on three risks, in this order:
-
-1. **It says something that isn't true:** a green hero while a full backup is missing, a plan that promises a differential where the run writes a full, a retention preview that names the wrong chain.
-2. **It loses or leaks something:** parts left behind by a cancelled operation, a password in a Go string, a question answered twice.
-3. **It is hard to use:** missing states, controls the keyboard doesn't reach, layouts that break at other scalings.
-
-### 16.1 Rules for Go tests
-
-- What a page or dialog shows is computed by a plain function in `gui/view` from its inputs, without Win32 handles; the lifecycle of section 4 is a state machine in `gui/flow`. Tests call them directly. The window code only renders and forwards input.
-- `now` is a parameter. No test sleeps or depends on today's date.
-- `internal/testutil/scenario` builds a backup directory for each condition of 3.5 and 11.8 from real sets, then damages it.
-- **What the plan shows is what happens:** end-to-end tests compare the planned type per folder with the sets written, and the retention preview with the sets deleted.
-- A new requirement gets a test that names its ID (`// OV-3`), a new problem code a fixture, a new text passes `checkWriting` (3.6).
-
-### 16.2 Scripts and manual tests
-
-The scripts that drive the real window are described in [scripts/gui-test](../scripts/gui-test/README.md); CI runs them at 100 %. The comparison of two builds by their screenshots is in [SPEC-gui-automation.md](SPEC-gui-automation.md). [GUIDE-gui-test.md](GUIDE-gui-test.md) holds what only a person can judge, and the usability session.
-
-### 16.3 Release gate
-
-A release that changes the window ships only when:
-
-- `go test ./...` passes;
-- `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` pass at 100 % and 150 %;
-- the rows of the checklist that the changes touch are tested by hand (all rows for a major release or a redesign of the window), or accepted with a reason;
-- the usability session, when one is due, found no task that failed.
+How the window is tested, and what a release needs, is in [SPEC-test.md](SPEC-test.md).
 
 (Section 17, the acceptance criteria of the redesign, was met with 2.0.0 and is gone; the number isn't reused.)
 

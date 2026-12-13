@@ -1,6 +1,6 @@
 // Command visualdiff compares the GUI shots of two builds, A (base) and B
 // (changed), taken in one run on one machine, and writes an HTML report of
-// what changed (docs/SPEC-gui-automation.md section 4):
+// what changed (docs/SPEC-test.md section 6):
 //
 //	go run ./tools/visualdiff -a <dir> -b <dir> -out <dir> [-noise <dir>] [-masks <file>] [-tolerance <file>] [-fact key=value]...
 //

@@ -1,6 +1,6 @@
 // Package compare compares two sets of GUI shots, A (the base build) and B
 // (the changed build), taken in one run on one machine (docs/
-// SPEC-gui-automation.md section 4): screenshots pixel by pixel, structure
+// SPEC-test.md section 6): screenshots pixel by pixel, structure
 // snapshots line by line. It decides only "changed or not"; whether a change
 // is right stays with a person, who sees it in the report.
 package compare
@@ -33,9 +33,9 @@ const (
 	Unstable  Class = "unstable"
 )
 
-// Shot file suffixes: the screenshot, the structure snapshot (section 6), and
+// Shot file suffixes: the screenshot, the structure snapshot (SPEC-test 9.2), and
 // the marker the capture writes when two shots of the same state differed
-// (section 3).
+// (SPEC-test 6).
 const (
 	PNGSuffix      = ".png"
 	StructSuffix   = ".uia.txt"
@@ -84,7 +84,7 @@ type Options struct {
 	// Noise is the directory of a second run of build A, "" for none. What
 	// differs between the two runs of A (the time of the run the windows
 	// show) is noise: those pixels, widened by NoiseMarginX and NoiseMarginY,
-	// are left out of the comparison of A and B (SPEC-gui-automation 4).
+	// are left out of the comparison of A and B (SPEC-test 6).
 	Noise string
 }
 

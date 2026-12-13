@@ -289,7 +289,7 @@ function Test-Overlaps([IntPtr]$parent, [string]$where) {
 }
 
 # Save-StableShot saves a shot as Save-Shot does, once the window has
-# finished painting (SPEC-gui-automation 3): the mouse is parked in the
+# finished painting (SPEC-test 6): the mouse is parked in the
 # screen's corner, so no control shows its hover state; focus outlines and
 # access-key underlines are hidden and the frame is drawn inactive, as
 # both depend on timing and on keys pressed before (R2); the window and its

@@ -116,7 +116,7 @@ go test -count=1 -v -run '^TestName$' ./internal/workflow/backup
 
 - **Below its floor:** a change added code without tests, or removed tests. Add tests for the new code. To see which lines are not covered: `go test -coverprofile=c.out ./internal/format/naming`, then `go tool cover -html=c.out`.
 - **Not measured:** the package was renamed, moved or deleted. Change its line in `test-coverage-floors.txt` in the same commit.
-- A floor is raised when a package's coverage has risen for good. It is never lowered just to let a change through; a lower floor needs a reason in the refactoring plan ([PLAN-refactoring.md](PLAN-refactoring.md)).
+- A floor is raised when a package's coverage has risen for good. It is never lowered just to let a change through; a lower floor needs a reason in the plan ([PLAN-next-release.md](PLAN-next-release.md), Part B).
 
 **A failing benchmark** is a broken benchmark, not a slow one: CI runs each once and does not compare numbers. Run it alone with `go test -run '^$' -bench '^BenchmarkName$' -benchtime 1x ./internal/security/cryptox`.
 

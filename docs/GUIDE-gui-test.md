@@ -1,6 +1,6 @@
 # GUI manual test checklist
 
-What to test by hand in the window: the manual part of the GUI test plan ([SPEC-gui.md](SPEC-gui.md), section 16.2). Pick the sections that cover what changed since the last release; the full list fits a major release or a redesign of the window.
+What to test by hand in the window: the manual tests of [SPEC-test.md](SPEC-test.md) section 7. Pick the sections that cover what changed since the last release; the full list fits a major release or a redesign of the window.
 
 Test on a real Windows 11 machine, after `go test ./...` and the scripts in [scripts/gui-test](../scripts/gui-test/README.md) have passed. Use test configurations and directories in `sandbox\`, never your real backups; `New-TestCondition.ps1` prepares the conditions named below.
 

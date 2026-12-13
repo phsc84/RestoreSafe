@@ -123,7 +123,7 @@ Locally (not `GITHUB_ACTIONS`), the runner prints "The GUI smoke test takes over
 
 ### 6.6 visual
 
-Local only, named explicitly like `gui`: compares the screenshots of two builds ([SPEC-gui-automation.md](SPEC-gui-automation.md)).
+Local only, named explicitly like `gui`: compares the screenshots of two builds ([SPEC-test.md](SPEC-test.md) section 6).
 
 ## 7. GitHub integration
 

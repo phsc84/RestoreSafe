@@ -2,7 +2,7 @@
 # New-TestCondition.ps1 from a test setup of Smoke-BackupRestore.ps1, starts
 # RestoreSafe on it, reads the hero's title and primary action, compares
 # them with the expected values (those of the Go view tests), and saves a
-# screenshot (GUI spec 16.2).
+# screenshot (SPEC-test 5).
 #
 # .\Check-States.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml -Out C:\...\states
 #

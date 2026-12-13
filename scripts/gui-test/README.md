@@ -1,6 +1,6 @@
 # GUI test scripts
 
-PowerShell tools that drive the RestoreSafe window like a user: they click buttons, fill dialogs, read control texts, and take screenshots (section 16.2 of [docs/SPEC-gui.md](../../docs/SPEC-gui.md)). They support the manual checklist in [docs/GUIDE-gui-test.md](../../docs/GUIDE-gui-test.md); they are not part of `go test`.
+PowerShell tools that drive the RestoreSafe window like a user: they click buttons, fill dialogs, read control texts, and take screenshots (section 5 of [docs/SPEC-test.md](../../docs/SPEC-test.md)). They support the manual checklist in [docs/GUIDE-gui-test.md](../../docs/GUIDE-gui-test.md); they are not part of `go test`.
 
 Controls are found by their control ID, which is also their UI Automation `AutomationId` (table `$Ids` in `GuiDriver.ps1`; a Go test in `internal/gui` keeps it equal to the code). Windows are found by class: `RestoreSafeMainWindow`, `RestoreSafePlan`, `RestoreSafeVerify`, `RestoreSafeRestore`, `RestoreSafeInputDialog`, `RestoreSafeDetails`, and `#32770` for task dialogs.
 
@@ -42,8 +42,8 @@ $cfg = "C:\dev\RestoreSafe\sandbox\gui-test\config.yaml"
     -Password "correct horse battery"
 ```
 
-The release gate (GUI spec 16.3) runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` at 100 % and 150 % display scaling.
+The release gate (SPEC-test 8) runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` at 100 % and 150 % display scaling.
 
 ## Shots for the visual comparison
 
-`go run ./tools/ci visual` runs build A and build B through `scripts/ci/gui-smoke.ps1` and compares their shots with `tools/visualdiff` ([SPEC-gui-automation.md](../../docs/SPEC-gui-automation.md)). For a comparison to show only what the build changed, every shot is taken with `Save-StableShot` (`GuiDriver.ps1`): the mouse parked in the screen's corner, focus outlines and access-key underlines hidden, the title bar drawn inactive, the window repainted, and shots taken until two in a row are equal; a shot that never settles is marked `<name>.unstable`. The file name gets the window's DPI (`plan-1@144.png`). What still differs between two runs of the same build is the time of the run that the windows show ("today, 18:26"); `visual` runs build A twice and masks what differed (SPEC-gui-automation 7.2).
+`go run ./tools/ci visual` runs build A and build B through `scripts/ci/gui-smoke.ps1` and compares their shots with `tools/visualdiff` ([SPEC-test.md](../../docs/SPEC-test.md) section 6). For a comparison to show only what the build changed, every shot is taken with `Save-StableShot` (`GuiDriver.ps1`): the mouse parked in the screen's corner, focus outlines and access-key underlines hidden, the title bar drawn inactive, the window repainted, and shots taken until two in a row are equal; a shot that never settles is marked `<name>.unstable`. The file name gets the window's DPI (`plan-1@144.png`). What still differs between two runs of the same build is the time of the run that the windows show ("today, 18:26"); `visual` runs build A twice and masks what differed.

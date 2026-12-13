@@ -377,6 +377,6 @@ git push
 
 `git merge main` brings the release's merge commit into `dev` (a fast-forward when `dev` got no commits meanwhile). A commit made on `main` cannot be pushed, so never stay on it.
 
-### Step 7 – Start the next refactoring round
+### Step 7 – Start the next plan
 
-Right after the release, on `dev`: replace the content of `docs\PLAN-refactoring.md` with the next round's plan, with the finished round's result as its first baseline and its carried-over items (SPEC-refactoring section 8, step 5).
+Right after the release, on `dev`: replace the content of `docs\PLAN-next-release.md`. Part A takes the open SF items, Part B the finished round's result as its first baseline and its carried-over items (SPEC-refactoring section 8, step 5).

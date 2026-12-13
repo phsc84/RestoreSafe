@@ -7,7 +7,7 @@ import (
 )
 
 // Jobs are the jobs of CI, in the order of ci.yml, and visual, which runs
-// locally only (SPEC-gui-automation 2).
+// locally only (SPEC-test 6).
 var Jobs = []string{"static", "test", "race", "fuzz", "gui", "visual"}
 
 // Groups are the job groups of the command line; gui and visual are never

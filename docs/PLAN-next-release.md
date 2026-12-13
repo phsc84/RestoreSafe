@@ -1,18 +1,25 @@
-# Plan: Work after 2.2.0: gaps between the specifications and the code, and new features
+# Plan: The release after 2.2.0
 
 | | |
 |---|---|
-| Status | Proposed 2026-12-12; nothing started |
-| Target | The release after 2.2.0 |
-| Origin | SF-1 to SF-13: what the specification review of 2026-10-24 put into [SPEC-core.md](SPEC-core.md) and [SPEC-gui.md](SPEC-gui.md) and the code doesn't do yet. From SF-16: wishes of the owner. SF-14 and SF-15 shipped with 2.2.0; their numbers aren't reused |
+| Status | Prepared 2026-12-13, right after 2.2.0; nothing started |
+| Part A | Features and gaps: what users will notice (SF items) |
+| Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
+| Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
 
-## Rules
+One commit does one item, and no commit mixes the two parts: Part A changes behaviour on purpose, Part B must not.
+
+# Part A: Features and gaps
+
+SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-core.md](SPEC-core.md) and [SPEC-gui.md](SPEC-gui.md) and the code doesn't do yet; from SF-16, wishes of the owner. SF-14 and SF-15 shipped with 2.2.0; their numbers aren't reused.
+
+## A.1 Rules
 
 - None of the items changes the backup format; every backup of 2.x stays readable.
 - Each item is a commit of its own with its tests and a CHANGELOG entry, since each changes what a user can meet.
 - The living specs mark what isn't built with "(not built yet: SF-n)". The commit that finishes an item removes its marks.
 
-## At a glance
+## A.2 At a glance
 
 | Item | P | What | Size | Status |
 |---|---|---|---|---|
@@ -38,7 +45,21 @@ SF-16 to SF-19 need their requirements in SPEC-gui first.
 
 P2: a backup or restore can be worse than the user believes. P3: rare, or only a hint.
 
-## Items
+## A.3 Order
+
+1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
+2. **SF-2** and **SF-10**: how sets are ranked.
+3. **SF-4** and **SF-8**: how a source is read.
+4. **SF-5**, **SF-9**: restore.
+5. **SF-6**, **SF-7**, **SF-11**, **SF-12**, **SF-16**: what the window says.
+6. **SF-17**, after SF-10, with its section in the specs first.
+7. **SF-18**, on its own: it changes three pages, the screenshots and the scripts.
+
+**SF-19** is small and protects from losing a code: it can go first.
+
+Before the work starts, compare the living specs with the code once more: this list holds the follow-ups the review wrote down, and doesn't prove that there are no others.
+
+## A.4 Items
 
 **SF-1 (P2) A backup proves the key set before it reuses it.** Core 4.4.1, 6.3. Evidence: `obtainKeys` ([keys.go](../internal/workflow/backup/keys.go)) takes the key set of the newest complete set and only unlocks it. The header is plaintext, and a slot that unlocks proves only itself. Someone who can write to the backup directory, but doesn't know the password, can damage the recovery slot in the newest set; every later backup copies it, and the owner learns of it when they need the recovery code. They can't read backups this way, nor add a slot of their own.
 Change: after the unlock, decrypt the first manifest chunk of the set the key set was read from. If it fails, stop before anything is written, name the set, and offer **New keys + full backup**.
@@ -111,26 +132,48 @@ To look at first: a NAS that sleeps is woken by every return; how long a check t
 Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with its screenshots, GUIDE-gui-test, and the scripts that click **Reload**; by script, a backup deleted while another window is active is gone from the list on return.
 
 **SF-19 (P2) Say how long a copied recovery code stays on the clipboard.** Evidence (owner, 2026-12-13): the code was gone when the owner wanted to paste it into the password manager. There is no time limit: it stays until the dialog closes, and **Continue** removes it ([dialogs.go](../internal/gui/dialogs.go), GUI 13.3). The note says so, but in the last line, in the same words before and after **Copy**. A code lost this way can't be shown again.
-Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." A countdown would name a limit that doesn't exist, and a real one would add a new way to lose the code.
-Option, for the owner to decide: after **Continue**, the code stays for 60 more seconds, and a line on the progress card counts down ("Recovery code on the clipboard for 42 s", **Remove now**). It forgives pasting late, but the code stays readable for every program that much longer, and it must also go when the window closes or the backup ends.
-Acceptance: a `gui/view` test for the text; **Owner:** copy, read, paste, **Continue**.
+Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Decided by the owner, 2026-12-13: only this line. No countdown, which would name a limit that doesn't exist, and no extra time after **Continue**, which would leave the code readable for other programs longer.
+Acceptance: a `gui/view` test for the text; GUI figure 9.3 and 13.3 and checklist row CR-2. **Owner:** copy, read, paste, **Continue**.
 
-## Order
+# Part B: Refactoring round
 
-1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
-2. **SF-2** and **SF-10**: how sets are ranked.
-3. **SF-4** and **SF-8**: how a source is read.
-4. **SF-5**, **SF-9**: restore.
-5. **SF-6**, **SF-7**, **SF-11**, **SF-12**, **SF-16**: what the window says.
-6. **SF-17**, after SF-10, with its section in the specs first.
-7. **SF-18**, on its own: it changes three pages, the screenshots and the scripts.
+The review has not started. It runs after the features, so it also covers their code, or before them where an item makes a feature easier.
 
-**SF-19** is small and protects from losing a code: it can go first.
+## B.1 Baseline
 
-## Before the work starts
+The first column is the result of the previous round (CI run 49092383443 on `44c344e`, the rest measured locally). The second is filled in when the round starts (SPEC-refactoring 4).
 
-Compare the living specs with the code once more, section by section. This plan covers the follow-ups the review wrote down; it doesn't prove that there are no others.
+| Measure | After 2.1.0, result (2026-12-13) | This round, start |
+|---|---|---|
+| Tracked files / Go lines | 440 / 57,768 | |
+| Go toolchain, dependencies | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0, all current | |
+| Vet, gofmt, tidy, staticcheck, deadcode (both passes), govulncheck, markers | nothing reported | |
+| `go test ./...` | 736 tests (945 with subtests); slowest `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s | |
+| Race, fuzzing | pass; 13 fuzz targets | |
+| CI | five jobs, 8 min 10 s, fuzzing the longest | |
+| Coverage, total | 59.9 %, every package at its floor | |
+| Throughput, SSD (backup / restore) | 300–341 / 175–185 MiB/s; `v2.1.0` on the same data 329–332 / 167–185 | |
+| Throughput, network share (backup / restore) | 29.6 / 55.9 MiB/s | |
 
-## Done when
+Coverage by package (CI): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 95.3, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.0, archive 86.8; fsx 92.8; health 95.6, plan 93.3, restorepoint 91.5, unlock 91.6, job 91.5, backup 88.6, restore 92.8, interact 100, verify 97.2, keycheck 100; gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 11.8, gui 5.0; tools/ci/check 98.4, tools/visualdiff/compare 89.7.
 
-Every item is done or dropped with a reason, no "(not built yet: SF-n)" is left in the specs, and the release that ships the last one is out. Then this plan is deleted (docs/README.md).
+## B.2 Constraints
+
+The standing constraints of SPEC-refactoring section 2, and one kept from the previous round: **fewer lines is not a goal of its own.** An item must not move logic from a well-tested package into one that is barely tested, loosen a layer rule, or replace plain types with options and flags. The estimates of saved lines were too high for almost every item of that round.
+
+## B.3 Carried over
+
+None of these is an item yet; the review decides.
+
+- **SPEC-refactoring 5.3 Performance** wasn't looked at in the previous round. Nothing points to a problem. The development machine varies by a third from day to day, so compare only in alternating runs with `v2.2.0`.
+- **Files over 500 lines:** `archive/build.go` 616 (the walk, `tarBuilder` and its methods, could go to a file of its own), `gui/view/createpage.go` 534, `backup/preflight.go` 533, `gui/view/result.go` 529, `backup/workflow.go` 506. `gui/view/strings.go` (690) holds only texts.
+- **Retention after a failed verification has no test of its own:** it needs a set that is damaged between writing and verifying.
+- **Tool updates:** `golang.org/x/vuln` 1.11.0 and `golang.org/x/tools` 0.54.0.
+
+Considered in the previous round and left out, so they needn't be found again: the Restore backup window on the shared plan window, one registry for all window procedures, a common core of the three plan views, merging `gui/view` into `gui`, generated Win32 bindings (reasons: "Not part of this round" in its plan).
+
+# Done when
+
+- Every SF item is done, dropped with a reason, or moved to the next plan, and no "(not built yet: SF-n)" in the specs names an item that is done.
+- The refactoring round is closed (SPEC-refactoring 8).
+- The release is out. Then the next plan replaces this content.
