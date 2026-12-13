@@ -19,7 +19,7 @@ import (
 func CollectParts(backupDir string, entry naming.BackupEntry) ([]string, error) {
 	all, err := listParts(backupDir)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to read backup directory %q: %w", backupDir, err)
+		return nil, err
 	}
 	if all[entry] == nil {
 		return []string{}, nil
@@ -28,12 +28,11 @@ func CollectParts(backupDir string, entry naming.BackupEntry) ([]string, error) 
 }
 
 // listParts reads backupDir once and returns the part file paths of every
-// set, sorted by part number. A read error is returned as os.ReadDir returns
-// it, so that os.IsNotExist works on it.
+// set, sorted by part number.
 func listParts(backupDir string) (map[naming.BackupEntry][]string, error) {
 	des, err := os.ReadDir(backupDir)
 	if err != nil {
-		return nil, err
+		return nil, problem.Errorf("The backup directory %s can't be read: %w.", problem.Path(backupDir), err).WithRemedy("Check backup_directory in config.yaml, that its drive is connected, and that you may read it.")
 	}
 
 	type seqPath struct {
@@ -166,11 +165,11 @@ func BaseOf(infos []SetInfo, diff naming.BackupEntry) (*SetInfo, error) {
 			continue
 		}
 		if !info.Complete() {
-			return nil, fmt.Errorf("The full backup %s of %s is incomplete: %v", info.Entry.String(), diff.String(), info.Err)
+			return nil, problem.Errorf("The full backup %s, which %s needs, can't be used: %w.", info.Entry.String(), diff.String(), info.Err)
 		}
 		return info, nil
 	}
-	return nil, problem.Errorf("%s cannot be restored: the full backup [%s]_%s_*_FULL-*.enc of chain %s is missing.", diff.String(), diff.DirectoryName, diff.ChainID, diff.ChainID).WithRemedy(fmt.Sprintf("Put the FULL files of %s into the backup directory.", diff.ChainID))
+	return nil, problem.Errorf("%s can't be restored: its full backup is missing.", diff.String()).WithRemedy(fmt.Sprintf("Put its files, [%s]_%s_*_FULL-*.enc, back into the backup directory.", diff.DirectoryName, diff.ChainID))
 }
 
 // KeySetMismatch returns why ks no longer matches the configuration (so the
@@ -205,7 +204,7 @@ func CurrentKeySet(infos []SetInfo) *container.KeySet {
 
 func checkContinuity(parts []string) error {
 	if len(parts) == 0 {
-		return problem.New("No part files found.").WithRemedy("Ensure the .enc files are present in the backup directory.")
+		return problem.New("The files of the backup are missing.").WithRemedy("Put its .enc files back into the backup directory.")
 	}
 	var missing []int
 	next := 1
@@ -231,17 +230,17 @@ type ErrMissingParts struct {
 
 func (e *ErrMissingParts) Error() string {
 	if len(e.Parts) == 1 {
-		return fmt.Sprintf("Missing part file %03d", e.Parts[0])
+		return fmt.Sprintf("Part file %03d is missing", e.Parts[0])
 	}
-	return fmt.Sprintf("Missing %d part files (%03d to %03d)", len(e.Parts), e.Parts[0], e.Parts[len(e.Parts)-1])
+	return fmt.Sprintf("%d part files are missing (%03d to %03d)", len(e.Parts), e.Parts[0], e.Parts[len(e.Parts)-1])
 }
 
 // missingPartsErr returns the error of a set with missing parts, with what
 // the user does about it; errors.As finds the *ErrMissingParts in it.
 func missingPartsErr(parts []int) error {
-	remedy := "Restore the missing .enc parts or create a new backup."
+	remedy := "Put the missing .enc files back, or create a new backup."
 	if len(parts) == 1 {
-		remedy = "Restore the missing .enc part or create a new backup."
+		remedy = "Put the missing .enc file back, or create a new backup."
 	}
 	return problem.Errorf("%w.", &ErrMissingParts{Parts: parts}).WithRemedy(remedy)
 }
@@ -302,7 +301,7 @@ func MissingParts(err error) []int {
 
 func checkNameMatchesHeader(entry naming.BackupEntry, h *container.Header) error {
 	if h.DirectoryName != entry.DirectoryName || h.ChainID != string(entry.ChainID) || h.Date != entry.Date || h.DiffNumber != entry.DiffNumber || h.IsDiff() != entry.IsDiff() {
-		return problem.Errorf("%w.", &ErrNameMismatch{msg: fmt.Sprintf("File name does not match the backup header (header: %s_%s_%s, type %s)", h.DirectoryName, h.ChainID, h.Date, h.SetType)}).WithRemedy("Do not rename backup files; restore the original file names.")
+		return problem.Errorf("%w.", &ErrNameMismatch{msg: fmt.Sprintf("The files of the backup were renamed (it is %s_%s_%s, %s)", h.DirectoryName, h.ChainID, h.Date, h.SetType)}).WithRemedy("Give the files their original names again.")
 	}
 	return nil
 }

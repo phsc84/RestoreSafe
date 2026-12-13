@@ -151,6 +151,29 @@ func (ks *KeySet) Unlock(index int, secret []byte) ([]byte, error) {
 	return cryptox.OpenKey(kek, slot.Nonce, slot.Wrapped, slotAAD(ks.ID, index, slot.Type))
 }
 
+// WeakMemory returns the memory in KiB of the slot that needs the least, when
+// that is less than new keys should use (KDF spec 4.2); 0 when the keys are
+// as strong as new ones.
+func (ks *KeySet) WeakMemory() uint32 {
+	var weakest uint32
+	for _, s := range ks.Slots {
+		if m := s.KDF.MemoryKiB; m < cryptox.EnrollMinArgonMemoryKB && (weakest == 0 || m < weakest) {
+			weakest = m
+		}
+	}
+	return weakest
+}
+
+// Settings returns the Argon2id settings the keys were created with, those
+// of the slots for the key set's authentication mode.
+func (ks *KeySet) Settings() config.Argon2 {
+	for _, i := range ks.SlotIndexes(RegularSlotType(ks.AuthMode)) {
+		k := ks.Slots[i].KDF
+		return config.Argon2{Time: int(k.Time), MemoryMB: int(k.MemoryKiB / 1024), Threads: int(k.Threads)}
+	}
+	return config.Argon2{}
+}
+
 // SlotIndexes returns the indexes of all slots of the given type.
 func (ks *KeySet) SlotIndexes(slotType string) []int {
 	var out []int

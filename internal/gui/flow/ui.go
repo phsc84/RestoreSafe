@@ -25,6 +25,8 @@ type Dialogs interface {
 	// YubiKeyRefused asks what to do when the YubiKey didn't unlock the
 	// keys of a backup.
 	YubiKeyRefused(q interact.YubiKeyRefusal, answer func(interact.YubiKeyRefusalAnswer, error))
+	// MemoryShort asks what to do when the memory for the keys is short.
+	MemoryShort(q interact.MemoryQuestion, answer func(interact.MemoryAnswer, error))
 	// Password answers the secret; the caller zeroes it.
 	Password(q interact.SecretQuestion, answer func(secret []byte, err error))
 	// NewPassword answers the password and its confirmation, or ok=false
@@ -54,7 +56,7 @@ func (u *UI) Bridge() *Bridge { return u.b }
 
 func (u *UI) Progress(p interact.Progress) { u.b.Progress(p) }
 func (u *UI) ShowResult(r interact.Result) { u.b.SetResult(r) }
-func (u *UI) LogStarted(path string)       { u.b.SetLogPath(path) }
+func (u *UI) LogStarted(path, live string) { u.b.SetLogPath(path, live) }
 
 func (u *UI) LogFailed(f interact.LogFailure) { u.b.SetLogFailure(f) }
 
@@ -123,6 +125,15 @@ func (u *UI) YubiKeyRefused(q interact.YubiKeyRefusal) (interact.YubiKeyRefusalA
 		u.d.YubiKeyRefused(q, func(a interact.YubiKeyRefusalAnswer, err error) { answer(a, err) })
 	}, interact.RefusalCancel, interact.ErrCancelled)
 	return v.(interact.YubiKeyRefusalAnswer), err
+}
+
+// MemoryShort asks whether to check the memory again, to continue, or to
+// cancel the operation.
+func (u *UI) MemoryShort(q interact.MemoryQuestion) (interact.MemoryAnswer, error) {
+	v, err := u.b.Ask(func(answer func(any, error)) {
+		u.d.MemoryShort(q, func(a interact.MemoryAnswer, err error) { answer(a, err) })
+	}, interact.MemoryCancel, interact.ErrCancelled)
+	return v.(interact.MemoryAnswer), err
 }
 
 // Password asks for a secret without echo.

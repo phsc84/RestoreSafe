@@ -9,6 +9,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/testutil"
+	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
 func TestCheckConfigFileHealthOKForExistingFile(t *testing.T) {
@@ -106,35 +107,29 @@ func TestInventoryItemsWarnsAboutLegacyAndTempFiles(t *testing.T) {
 	}
 }
 
-func TestCheckArgon2HealthWarnsOnClampNotices(t *testing.T) {
+func TestCheckArgon2HealthWarnsOfSettingsForNewKeys(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{
-		Argon2Notices: []string{
-			"argon2.memory_mb 8192 exceeds the maximum 4096; 4096 will be used.",
-		},
+	items := checkArgon2Health(&config.Config{Argon2: config.Argon2{Time: 99, MemoryMB: 512, Threads: 4}})
+	if len(items) != 2 || items[0].Code != interact.CodeArgon2OutOfRange || items[1].Code != interact.CodeArgon2NotAdvised {
+		t.Fatalf("expected a setting out of range and one not advised, got %#v", items)
 	}
-
-	items := checkArgon2Health(cfg)
-	if len(items) != 1 {
-		t.Fatalf("expected 1 argon2 health item, got %d: %#v", len(items), items)
+	for _, item := range items {
+		if item.Severity != healthWarn || item.Scope != healthScopeArgon2 || !strings.Contains(item.Detail, "argon2.") {
+			t.Errorf("unexpected item %#v", item)
+		}
 	}
-	if items[0].Severity != healthWarn {
-		t.Fatalf("expected WARN severity, got %v", items[0].Severity)
-	}
-	if items[0].Scope != healthScopeArgon2 {
-		t.Fatalf("expected scope %q, got %q", healthScopeArgon2, items[0].Scope)
-	}
-	if !strings.Contains(items[0].Detail, "exceeds the maximum") {
-		t.Fatalf("expected detail to mention the maximum, got: %q", items[0].Detail)
+	// Restores and backups with the current keys go on.
+	if r := buildResult(items); r.BlocksBackup() || r.BlocksRestoreOrVerify() {
+		t.Error("an argon2 setting must not block anything by itself")
 	}
 }
 
-func TestCheckArgon2HealthSilentWithoutNotices(t *testing.T) {
+func TestCheckArgon2HealthSilentWithTheDefaults(t *testing.T) {
 	t.Parallel()
 
 	if items := checkArgon2Health(&config.Config{}); len(items) != 0 {
-		t.Fatalf("expected no argon2 health items without notices, got: %#v", items)
+		t.Fatalf("expected no argon2 health items with the defaults, got: %#v", items)
 	}
 }
 
@@ -266,7 +261,7 @@ func TestInspectWarnsOnTrueIdenticalDuplicateSource(t *testing.T) {
 	items := collectStartupHealthItemsWithConfigPath(cfg, exeDir, filepath.Join(exeDir, "config.yaml"))
 	hasDuplicateWarn := false
 	for _, item := range items {
-		if item.Scope == "Source directory(s)" && item.Severity == healthWarn && strings.Contains(strings.ToLower(item.Detail), "identical duplicate") {
+		if item.Scope == "Source directory(s)" && item.Severity == healthWarn && strings.Contains(strings.ToLower(item.Detail), "the same folder as") {
 			hasDuplicateWarn = true
 			break
 		}
@@ -318,7 +313,7 @@ func TestInspectNoAliasCollisionForEncodedSpecialCharacters(t *testing.T) {
 	hasCollisionError := false
 	hasSourceDirectoryError := false
 	for _, item := range items {
-		if item.Scope == "Source directory" && item.Severity == healthError && strings.Contains(strings.ToLower(item.Detail), "alias collision") {
+		if item.Scope == "Source directory" && item.Severity == healthError && strings.Contains(strings.ToLower(item.Detail), "would both be backed up as") {
 			hasCollisionError = true
 		}
 		if item.Scope == "Source directory" && item.Severity == healthError {

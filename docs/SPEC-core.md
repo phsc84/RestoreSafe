@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. |
+| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. Reviewed 2026-10-24 for gaps, security and robustness; what the code doesn't do yet is marked "not built yet" with its item in [PLAN-spec-followups.md](PLAN-spec-followups.md). |
 | Compatibility | 2.x cannot read 1.x backups; 1.x cannot read 2.x backups. |
 | User interface | [SPEC-gui.md](SPEC-gui.md) |
 
@@ -65,7 +65,7 @@ Main topics:
 | D3 | The manifest is embedded in the `.enc` part files (second encrypted section + trailer), not a separate file and not inside the TAR. | Hidden from the user, cannot be lost or overwritten independently. The trailer allows reading the manifest without decrypting the (possibly very large) data section. |
 | D4 | Key sets with slots (like BitLocker/LUKS) instead of deriving the data key directly from the credential. | Enables a recovery code without weakening encryption. YubiKey challenges live in the header; `.challenge` files are removed. |
 | D5 | One key set is reused for all backups in the backup directory until the user creates new keys. | One password entry and at most one YubiKey touch per backup run (1.x: two prompts per run). A differential and its base always share a key set, so restoring a differential needs one unlock. |
-| D6 | Change detection compares size, last-write time, NTFS change time, creation time and attributes for exact equality. | Fast (metadata only). Equality (not "newer than") makes it immune to clock changes. NTFS updates the change time on every write and attribute change, and applications that preserve the modification time (copy tools, archivers) leave it alone, closing the "tool preserved the modification time" gap. It is not tamper-proof: any program with write access can set it (`SetFileInformationByHandle`, `FileBasicInfo`); 13.1 covers that case. |
+| D6 | Change detection compares size, last-write time, NTFS change time, creation time and attributes for exact equality. | Fast (metadata only). Equality (not "newer than") makes it immune to clock changes. NTFS updates the change time on every write and attribute change, and applications that preserve the modification time (copy tools, archivers) leave it alone, closing the "tool preserved the modification time" gap. It is not tamper-proof: any program with write access can set it (`SetFileInformationByHandle`, `FileBasicInfo`); 13.1 covers that case. **(not built yet: SF-8)** |
 | D7 | Retention operates on chains. | A full is never deleted while a kept differential depends on it. |
 | D8 | Part files are written under temporary names and renamed only after the set is complete. | An interrupted backup never looks like a valid backup set or a usable base. |
 | D9 | Manifest format: JSON Lines, Go standard library only. | Streamable (constant memory to write), strictly typed, debuggable, no new dependency. |
@@ -187,7 +187,7 @@ Every key set has exactly one regular slot and at most one recovery slot; valida
 
 Slot fields:
 
-- `kdf`: `{"alg":"argon2id","salt":b64(32),"time":u32,"memory_kib":u32,"threads":u32}`, validated against the existing Argon2 bounds (from config at enrollment).
+- `kdf`: `{"alg":"argon2id","salt":b64(32),"time":u32,"memory_kib":u32,"threads":u32}`, validated against the read limits of SPEC-kdf 4.3; new keys get the values of `config.yaml` or the defaults of SPEC-kdf 4.1.
 - `challenge`: YubiKey slots only; the existing `ChallengeData` (credential ID, hmac-secret salt, checksum).
 - `check`: recovery slot only; see 4.4.2.
 - `nonce`, `wrapped`: AES-256-GCM encryption of the master key (below).
@@ -314,14 +314,18 @@ Hard error on any of: unknown `manifest_version`, header line fields disagreeing
 
 #### 5.2.1 Path rules
 
-A path (`p`, TAR entry name) is valid only when all of these hold; restore and verify check them before anything is created, and a backup records a source file whose relative path breaks one as skipped (6.5) instead of writing a path no restore would accept:
+A path (`p`, TAR entry name) is valid only when all of these hold; restore and verify check them before anything is created:
 
 - Relative, `/`-separated, not empty, already clean (`path.Clean(p) == p`): no `.` or `..` segment, no empty segment, no leading or trailing `/`.
-- No `\`, `:` (drive letters and alternate data streams), NUL, other control characters (below 0x20), or `< > " | ? *`.
-- No segment that Windows changes or reserves: ending with a dot or a space, or a device name (`CON`, `PRN`, `AUX`, `NUL`, `COM0`-`COM9`, `LPT0`-`LPT9`, also with an extension, case-insensitive).
+- No `\`, `:` (drive letters and alternate data streams) or NUL.
 - At most 32,000 UTF-16 code units, the destination prefix included (checked in the restore preflight).
 
-The reader enforces the rules even though the manifest is authenticated: they are what keeps a restore inside its destination if a key set is ever compromised.
+The reader enforces these rules even though the manifest is authenticated: they are what keeps a restore inside its destination if a key set is ever compromised.
+
+**Names Windows can't create.** A segment with another control character (below 0x20) or one of `< > " | ? *`, a segment ending with a dot or a space (Windows strips them), and a device name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM` and `LPT` with `0`-`9`, `¹`, `²` or `³`, case-insensitive, as the whole name; Windows would open the device. Windows 11, which RestoreSafe requires, creates `aux.c` or `COM1.txt` as files) can't be restored under its name. Such a path is valid in a manifest, since backups made before 2.2 recorded any name, but nothing is created under it:
+
+- **Backup:** such a file or folder is not recorded, with its subtree, and is decided by its name before anything opens it. Like a link (6.4.1) it is counted and its path written to the log, and the preflight and the result state the count; unlike a link it is a warning, since renaming it backs it up. It is not an unreadable file (6.5) and doesn't hold back retention: the next backup leaves it out again.
+- **Restore:** such a file is not written but its content is read and checked against its hash as in verify; such a folder is not created, nor anything in it. The restore goes on and completes with a warning that counts them per folder; the log names each, a folder once for its contents.
 
 ### 5.3 Size and memory
 
@@ -354,6 +358,8 @@ After the credentials are entered, the base is opened and its manifest is decryp
 
 #### 6.1.1 Sets dated in the future
 
+**Not built yet: SF-2.**
+
 `created_utc` is plaintext (4.6) and the clock that wrote it may have been wrong. A set whose `created_utc` lies more than 24 hours after the current time:
 
 - is not used as the source of the current key set, nor as a base;
@@ -382,7 +388,7 @@ The preflight shows, per directory, the planned type with its base or the reason
 **Existing key set** (the normal case):
 - Modes 1/2: prompt the password **once** (no confirmation needed; the slot validates it). Wrong password: up to 3 attempts, as in 1.x.
 - Modes 2/3: the YubiKey PIN and one touch (4.4.3).
-- Before the key set is reused, the set it was read from is authenticated (4.4.1): its first manifest chunk must decrypt with `man_key` derived from the unlocked V and that set's `header_hash`. If it does not, the key set is not reused and nothing is written; the run stops with an error naming the set ("its header was changed or doesn't belong to these keys") and the remedy to remove that set or to choose **New keys + full backup**. RestoreSafe never falls back silently to an older set's key set.
+- Before the key set is reused, the set it was read from is authenticated (4.4.1): its first manifest chunk must decrypt with `man_key` derived from the unlocked V and that set's `header_hash`. If it does not, the key set is not reused and nothing is written; the run stops with an error naming the set ("its header was changed or doesn't belong to these keys") and the remedy to remove that set or to choose **New keys + full backup**. RestoreSafe never falls back silently to an older set's key set. **(not built yet: SF-1)**
 - The unlocked key set is used for every directory in the run, full and differential alike.
 - The YubiKey doesn't unlock the key set (modes 2/3): a YubiKey that was reset or is another one doesn't know the credential and can never unlock it again, but Windows reports this, wrong PINs and a cancelled prompt with the same error. So the backup asks (`YubiKeyRefused`): try again, or new keys + full backup, which shows the preflight with new keys (6.2) and asks again whether to start, or cancel (nothing written). The question says whether the key set has a recovery code, which keeps opening the older backups.
 
@@ -390,7 +396,7 @@ The preflight shows, per directory, the planned type with its base or the reason
 1. Modes 1/2: new password + confirmation; minimum length enforced (6.6).
 2. Modes 2/3: register the YubiKey and derive its secret (two Windows prompts, as in 1.x). A YubiKey without a FIDO2 PIN gets one in the first prompt: Windows asks for a new PIN.
 3. If `recovery_code: true`, and always in modes 2/3: show the code with the warning of 4.4.2; the user stores it (copy button or paper) before the backup starts. There is no retype step.
-4. Generate V, create all slots, and check each slot unwraps with the in-memory KEK before anything is written. For the recovery slot, the check starts from the **displayed** text: it is parsed with the input rules of 4.4.2, its KEK derived again, and the slot must unwrap to V. A code that would not work when typed in is never shown as valid.
+4. Generate V, create all slots, and check each slot unwraps with the in-memory KEK before anything is written. For the recovery slot, the check starts from the **displayed** text: it is parsed with the input rules of 4.4.2, its KEK derived again, and the slot must unwrap to V. A code that would not work when typed in is never shown as valid. **(not built yet: SF-3)**
 
 The preflight states exactly which prompts will appear (password, YubiKey, recovery code).
 
@@ -424,10 +430,13 @@ The walk classifies every entry by its attributes and reparse tag, not by what a
 | File or directory whose reparse tag is **not a name surrogate** (`IsReparseTagNameSurrogate` false): cloud files (`IO_REPARSE_TAG_CLOUD*`, OneDrive, iCloud), WOF-compressed files (`compact /exe`), deduplicated files, and any tag not listed here | like the same entry without reparse point (`t:"f"`, or `t:"d"` and walked) | They hold the user's data. A cloud file that is online-only is downloaded by Windows when it is read; the preflight counts such files (`FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`) and their size, and says they will be downloaded. A file Windows can't provide (offline, sync error) is unreadable (6.5). |
 | **Name surrogate** (symbolic link, junction, mount point) | not recorded, never followed | Following could leave the source or loop. |
 | Device, pipe, or other non-file | not recorded | |
+| Any entry whose name Windows can't create (5.2.1), checked first | not recorded, with its subtree | A warning: renaming it backs it up. |
 
 Every entry that is not recorded is counted per kind, and its path is written to the log; the result and the preflight of the next run state the count ("12 links were not backed up"). Nothing is left out without a word. The source directory itself may be a junction or mount point (a redirected Documents folder): it is resolved once, and its target is walked.
 
 #### 6.4.2 Overlapping folders
+
+**Built so far: the backup directory inside a source is left out. The rest is not built yet: SF-7.**
 
 - The backup directory, when it lies inside a source, is left out of that source with its whole subtree, like an exclude pattern, and the preflight says so.
 - A source that lies inside the backup directory, or equals it, is rejected (`SOURCE_INVALID`): its backup would contain the backup sets.
@@ -440,7 +449,7 @@ Every entry that is not recorded is counted per kind, and its path is written to
 
 A file is unreadable when it cannot be opened (e.g. locked by another process, access denied), a read fails, or it changes while it is being copied. A directory is unreadable when it cannot be listed.
 
-"Changes while it is being copied": the size, last-write time and change time are read from the open handle (`GetFileInformationByHandleEx`) before the first byte is copied and again after the last; any difference makes the file unreadable. The manifest records the values read **before** the copy, so if a change slips between the two reads unnoticed (a write within the time resolution), the next differential still sees new metadata and stores the file again.
+"Changes while it is being copied": the size, last-write time and change time are read from the open handle (`GetFileInformationByHandleEx`) before the first byte is copied and again after the last; any difference makes the file unreadable. The manifest records the values read **before** the copy, so if a change slips between the two reads unnoticed (a write within the time resolution), the next differential still sees new metadata and stores the file again. **(not built yet: SF-4)**
 
 A file or directory deleted while the backup is running is not unreadable: it is simply not part of the backup, like a file deleted before the backup started. The count is logged per directory; this applies to both settings, so temporary files vanishing mid-run never abort a backup.
 
@@ -457,7 +466,7 @@ A file or directory deleted while the backup is running is not unreadable: it is
 
 When a new key set is created in modes 1 and 2, the password must have at least `password_min_length` characters (default 12). The value is configurable but never below 8; lower values are rejected at startup so a typo cannot allow trivially short passwords. Characters are counted, not bytes. The rule only applies to enrollment; unlocking an existing key set accepts whatever password was set.
 
-**Encoding.** The password's bytes for the KDF are the UTF-8 encoding of exactly the UTF-16 text the edit control returns: no Unicode normalization, no trimming of spaces, no case folding. Text that is not valid UTF-16 (a lone surrogate) is rejected, at enrollment and at unlock, instead of being replaced. A password must be typed the same way on every PC that restores, possibly with a different keyboard layout; when a new password contains a character outside printable ASCII, the enrollment dialog says so ("Make sure you can type é on the PC you'll restore on") without refusing it. At most 1,024 characters.
+**Encoding.** The password's bytes for the KDF are the UTF-8 encoding of exactly the UTF-16 text the edit control returns: no Unicode normalization, no trimming of spaces, no case folding. Text that is not valid UTF-16 (a lone surrogate) is rejected, at enrollment and at unlock, instead of being replaced. A password must be typed the same way on every PC that restores, possibly with a different keyboard layout; when a new password contains a character outside printable ASCII, the enrollment dialog says so ("Make sure you can type é on the PC you'll restore on") without refusing it. At most 1,024 characters. **(not built yet: SF-12)**
 
 ### 6.7 Creating a full backup
 
@@ -470,7 +479,7 @@ As today (walk -> TAR -> encrypt -> split), plus:
 1. Load and validate the base manifest (5.2) into a map.
 2. Walk the source in the same order as a full backup. For each entry:
    - Directory: record in the manifest.
-   - File present in base as `t:"f"`, not stale, with identical `s`, `m`, `c`, `b` and `a`: record with the base's `h` and `o = "F"`. Not read. When `c` is `0` (FAT/exFAT), only size, times and attributes decide; a change that keeps all of them is missed, as described in D6.
+   - File present in base as `t:"f"`, not stale, with identical `s`, `m`, `c`, `b` and `a`: record with the base's `h` and `o = "F"`. Not read. When `c` is `0` (FAT/exFAT), only size, times and attributes decide; a change that keeps all of them is missed, as described in D6. **(not built yet: SF-8)**
    - Otherwise (new or changed): stream into the TAR, hash while copying, record with `o = "D"` and `off`.
    - Unreadable: see 6.5.
 3. Paths in the base but not in the walk are deleted; they simply do not appear in the new manifest.
@@ -492,7 +501,7 @@ Restore points are listed per backup run, newest run first; every complete set i
 
 Lists every set required (for a differential: `→ with full backup <name> (parts: N)` below the differential) with part count and completeness status. The space estimate adds the full backup's size for a differential, because both are read. Each set is restored into a new folder `<destination>\<backup name>`, which must not exist yet, and neither may `<destination>\<backup name> (incomplete)` (7.7); existing files are never overwritten.
 
-The preflight also checks the destination's file system (`GetVolumeInformation`):
+The preflight also checks the destination's file system (`GetVolumeInformation`): **(not built yet: SF-5)**
 
 - FAT32: a file of 4 GiB or more in the restore point (from the manifest's sizes once unlocked; before that, from the set's data length as an upper bound) is an error before anything is written.
 - FAT32 and exFAT: a warning that timestamps are rounded (FAT32: 2 seconds) and that the restored files can't be compared by change time; the restore still checks every hash.
@@ -521,7 +530,7 @@ Binding of TAR entries to the manifest (7.4 and 7.5): a TAR entry is accepted on
 ### 7.5 Restoring a differential
 
 1. Decrypt the differential's manifest (target state). Decrypt the base's manifest; check `SHA-256(base manifest) == base_manifest_sha256`, that `chain_id`, `directory_name`, and `base_date` match the base header, and that both use the same key set. One unlock (7.3) opens both sets.
-   Before anything is written, every target entry with `o = "F"` (stale ones included) must have a base entry with the same path, `t:"f"`, the same `s` and `h`, content in the base's data section and no `v:1`. Any entry without one is a hard error naming it, so a broken pair fails in seconds instead of after the base's data section has been read.
+   Before anything is written, every target entry with `o = "F"` (stale ones included) must have a base entry with the same path, `t:"f"`, the same `s` and `h`, content in the base's data section and no `v:1`. Any entry without one is a hard error naming it, so a broken pair fails in seconds instead of after the base's data section has been read. **(not built yet: SF-9)**
 2. Create all directories listed in the target manifest.
 3. Stream the base's data section: extract only files whose target entry has `o = "F"`; skip everything else (superseded or deleted files are never written). For each extracted file, the hash must equal the target entry's `h`.
 4. Stream the differential's data section: extract every file with a target entry `o = "D"` and a matching hash; skip TAR entries marked `v:1`. Any other TAR entry is a hard error.
@@ -535,7 +544,7 @@ Still not restored (README "Known limitations"): symlinks/junctions, permissions
 
 ### 7.7 Final checks
 
-- Every file entry of the target manifest was written exactly once with a matching hash and size.
+- Every file entry of the target manifest was written exactly once with a matching hash and size; a file whose name Windows can't create (5.2.1) was read and checked instead of written.
 - No TAR entry was ignored except those explicitly skipped (superseded in 7.5 step 3, `v:1`).
 - Skipped and stale files are listed in the log and counted in the result (GUI spec RW-8): files that are not in this restore point because they could not be read during backup, and files restored in an older version from the full backup's date.
 - On any failure, cancellation included: stop, report which entries are affected, leave the partially restored folder in place under its `(incomplete)` name (7.2.1), and state clearly that the restore is **incomplete** (the log lists the missing/invalid paths). A file whose hash or size did not match is deleted, so no file with wrong content is left under its real name. The folder is never renamed to its final name and never presented as a successful restore; its name keeps saying so after RestoreSafe is closed.
@@ -558,7 +567,7 @@ Verify performs the restore algorithm of section 7 with all writes replaced by h
 **Counting.**
 
 - `retention_keep` = number of **chains** to keep per directory: 0 keeps all, otherwise at least 2. Retention deletes right after the new set's last flush, and a backup directory whose flushes are not durable (a NAS whose SMB server confirms a flush before the data is on disk) can lose the new set's last writes in a power loss shortly after; the second chain is then the backup that is left. A 1 in the file is used as 2 and reported (`CONFIG_ADJUSTED`, GUI spec 11.8), so the file still loads and restores keep working (refactoring after 2.1.0 RF-123). Only chains whose full is complete count; they are ordered by their full's `created_utc`, sets dated in the future excluded from the ranking (they are kept in addition).
-- Deleting a chain deletes its full and all its differentials, complete or not: the differentials first, highest number first, the full last, so an interrupted cleanup never leaves differentials without their full.
+- Deleting a chain deletes its full and all its differentials, complete or not: the differentials first, highest number first, the full last, so an interrupted cleanup never leaves differentials without their full. **(not built yet: SF-10)**
 - A log file is deleted when no remaining set has its run ID as `run_id` (header).
 - `differential.retention_keep_differentials` (0 = keep all) limits the **complete** differentials within **each** kept chain; the oldest (lowest numbers) are deleted first. The newest complete differential is always kept, and so is any differential with a higher number (complete or not), so differential numbers are never reused. The two settings are independent: either one alone enables cleanup.
 - Incomplete sets (no valid trailer) older than the newest complete set of the same directory are deleted and logged. Incomplete sets newer than that are kept and reported (possibly a crash that should be investigated).
@@ -578,7 +587,7 @@ Verify performs the restore algorithm of section 7 with all writes replaced by h
 ## 11. Startup health check and migration
 
 - Reads the header and trailer of every set (no password). Reports: incomplete sets, differentials with missing/incomplete base, header/file-name mismatches, unexpected `.tmp` files.
-- A differential whose full is missing is reported with the chain ID, e.g. *"[Documents] differentials DIFF001-DIFF004 of chain ABC123 cannot be restored: the full backup `[Documents]_ABC123_2026-09-01_FULL-*.enc` is missing. Remedy: Restore the FULL files of ABC123 from your copy, or delete the DIFF files of ABC123."*
+- A differential whose full is missing is reported with the chain ID, e.g. *"[Documents] differentials DIFF001-DIFF004 of chain ABC123 can't be restored: the full backup `[Documents]_ABC123_2026-09-01_FULL-*.enc` is missing. Restore the FULL files of ABC123 from your copy, or delete the DIFF files of ABC123."*
 - Shows the current key set summary (created date, slot types) and whether the configuration requires new keys at the next backup.
 - If 1.x files are found (`[Name]_DATE_ID-SEQ.enc`, `.challenge`): report them as information (`LEGACY_1X`, GUI spec 11.8): RestoreSafe 2 cannot restore them, RestoreSafe 1.0.2 can, and 2.x never modifies or deletes them. This never blocks a backup.
 
@@ -665,7 +674,7 @@ Allow `exclude` per source directory in addition to the global list.
 
 ## 14. Error handling principles
 
-- Every error message names the affected set (`[Directory] CHAINID DATE FULL|DIFFNNN`) and ends with a `Remedy:`, as in 1.x.
+- An error message names the affected folder or set once and has a remedy where the user can do something; the log writes it as `<message> Remedy: <remedy>`. The rules of messages are in CONTRIBUTING section 6.
 - Never fall back silently: when a differential is impossible, the preflight says so and why, and the run writes a full.
 - A differential is never written if its base cannot be fully validated (header, trailer, manifest decryption, manifest validation).
 - The plaintext manifest exists only in memory; it is never written to a temp file.
@@ -687,7 +696,7 @@ Allow `exclude` per source directory in addition to the global list.
 - Key set trust (6.3): a forged newest set (copied header with the recovery slot replaced, valid trailer, garbage sections) is detected after unlock, nothing is written, and the error names the set.
 - Future dates (6.1.1): a set dated more than 24 hours ahead is neither key set source nor base, is reported, and is neither deleted nor ranked newest by retention.
 - Trailer: checksum, bounds, part-count mismatch, a gap in the part numbers with the right count, trailer spanning two parts.
-- Restore safety (5.2.1, 7.2.1, 7.4): every path rule; a reparse point placed in the restore tree during the restore; an existing file of the same name (also differing in case); a TAR link entry, a TAR entry whose name, offset or size disagrees with the manifest, bytes after the end-of-archive marker.
+- Restore safety (5.2.1, 7.2.1, 7.4): every path rule; each kind of name Windows can't create, left out by a backup and not created by a restore of a set that holds it, whose other files restore; a reparse point placed in the restore tree during the restore; an existing file of the same name (also differing in case); a TAR link entry, a TAR entry whose name, offset or size disagrees with the manifest, bytes after the end-of-archive marker.
 - Sections: key separation (data key cannot decrypt manifest), section swap between sets fails, truncation of each section detected.
 - Manifest: round trip, every rule in 5.2, fuzz tests for the header JSON and manifest parsers.
 - Change detection: new, changed size, changed mtime only, changed ctime only (mtime reset via `SetFileTime`), attribute change only (also on a FAT source), creation time change only, unchanged, deleted file, deleted directory, new empty directory, case-only rename, FAT source (`c = 0`).

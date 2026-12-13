@@ -54,7 +54,7 @@ func newDialogWindow(t *widget.Theme, owner win32.HWND, class, title string) (*d
 			d.command(id)
 		}
 	}
-	handlers[hwnd] = d
+	addWindow(hwnd, d)
 	return d, nil
 }
 

@@ -11,10 +11,12 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
+	"github.com/phsc84/restoresafe/internal/workflow/unlock"
 )
 
 // proposal is one plan of the backup as the user sees it: the sources, the
@@ -85,7 +87,7 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files moved or renamed since the full backup; a differential stores them again."))
 	}
 	if freeErr != nil {
-		settings = append(settings, interact.Field("Free space", fmt.Sprintf("unknown (%v)", freeErr)))
+		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", freeErr)))
 	} else {
 		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(freeBytes)))
 	}
@@ -112,9 +114,9 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	}
 	settings = append(settings,
 		interact.Field("Unreadable files", unreadable),
-		interact.Field("KDF (Argon2id)", fmt.Sprintf("time=%d  memory=%d MB  threads=%d", p.cfg.Argon2.Time, p.cfg.Argon2.MemoryMB, p.cfg.Argon2.Threads)),
-		interact.Field("Log level", strings.ToLower(p.cfg.LogLevel)),
 	)
+	settings = append(settings, argon2Rows(p.cfg, p.keys)...)
+	settings = append(settings, interact.Field("Log level", strings.ToLower(p.cfg.LogLevel)))
 
 	return interact.Report{Title: "Backup preflight", Sections: []interact.Section{{Rows: directories}, {Rows: settings}}}
 }
@@ -130,6 +132,32 @@ func keyPlanRows(keys plan.Keys) []interact.Row {
 		interact.Item(interact.StatusInfo, keys.NewKeysReason+": new keys will be created and every source directory gets a full backup."),
 		interact.Item(interact.StatusInfo, "Passwords, YubiKey registrations, and recovery codes of earlier keys do not open the new backups (they still open older backups)."),
 	}
+}
+
+// argon2Rows state the Argon2id settings that protect this backup: those
+// stored in reused keys, or the configured ones of new keys.
+func argon2Rows(cfg *config.Config, keys plan.Keys) []interact.Row {
+	set := cfg.Argon2
+	if keys.Existing != nil {
+		set = keys.Existing.Settings()
+	}
+	rows := []interact.Row{interact.Field("KDF (Argon2id)", fmt.Sprintf("time=%d  memory=%d MB  threads=%d", set.Time, set.MemoryMB, set.Threads))}
+	if keptSettings(cfg, keys) != nil {
+		rows = append(rows, interact.Item(interact.StatusInfo, "These are the settings stored in your keys; argon2 in config.yaml has others, which count only for new keys."))
+	}
+	return rows
+}
+
+// keptSettings returns the settings stored in reused keys when the
+// configuration has others; nil otherwise.
+func keptSettings(cfg *config.Config, keys plan.Keys) *config.Argon2 {
+	if keys.Existing == nil {
+		return nil
+	}
+	if set := keys.Existing.Settings(); set != cfg.Argon2 {
+		return &set
+	}
+	return nil
 }
 
 // backupPreflightIssues runs the checks that block a backup and returns them
@@ -157,7 +185,6 @@ func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEst
 			first = check.err
 		}
 		issue := interact.IssueOf(interact.StatusError, check.code, check.err)
-		issue.Text = strings.TrimPrefix(issue.Text, "Backup preflight failed: ")
 		issues = append(issues, issue)
 	}
 	if targetWarn != "" {
@@ -165,6 +192,42 @@ func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEst
 	}
 	return issues, first
 }
+
+// newKeyIssues checks the argon2 settings for a backup that creates keys
+// (KDF spec 5.1): the issues, and the first that blocks it as an error. A
+// setting outside the read limits blocks, one outside the enrollment limits
+// is a warning, and so is more memory than the default, which every PC that
+// restores needs.
+func newKeyIssues(cfg *config.Config) ([]interact.Issue, error) {
+	const remedy = "Change it in config.yaml, or remove the argon2 settings to use the defaults."
+	var issues []interact.Issue
+	var first error
+	add := func(status interact.Status, code interact.Code, err error) {
+		issues = append(issues, interact.IssueOf(status, code, err))
+		if status == interact.StatusError && first == nil {
+			first = err
+		}
+	}
+	for _, f := range cfg.Argon2.Findings() {
+		status, code := interact.StatusWarn, interact.CodeArgon2NotAdvised
+		if f.OutOfRange {
+			status, code = interact.StatusError, interact.CodeArgon2OutOfRange
+		}
+		add(status, code, problem.New(f.Text()).WithRemedy(remedy))
+	}
+	if first != nil {
+		return issues, first
+	}
+	if err := enrollErrorFn(cfg.Argon2.MemoryMB); err != nil {
+		add(interact.StatusError, interact.CodeMemoryInsufficient, err)
+	} else if need := uint64(cfg.Argon2.MemoryMB) << 20; need > uint64(cryptox.DefaultArgon2Params.MemoryKB)<<10 {
+		add(interact.StatusWarn, interact.CodeNewKeysMemory, problem.Errorf("New keys need %s of memory on every PC that restores these backups.", fsx.FormatMemory(need)))
+	}
+	return issues, first
+}
+
+// enrollErrorFn is replaced in tests.
+var enrollErrorFn = unlock.EnrollError
 
 // sourceProblemCode is CodeSourceMissing when a source directory does not
 // exist, CodeSourceInvalid for any other problem with the sources.
@@ -181,8 +244,8 @@ func validateSourceDirectories(sources []plan.Source) error {
 	return job.ValidatePreflightItems(
 		sources,
 		func(src plan.Source) bool { return src.Err != nil },
-		"Backup preflight failed: %d source directory(s) are invalid or inaccessible.",
-		"Fix the [ERROR] entries above and start backup again.",
+		"One folder can't be backed up.", "%d folders can't be backed up.",
+		"Solve the problems listed, then start the backup again.",
 	)
 }
 
@@ -202,7 +265,7 @@ func validateTargetSpaceForBackup(backupDir string, est spaceEstimate) (warning 
 		return "", nil
 	}
 	if fsx.IsSpaceInsufficient(est.likely, freeBytes) {
-		return "", fmt.Errorf("Backup preflight failed: %w", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes))
+		return "", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes)
 	}
 	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, freeBytes) {
 		return spaceWarning("in the backup directory", est, freeBytes), nil
@@ -250,8 +313,8 @@ func partCountAdvisory(maxPartCount int64) string {
 		return ""
 	}
 	return fmt.Sprintf(
-		"Largest source is approaching the %d-part limit (≈ %d parts incl. %d%% overhead margin). Remedy: Increase split_size_mb in config.yaml to keep future backups within the limit.",
-		naming.MaxPartSequence, maxPartCount, partCountSafetyMarginPercent,
+		"The largest folder needs about %d of the %d files one backup can have. Set a larger split_size_mb in config.yaml before it grows further.",
+		maxPartCount, naming.MaxPartSequence,
 	)
 }
 
@@ -279,7 +342,7 @@ func validateBackupPartCount(cfg *config.Config, sources []plan.Source) error {
 
 		estimatedParts := estimatePartCountWithMargin(size, splitSizeBytes)
 		if estimatedParts > naming.MaxPartSequence {
-			return problem.Errorf("Backup preflight failed: %q is approximately %s, which at a split size of %d MB would create about %d part files (incl. %d%% overhead margin) - exceeding the %d-part limit of the backup naming scheme.", source.Resolved, fsx.FormatBytesBinary(uint64(size)), cfg.SplitSizeMB, estimatedParts, partCountSafetyMarginPercent, naming.MaxPartSequence).WithRemedy(fmt.Sprintf("Increase split_size_mb in config.yaml so the backup fits within %d parts, or split the source into smaller backups.", naming.MaxPartSequence))
+			return problem.Errorf("The backup of %s (%s) would need about %d files of %d MB; one backup can have %d.", problem.Path(source.Resolved), fsx.FormatBytesBinary(uint64(size)), estimatedParts, cfg.SplitSizeMB, naming.MaxPartSequence).WithRemedy("Set a larger split_size_mb in config.yaml, or back up its subfolders one by one.")
 		}
 	}
 
@@ -322,9 +385,9 @@ type spaceEstimate struct {
 // folderSize is the measured size of one source directory, with what its
 // backup leaves out and what it downloads (archive.SourceMeasure).
 type folderSize struct {
-	full, likely    int64
-	leftOut, online int
-	onlineBytes     int64
+	full, likely              int64
+	leftOut, badNames, online int
+	onlineBytes               int64
 }
 
 // sourceSizes are the sizes of the source directories, measured once and
@@ -360,7 +423,7 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 		}
 		m, err := archive.MeasureSource(archive.BuildOptions{SourceDir: src.Resolved, ExcludeDirs: []string{backupDir}, Exclude: cfg.ExcludeMatcher}, since)
 		if err != nil {
-			sizes.warnings = append(sizes.warnings, fmt.Sprintf("%s (%v)", src.Resolved, err))
+			sizes.warnings = append(sizes.warnings, problem.Format("%s (%v)", src.Resolved, err))
 			continue
 		}
 		sizes.names = append(sizes.names, name)
@@ -375,7 +438,7 @@ func (s sourceSizes) estimate(plans map[string]*plan.Folder) spaceEstimate {
 	est := spaceEstimate{folders: make(map[string]folderSize), warnings: s.warnings}
 	for _, name := range s.names {
 		m := s.measures[name]
-		size := folderSize{full: m.Total, likely: m.Total, leftOut: m.LeftOut, online: m.Online, onlineBytes: m.OnlineBytes}
+		size := folderSize{full: m.Total, likely: m.Total, leftOut: m.LeftOut, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes}
 		if plans[name].IsDiff() && s.diffs[name] {
 			size.likely = m.Changed
 			est.anyDiff = true
@@ -430,7 +493,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 			}
 			size := p.est.folders[src.BackupName]
 			fp.EstimatedBytes, fp.AllBytes = size.likely, size.full
-			fp.LeftOut, fp.Online, fp.OnlineBytes = size.leftOut, size.online, size.onlineBytes
+			fp.LeftOut, fp.BadNames, fp.Online, fp.OnlineBytes = size.leftOut, size.badNames, size.online, size.onlineBytes
 		}
 		bp.Folders = append(bp.Folders, fp)
 	}
@@ -442,7 +505,12 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 func keyPlanFor(cfg *config.Config, keys plan.Keys) interact.KeyPlan {
 	if ks := keys.Existing; ks != nil {
 		mode := ks.AuthMode
-		return interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey()}
+		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
+		// New keys would be stronger only with settings that are.
+		if len(cfg.Argon2.Findings()) == 0 {
+			kp.WeakMemory = uint64(ks.WeakMemory()) << 10
+		}
+		return kp
 	}
 	return interact.KeyPlan{New: true, NewKeysReason: keys.NewKeysReason, Password: !cfg.IsYubiKeyOnly(), YubiKey: cfg.UseYubiKey(), RecoveryCode: cfg.CreatesRecoveryCode()}
 }

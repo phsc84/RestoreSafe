@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,7 +69,7 @@ func NewLogger(logPath string, levelStr string) (*Logger, error) {
 
 	f, err := os.CreateTemp("", "restoresafe-*-"+filepath.Base(logPath))
 	if err != nil {
-		return nil, problem.Errorf("Log file in temp directory could not be created: %w.", err).WithRemedy("Check TEMP/TMP path and write permissions.")
+		return nil, problem.Errorf("The log can't be created in the TEMP folder: %w.", err).WithRemedy("Check that the folder of the TEMP variable exists and that you may write to it.")
 	}
 
 	logger := &Logger{level: lvl, file: f, originalPath: logPath, actualPath: f.Name()}
@@ -81,6 +82,16 @@ func NewLogger(logPath string, levelStr string) (*Logger, error) {
 	}
 
 	return logger, nil
+}
+
+// LivePath returns the file in TEMP that holds the run's lines until Close
+// appends them to the log file: what a frontend shows while the run lasts.
+// "" for a logger without a file.
+func (l *Logger) LivePath() string {
+	if l == nil {
+		return ""
+	}
+	return l.actualPath
 }
 
 // HasFile reports whether the logger writes a log file; a nil logger, the
@@ -116,15 +127,15 @@ func (l *Logger) Close() error {
 	if l.actualPath != "" && l.originalPath != "" {
 		data, err := os.ReadFile(l.actualPath)
 		if err != nil {
-			return &FileError{Err: problem.Errorf("The log in the temp directory could not be read: %w.", err).WithRemedy("Check the TEMP/TMP path and its read permissions."), Kept: l.actualPath}
+			return &FileError{Err: problem.Errorf("The log in the TEMP folder can't be read: %w.", err).WithRemedy("Check that you may read the folder of the TEMP variable."), Kept: l.actualPath}
 		}
 		if err := fsx.AppendFile(l.originalPath, data); err != nil {
-			return &FileError{Err: problem.Errorf("The log could not be added to %s: %w.", filepath.ToSlash(l.originalPath), err).WithRemedy("Check the write permissions of the backup directory."), Kept: l.actualPath}
+			return &FileError{Err: problem.Errorf("The log can't be written to %s: %w.", problem.Path(l.originalPath), err).WithRemedy("Check that you may write to the backup directory."), Kept: l.actualPath}
 		}
 		_ = os.Remove(l.actualPath)
 	}
 	if l.writeErr != nil {
-		return &FileError{Err: problem.Errorf("Some lines could not be written to the log: %w.", l.writeErr).WithRemedy("Check the free space and write permissions of the TEMP/TMP directory.")}
+		return &FileError{Err: problem.Errorf("Some lines are missing in the log: %w.", l.writeErr).WithRemedy("Check the free space of the TEMP folder and that you may write to it.")}
 	}
 	return nil
 }
@@ -167,10 +178,30 @@ func (l *Logger) write(severity, format string, args ...any) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	line := FormatLine(time.Now(), severity, fmt.Sprintf(format, args...))
+	line := FormatLine(time.Now(), severity, message(format, args))
 	if l.file != nil {
 		if _, err := l.file.WriteString(line); err != nil && l.writeErr == nil {
 			l.writeErr = err
 		}
 	}
+}
+
+// message formats a line. Its errors are in plain words, as in the window;
+// the log adds what they leave out: the number of the Windows error and what
+// the user does about it.
+func message(format string, args []any) string {
+	text := problem.Format(format, args...)
+	for _, a := range args {
+		err, ok := a.(error)
+		if !ok {
+			continue
+		}
+		if code := problem.SystemCode(err); code != 0 {
+			text += fmt.Sprintf(" (Windows error %d)", code)
+		}
+		if _, remedy := problem.Split(err); remedy != "" {
+			text = strings.TrimSuffix(text, ".") + ". Remedy: " + remedy
+		}
+	}
+	return text
 }

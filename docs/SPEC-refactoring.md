@@ -116,13 +116,15 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - The GUI scripts in `scripts/gui-test` still find every control (`ids_test.go`) and run.
 - The manual checklist (`docs/GUIDE-gui-test.md`) has no row that a script could cover instead.
 - Elevated and not elevated: code whose behaviour depends on the process's privileges (backup semantics, file locks, ACLs) is tested both ways. The CI runner is elevated, users usually are not; refactoring 2.0 RF-59 was found only by that difference. A test that needs a permission to be denied (an ACL deny entry) did not take effect on every runner; such a test skips with the reason, and a second test reaches the same code in a way that works everywhere, so the floor does not depend on the runner (RF-68).
+- With and without hardware: coverage of code that talks to a device differs between a machine that has one and the CI runner (`yubikey`: 72 % with a YubiKey plugged in, 61 % in CI). The floor follows the CI number (round after 2.1.0).
+- A window checked by a script is also checked while another one is open over it, and while the focus really leaves and returns: a script that only clicks never sees what changes behind a dialog or on activation (SF-14).
 - A check that only a person can do (Process Monitor, real hardware) names who does it and before which release, in the item itself; otherwise it stays open unnoticed (refactoring 2.0 RF-52).
 
 ### 5.6 Tooling, build and CI
 
 - CI runs every measurement of section 4 that is cheap enough, and fails on regressions.
 - Go version and dependencies: update to the current Go release and dependency versions (`go get -u ./...`, then `go mod tidy`), unless an item says why not.
-- `build-release.bat` (or its successor) changes no tracked file and gives the same exe for the same commit.
+- `scripts/build-release.ps1` changes no tracked file and gives the same exe for the same commit.
 - Line endings: `.gitattributes` covers every file type in the repository.
 
 ### 5.7 Documentation

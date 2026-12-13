@@ -20,6 +20,9 @@ type runner struct {
 	module   string // the module path
 	out      string // -out, absolute
 	fuzztime time.Duration
+	// base and head are the git refs of build A and B of the visual job; ""
+	// means the newest release tag and the working tree.
+	base, head string
 	// github is set when running in GitHub Actions: steps are grouped and
 	// failures become annotations (SPEC-ci section 7).
 	github bool
@@ -84,6 +87,8 @@ func (r *runner) job(name string) check.JobResult {
 		r.fuzz()
 	case "gui":
 		r.gui()
+	case "visual":
+		r.visual()
 	}
 
 	res.Duration = time.Since(start)

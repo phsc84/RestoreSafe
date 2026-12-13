@@ -32,6 +32,10 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
+  [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, uint flags);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr v);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
@@ -159,6 +163,22 @@ function Select-ListItem($list, [int]$index = 0) {
   Start-Sleep -Milliseconds 400
 }
 
+# Get-ListRows returns the rows of a list view in report view as MSAA reads
+# them: "<first column>; <Header>: <value>; ...", e.g. "Docs; Type: DIFF 2;
+# Why: ..."; some Windows versions, the CI runner's among them, separate the
+# columns with ", ". The header is a child of its own, so the rows are counted with
+# LVM_GETITEMCOUNT.
+function Get-ListRows($list) {
+  $n = [int][U]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
+  $acc = [Acc]::Of($list)
+  for ($i = 1; $i -le $n; $i++) { "$($acc.accName($i)); $($acc.accDescription($i))" }
+}
+
+# Labels returns the texts of the visible labels of $parent.
+function Labels($parent) {
+  [U]::Children($parent) | Where-Object { [U]::IsWindowVisible($_) -and [U]::Class($_) -eq "Static" } | ForEach-Object { [U]::Text($_) }
+}
+
 # Set-Text sets an edit control's text; the edit tells its window, as typing
 # does (EN_CHANGE).
 function Set-Text($edit, [string]$text) { [U]::SendMessage($edit, 0x000C, [IntPtr]::Zero, $text) | Out-Null }
@@ -266,4 +286,49 @@ function Test-Overlaps([IntPtr]$parent, [string]$where) {
       }
     }
   }
+}
+
+# Save-StableShot saves a shot as Save-Shot does, once the window has
+# finished painting (SPEC-gui-automation V.3): the mouse is parked in the
+# screen's corner, so no control shows its hover state; focus outlines and
+# access-key underlines are hidden and the frame is drawn inactive, as
+# both depend on timing and on keys pressed before (R2); the window and its
+# children are repainted; then shots are taken 100 ms apart until two in a
+# row are equal. Owner-drawn buttons can be missing from a shot taken while
+# they still paint. After five tries the shot is kept but marked unstable
+# (<name>.unstable next to it), which the comparison reports as such. The
+# file name gets the window's DPI, as the shot IDs of the comparison have
+# it (plan-1@144.png), so that masks given in DIP scale to it.
+function Save-StableShot($hwnd, [string]$path) {
+  # The ID names the DPI the window is drawn at: plan-1@144.png.
+  $path = [IO.Path]::ChangeExtension($path, $null).TrimEnd(".") + "@$([U]::GetDpiForWindow($hwnd)).png"
+  [U]::SetCursorPos(0, 0) | Out-Null
+  # WM_NCACTIVATE: paint the title bar inactive; the window stays active.
+  [U]::SendMessage($hwnd, 0x0086, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+  try {
+    Save-StableShotNow $hwnd $path
+  } finally {
+    if ([U]::GetForegroundWindow() -eq $hwnd) { [U]::SendMessage($hwnd, 0x0086, [IntPtr]1, [IntPtr]::Zero) | Out-Null }
+  }
+}
+
+function Save-StableShotNow($hwnd, [string]$path) {
+  # RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW
+  [U]::RedrawWindow($hwnd, [IntPtr]::Zero, [IntPtr]::Zero, 0x0001 -bor 0x0004 -bor 0x0080 -bor 0x0100) | Out-Null
+  $marker = [IO.Path]::ChangeExtension($path, ".unstable")
+  Remove-Item $marker -ErrorAction SilentlyContinue
+  $previous = $null
+  for ($try = 0; $try -lt 5; $try++) {
+    # WM_CHANGEUISTATE (UIS_SET, UISF_HIDEFOCUS | UISF_HIDEACCEL): no focus
+    # outline and no access-key underlines, which Windows shows after
+    # keyboard use. Sent before every shot: the window can show them again,
+    # e.g. when it moves the focus to a result card's Done.
+    [U]::SendMessage($hwnd, 0x0127, [IntPtr](1 -bor (3 -shl 16)), [IntPtr]::Zero) | Out-Null
+    Start-Sleep -Milliseconds 100
+    Save-Shot $hwnd $path | Out-Null
+    $bytes = [IO.File]::ReadAllBytes($path)
+    if ($previous -and [Linq.Enumerable]::SequenceEqual([byte[]]$previous, [byte[]]$bytes)) { return }
+    $previous = $bytes
+  }
+  Set-Content -Path $marker -Value "two shots in a row differed five times"
 }

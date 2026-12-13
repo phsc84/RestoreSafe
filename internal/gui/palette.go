@@ -3,6 +3,7 @@ package gui
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/widget"
+	"github.com/phsc84/restoresafe/internal/gui/win32"
 )
 
 // The colors and glyphs of the widgets for the tones, badges, segments and
@@ -73,4 +74,30 @@ func glyphOf(g view.Glyph) widget.Glyph {
 		return widget.GlyphKey
 	}
 	return widget.GlyphShield
+}
+
+// drawBadgeCell draws a type badge over the cell (item, col) of the list lv,
+// on the background the list paints the row with, so the badge shows on a
+// selected row too, as on the others.
+func drawBadgeCell(hdc uintptr, t *widget.Theme, lv win32.HWND, item, col int, b view.Badge) {
+	cell := win32.ListSubItemRect(lv, item, col)
+	widget.FillRect(hdc, cell, rowBack(lv, item, t.Palette))
+	fore, back := badgeColors(t.Palette, b.Kind)
+	widget.DrawBadge(hdc, t, cell, b.Text, fore, back)
+}
+
+// rowBack returns the color a plain list view paints the row of item with:
+// the system highlight while it is selected and the list has the focus; the
+// face color while it is selected without, if the list shows its selection
+// always; the surface otherwise.
+func rowBack(lv win32.HWND, item int, p widget.Palette) widget.Color {
+	switch {
+	case win32.ListSelected(lv) != item:
+		return p.Surface
+	case win32.Focus() == lv:
+		return widget.Color(win32.SysColor(win32.COLOR_HIGHLIGHT))
+	case win32.Style(lv)&win32.LVS_SHOWSELALWAYS != 0:
+		return widget.Color(win32.SysColor(win32.COLOR_BTNFACE))
+	}
+	return p.Surface
 }

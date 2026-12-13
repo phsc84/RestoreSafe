@@ -118,7 +118,7 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 	default:
 		chains := keepAllChains
 		if cfg.RetentionKeep > 0 {
-			chains = fmt.Sprintf(keepNChains, chainCount(cfg.RetentionKeep))
+			chains = fmt.Sprintf(keepNChains, plural(cfg.RetentionKeep, chainOne, chainMany))
 		}
 		diffs := keepAllDiffs
 		if d.RetentionKeepDifferentials > 0 {
@@ -132,7 +132,7 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 	// Keeping everything is only the default when the file doesn't choose;
 	// say so, and what is recommended.
 	if slices.Contains(cfg.MissingKeys, "retention_keep") {
-		p.Retention.Rows[0].Value += fmt.Sprintf(keepDefault, chainCount(recommendedKeep))
+		p.Retention.Rows[0].Value += fmt.Sprintf(keepDefault, plural(recommendedKeep, chainOne, chainMany))
 	}
 	// A value Load replaced with a safe one: a warning to fix the file
 	// (CONFIG_ADJUSTED).
@@ -165,6 +165,13 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 		{Label: settingArgonTime, Value: fmt.Sprintf("%d", cfg.Argon2.Time), Key: "argon2.time"},
 		{Label: settingArgonMemory, Value: Size(int64(cfg.Argon2.MemoryMB) << 20), Key: "argon2.memory_mb"},
 		{Label: settingArgonThreads, Value: fmt.Sprintf("%d", cfg.Argon2.Threads), Key: "argon2.threads"},
+	}
+	for i := range p.Keys.More {
+		for _, f := range cfg.Argon2.Findings() {
+			if row := &p.Keys.More[i]; row.Key == f.Key {
+				row.Value, row.Tone, row.Glyph = row.Value+". "+f.Text(), ToneWarning, GlyphWarning
+			}
+		}
 	}
 	p.Keys.MoreNote = argon2Note
 	if s != nil && s.Keys.NewKeysReason != "" {

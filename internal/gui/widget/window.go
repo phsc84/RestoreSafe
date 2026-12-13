@@ -55,7 +55,17 @@ func registerClasses() error {
 	classesOnce.Do(func() {
 		wndProcPtr = windows.NewCallback(wndProc)
 		for _, name := range []string{classPanel, classIcon, classBar, classSidebar, classTrail, classSplitter, classExpander} {
+			// The widgets draw relative to their size (the sidebar's bottom
+			// group, a centered glyph, the bar's fill), so a resize repaints
+			// all of them; without it Windows repaints only the uncovered
+			// strip and the old drawing stays. Panels hold the pages, which
+			// layoutShell redraws itself.
+			var style uint32 = win32.CS_HREDRAW | win32.CS_VREDRAW
+			if name == classPanel {
+				style = 0
+			}
 			wc := win32.WndClassEx{
+				Style:     style,
 				WndProc:   wndProcPtr,
 				Instance:  win32.ModuleHandle(),
 				Cursor:    win32.ArrowCursor(),

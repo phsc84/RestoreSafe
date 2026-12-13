@@ -40,7 +40,7 @@ func TestValidateSourceDirectoriesIncludesFailureCount(t *testing.T) {
 		t.Fatal("expected preflight validation error, got nil")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "2 source directory(s)") {
+	if !strings.Contains(msg, "2 folders can't be backed up.") {
 		t.Fatalf("expected failure count in message, got %q", msg)
 	}
 }
@@ -124,7 +124,7 @@ func TestValidateBackupPartCountRejectsBackupsExceedingLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when backup would exceed the part limit, got nil")
 	}
-	if !strings.Contains(err.Error(), "part files") || !strings.Contains(err.Error(), "split_size_mb") {
+	if !strings.Contains(err.Error(), "one backup can have") || !strings.Contains(err.Error(), "split_size_mb") {
 		t.Fatalf("expected clear remedy mentioning part files and split_size_mb, got: %q", err.Error())
 	}
 }
@@ -234,7 +234,7 @@ func TestProposalReportShowsYubiKeyOKAfterAuthentication(t *testing.T) {
 	output := sb.String()
 
 	authLine := "Authentication: password + YubiKey"
-	okLine := "  [OK] YubiKey connected. Keep it connected before starting backup."
+	okLine := "  [OK] YubiKey connected. Keep it connected for the backup."
 	logLine := "Log level          : debug"
 	authIdx := strings.Index(output, authLine)
 	okIdx := strings.Index(output, okLine)
@@ -270,7 +270,7 @@ func TestProposalReportShowsYubiKeyWarnAfterAuthentication(t *testing.T) {
 	output := sb.String()
 
 	authLine := "Authentication: password + YubiKey"
-	warnLine := "  [WARN] YubiKey not connected. Remedy: Connect the YubiKey before starting backup."
+	warnLine := "  [WARN] YubiKey not connected. Connect it before you start the backup."
 	logLine := "Log level          : debug"
 	authIdx := strings.Index(output, authLine)
 	warnIdx := strings.Index(output, warnLine)
@@ -353,17 +353,14 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 	sources := []plan.Source{{Resolved: sourceDir}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
 	issues, err := backupPreflightIssues(root, sources, estimateBackupSpace(cfg, root, sources, nil), validateBackupPartCount(cfg, sources), nil)
-	if err == nil || !strings.HasPrefix(err.Error(), "Backup preflight failed: 1 source directory(s)") {
+	if err == nil || !strings.HasPrefix(err.Error(), "One folder can't be backed up.") {
 		t.Fatalf("expected the source error first, got %v", err)
 	}
-	if len(issues) != 2 || issues[0].Status != interact.StatusError || !strings.Contains(issues[1].Text, "part files") {
+	if len(issues) != 2 || issues[0].Status != interact.StatusError || !strings.Contains(issues[1].Text, "one backup can have") {
 		t.Fatalf("expected source and part count issues, got %+v", issues)
 	}
 	if issues[0].Code != interact.CodeSourceInvalid || issues[1].Code != interact.CodePartLimit {
 		t.Fatalf("expected codes %s and %s, got %+v", interact.CodeSourceInvalid, interact.CodePartLimit, issues)
-	}
-	if strings.HasPrefix(issues[0].Text, "Backup preflight failed") {
-		t.Fatalf("issue text must not repeat the error prefix: %q", issues[0].Text)
 	}
 
 	if issues, err := backupPreflightIssues(root, nil, spaceEstimate{}, nil, nil); err != nil || len(issues) != 0 {

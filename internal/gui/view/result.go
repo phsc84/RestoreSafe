@@ -161,17 +161,14 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 		// them, not the whole backup.
 		c.Title = fmt.Sprintf(resultCanRestoreSome, verifiedFolders(r, n), r.What)
 	case r.Op == flow.OpVerify && n > 0:
-		c.Title = fmt.Sprintf(resultCanRestoreFolders, folderPhrase(n))
+		c.Title = fmt.Sprintf(resultCanRestoreFolders, plural(n, folderOne, folderMany))
 	case r.Op == flow.OpRestore && n > 0:
-		c.Title = fmt.Sprintf(resultRestored, folderPhrase(n))
+		c.Title = fmt.Sprintf(resultRestored, plural(n, folderOne, folderMany))
 	case r.Op == flow.OpBackup && n > 0:
-		c.Title = fmt.Sprintf(resultBackedUp, folderPhrase(n))
+		c.Title = fmt.Sprintf(resultBackedUp, plural(n, folderOne, folderMany))
 	}
-	switch {
-	case warnings == 1:
-		c.Title += resultWithWarningOne
-	case warnings > 1:
-		c.Title += fmt.Sprintf(resultWithWarnings, warnings)
+	if warnings > 0 {
+		c.Title += plural(warnings, resultWithWarningOne, resultWithWarnings)
 	}
 	if r.Op == flow.OpRestore {
 		restoreFinished(c, r)
@@ -183,7 +180,7 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 			c.Lines[0] += " " + resultEveryFile
 		}
 		if rest := warnings - logExplained(r); rest > 0 {
-			c.Lines = append(c.Lines, otherWarnings(rest))
+			c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
 		}
 		return
 	}
@@ -210,6 +207,11 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 			// Not a warning: RestoreSafe never follows a link (core spec 6.4.1).
 			warningLines = append(warningLines, fmt.Sprintf(pick(f.LeftOut, resultLeftOutOne, resultLeftOut), Count(f.LeftOut), setFolder(set)))
 		}
+		if f := facts.Sets[set]; f.BadNames > 0 {
+			// A warning: the user can rename them (core spec 5.2.1).
+			warningLines = append(warningLines, fmt.Sprintf(pick(f.BadNames, resultBadNameOne, resultBadNames), Count(f.BadNames), setFolder(set)))
+			explained++
+		}
 		if v, ok := facts.Verify[set]; ok && v.Result == logging.ResultFailed {
 			warningLines = append(warningLines, fmt.Sprintf(resultVerifyFailed, setFolder(set)))
 			explained++
@@ -223,7 +225,7 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 	}
 	c.Lines = append([]string{summary}, warningLines...)
 	if rest := warnings - explained; rest > 0 {
-		c.Lines = append(c.Lines, otherWarnings(rest))
+		c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
 	}
 }
 
@@ -252,7 +254,7 @@ func orderedSets(r *flow.Run) []string {
 // "Documents and Pictures", or "4 folders".
 func verifiedFolders(r *flow.Run, n int) string {
 	if r.Verify == nil || n > 3 {
-		return folderPhrase(n)
+		return plural(n, folderOne, folderMany)
 	}
 	var names []string
 	for _, s := range r.Verify.Sets {
@@ -352,16 +354,9 @@ func verifiedLine(r *flow.Run) string {
 	case n == 1:
 		return fmt.Sprintf(resultCheckedOne, d)
 	case bases:
-		return fmt.Sprintf(resultCheckedBases, folderPhrase(n), d)
+		return fmt.Sprintf(resultCheckedBases, plural(n, folderOne, folderMany), d)
 	}
-	return fmt.Sprintf(resultChecked, folderPhrase(n), d)
-}
-
-func otherWarnings(n int) string {
-	if n == 1 {
-		return resultOtherWarningOne
-	}
-	return fmt.Sprintf(resultOtherWarnings, n)
+	return fmt.Sprintf(resultChecked, plural(n, folderOne, folderMany), d)
 }
 
 // countPhrase words n files of folder: one takes the folder, many the count
@@ -464,6 +459,15 @@ func restoreFinished(c *ResultCard, r *flow.Run) {
 			case f.Stale > 1:
 				unread = append(unread, fmt.Sprintf(restoreStale, folder, Count(f.Stale), full))
 			}
+			switch {
+			case f.BadNames == 1:
+				unread = append(unread, fmt.Sprintf(restoreBadNameOne, folder))
+			case f.BadNames > 1:
+				unread = append(unread, fmt.Sprintf(restoreBadNames, folder, Count(f.BadNames)))
+			}
+			if f.Kept != "" {
+				unread = append(unread, fmt.Sprintf(restoreNotRenamed, folder, Path(f.Kept), folder))
+			}
 		}
 		if len(unread) > 0 {
 			explained++ // the workflow counts unread files as one warning
@@ -472,7 +476,7 @@ func restoreFinished(c *ResultCard, r *flow.Run) {
 	line := fmt.Sprintf(restoredLine, Size(bytes), dest, Duration(r.Ended.Sub(r.Started))) + " " + restoreEveryFile
 	c.Lines = append([]string{line}, unread...)
 	if rest := r.Result.Warnings - explained; rest > 0 {
-		c.Lines = append(c.Lines, otherWarnings(rest))
+		c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
 	}
 }
 
@@ -510,7 +514,7 @@ func restoreKeptLines(r *flow.Run) []string {
 			name := s.Set.DirectoryName
 			switch {
 			case name == current:
-				lines = append(lines, fmt.Sprintf(restoreIncompleteDir, Path(s.OutputDir)))
+				lines = append(lines, fmt.Sprintf(restoreIncompleteDir, Path(naming.IncompleteRestoreDir(s.OutputDir))))
 			case !done[name]:
 				missing = append(missing, name)
 			}

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -39,6 +40,14 @@ type CredentialDialog struct {
 	Link string
 	// Check is a checkbox the user ticks before OK is enabled; "" for none.
 	Check string
+}
+
+// WithInvalidText is d asked again after one of its fields held text that
+// isn't valid UTF-16, a lone surrogate (core spec 6.6): the fields are empty
+// again and the error says why, in place of d's own.
+func (d CredentialDialog) WithInvalidText() CredentialDialog {
+	d.Error = fieldInvalidText
+	return d
 }
 
 // UnlockDialogOf words the question for the password or the recovery code
@@ -196,8 +205,27 @@ func unlockError(a interact.Attempt) string {
 	if msg == "" {
 		return ""
 	}
-	if a.Left == 1 {
-		return msg + " " + attemptLeftOne
+	return msg + " " + plural(a.Left, attemptLeftOne, attemptsLeft)
+}
+
+// MemoryDialog is the question when this PC is short of memory for the keys
+// (KDF spec 4.4). Continue is "" when only trying again helps.
+type MemoryDialog struct {
+	Instruction, Content    string
+	Retry, Continue, Cancel string
+}
+
+// MemoryDialogOf words q.
+func MemoryDialogOf(q interact.MemoryQuestion) MemoryDialog {
+	need := fsx.FormatMemory(q.Need)
+	if q.CanContinue {
+		return MemoryDialog{
+			Instruction: memorySlowTitle, Content: fmt.Sprintf(memorySlow, need, fsx.FormatMemory(q.Total)),
+			Retry: buttonTryAgain, Continue: buttonContinue, Cancel: buttonCancel,
+		}
 	}
-	return msg + " " + fmt.Sprintf(attemptsLeft, a.Left)
+	return MemoryDialog{
+		Instruction: memoryShortTitle, Content: fmt.Sprintf(memoryShort, need, fsx.FormatMemory(q.Commit)),
+		Retry: buttonTryAgain, Cancel: buttonCancel,
+	}
 }

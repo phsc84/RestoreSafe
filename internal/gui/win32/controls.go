@@ -4,9 +4,11 @@ package win32
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"runtime"
 	"unicode/utf16"
+	"unicode/utf8"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -101,21 +103,38 @@ func textBuffer(hwnd HWND) []uint16 {
 	return buf[:r]
 }
 
+// ErrLoneSurrogate is ReadSecret's error for text that is not valid UTF-16:
+// a surrogate without its other half, which a paste or an input method can
+// produce (core spec 6.6). Converting it would change or swallow a
+// character, so two different texts could give the same password.
+var ErrLoneSurrogate = errors.New("the text contains a lone surrogate")
+
 // ReadSecret returns the text of an edit control as UTF-8 bytes without
 // creating Go strings, zeroes the buffers it used, and overwrites the
 // control's text (see OverwriteText), so neither keeps the secret. The
-// caller zeroes the returned bytes.
-func ReadSecret(hwnd HWND) []byte {
+// caller zeroes the returned bytes. Text with a lone surrogate returns
+// ErrLoneSurrogate and no bytes; the control is cleared all the same.
+func ReadSecret(hwnd HWND) ([]byte, error) {
 	buf := textBuffer(hwnd)
 	// At most 3 UTF-8 bytes per UTF-16 unit: out never grows, so no copy of
 	// the secret is left behind by a reallocation.
 	out := make([]byte, 0, len(buf)*3)
 	var enc [4]byte
+	var err error
 	for i := 0; i < len(buf); {
 		r := rune(buf[i])
 		size := 1
-		if utf16.IsSurrogate(r) && i+1 < len(buf) {
-			r = utf16.DecodeRune(r, rune(buf[i+1]))
+		if utf16.IsSurrogate(r) {
+			// A valid pair never decodes to U+FFFD; a lone half, or a low
+			// one first, always does.
+			pair := utf8.RuneError
+			if i+1 < len(buf) {
+				pair = utf16.DecodeRune(r, rune(buf[i+1]))
+			}
+			if r = pair; r == utf8.RuneError {
+				err = ErrLoneSurrogate
+				break
+			}
 			size = 2
 		}
 		out = append(out, enc[:encodeRune(enc[:], r)]...)
@@ -127,7 +146,14 @@ func ReadSecret(hwnd HWND) []byte {
 	}
 	runtime.KeepAlive(enc)
 	OverwriteText(hwnd)
-	return out
+	if err != nil {
+		for i := range out {
+			out[i] = 0
+		}
+		runtime.KeepAlive(out)
+		return nil, err
+	}
+	return out, nil
 }
 
 // OverwriteText replaces the text of a control with filler of the same

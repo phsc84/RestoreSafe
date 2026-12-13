@@ -10,11 +10,11 @@ package restore
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -27,6 +27,8 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/restorepoint"
 	"github.com/phsc84/restoresafe/internal/workflow/unlock"
+
+	"golang.org/x/sys/windows"
 )
 
 // Request is what the user chose to restore.
@@ -48,41 +50,17 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	}
 	restorePath := req.Destination
 
-	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
+	sel, err := job.OpenSelection(ctx, u, cfg, backupDir, req.Sets)
 	if err != nil {
 		return err
 	}
-	defer lock.Release()
+	defer sel.Close()
 
-	infos, err := catalog.Inventory(backupDir)
-	if err != nil {
-		return problem.Errorf("Failed to scan backup directory %q: %w.", backupDir, err).WithRemedy("Check the backup_directory path in config.yaml and ensure the directory exists and is readable.")
-	}
-	selectedInfos, err := job.SelectSets(infos, req.Sets)
-	if err != nil {
-		return err
-	}
-
-	first := selectedInfos[0].Header
-	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, u)
-	warningCount := 0
-	if log.HasFile() {
-		u.LogStarted(logPath)
-	}
-	if !log.HasFile() {
-		warningCount++
-	}
-	defer job.CloseLog(u, log)
-
-	preflight := buildRestorePreflight(selectedInfos, infos, restorePath)
-	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
-	if lockIssue != nil {
-		details.Issues = append(details.Issues, *lockIssue)
-		log.Warn("%s", lockIssue.Full())
-		warningCount++
-	}
-	u.ShowRestorePlan(restorePlan(preflight, restorePath, &first.KeySet, details))
+	keys := &sel.First().Header.KeySet
+	preflight := buildRestorePreflight(sel.Selected, sel.Inventory, restorePath)
+	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, keys.AuthMode, yubikey.CheckConnected)
+	sel.AddLockIssue(&details)
+	u.ShowRestorePlan(restorePlan(preflight, restorePath, keys, details))
 	if err := validateRestorePreflight(preflight); err != nil {
 		return err
 	}
@@ -90,24 +68,14 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 
-	confirmed, err := u.ConfirmStart("restore")
-	if err != nil {
-		return err
-	}
-	if !confirmed {
-		log.Info("Restore cancelled by user before start")
-		return nil
-	}
-
-	job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-	masters, err := unlock.KeySets(u, selectedInfos, "restore", log)
-	if err != nil {
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore", "restore")
+	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: selectedInfos, inventory: infos, backupDir: backupDir, restorePath: restorePath, logPath: logPath, masters: masters, log: log}
-	return op.run(ctx, u, warningCount)
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	return op.run(ctx, u, sel.Warnings)
 }
 
 // operation is a restore whose keys are unlocked: it asks nothing more, so
@@ -142,7 +110,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 		warningCount++
 	}
 
-	o.log.Info("Restore completed successfully.")
+	o.log.Info("Restore completed.")
 	if job.CloseLog(u, o.log) {
 		warningCount++
 	}
@@ -151,15 +119,15 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 }
 
 // restoreAll restores each selected set and returns the number of files
-// that are missing from the restore points because they could not be read
-// during backup. It stops when ctx is cancelled and reports its progress to
-// rep.
+// that are missing from the restore points or restored in an older version,
+// and of names not restored (restoreEntry). It stops when ctx is cancelled
+// and reports its progress to rep.
 func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
 		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
-			return fmt.Errorf("Failed to restore directory %q: %w", info.Entry.String(), err)
+			return problem.Errorf("%s wasn't restored: %w.", info.Entry.DirectoryName, err)
 		}
 		skipped += missing
 		return nil
@@ -174,7 +142,8 @@ func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporte
 // full backup base) and extracts it into the destination, checking every file against
 // its manifest hash. It returns the number of files that could not be read
 // during backup: missing from the restore point, or restored in an older
-// version (stale). A restore fact records both counts.
+// version (stale), and the files and folders not restored because Windows
+// doesn't allow their names. A restore fact records the counts.
 func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressReporter, entry naming.BackupEntry, base *naming.BackupEntry, master []byte) (int, error) {
 	if err := naming.ValidateBackupEntryName(entry.DirectoryName); err != nil {
 		return 0, err
@@ -187,29 +156,37 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 
 	o.log.Info("Processing backup directory: %s", entry.DirectoryName)
 
-	// Verify restore directory can be created before starting decryption.
-	// Ensure the parent exists, then create the entry's directory atomically:
-	// os.Mkdir fails with os.ErrExist if it already exists, re-enforcing the
-	// preflight invariant against a TOCTOU race or two entries resolving to the
-	// same DirectoryName. os.MkdirAll would silently merge into an existing tree.
+	// The restore writes into "<name> (incomplete)" and renames it to
+	// "<name>" only once every file is checked (core spec 7.2.1), so a
+	// folder under the final name is always complete. Both are created or
+	// renamed by calls that fail when the target exists, re-enforcing the
+	// preflight against a folder that appeared since, or two entries with
+	// the same name; os.MkdirAll would silently merge into an existing tree.
 	outDir := filepath.Join(o.restorePath, entry.DirectoryName)
+	workDir := naming.IncompleteRestoreDir(outDir)
 	// Cancelled before the first byte: leave no empty, incomplete folder.
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	if err := os.MkdirAll(o.restorePath, 0o750); err != nil {
-		return 0, problem.Errorf("Failed to create restore directory: %w.", err).WithRemedy("Check write permissions and use a valid destination path.")
+		return 0, problem.Errorf("The folder %s can't be created: %w.", problem.Path(o.restorePath), err).WithRemedy("Check that its drive is connected and that you may write to it, or choose another destination.")
 	}
-	if err := os.Mkdir(outDir, 0o750); err != nil {
+	exists := func(dir string) error {
+		return problem.Errorf("The folder %s already exists.", problem.Path(dir)).WithRemedy("Choose another destination, or rename or move the folder.")
+	}
+	if _, err := os.Lstat(outDir); err == nil {
+		return 0, exists(outDir)
+	}
+	if err := os.Mkdir(workDir, 0o750); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return 0, problem.Errorf("Restore directory already exists: %s.", filepath.ToSlash(outDir)).WithRemedy("Choose a different restore destination or rename/delete the existing restore directory.")
+			return 0, exists(workDir)
 		}
-		return 0, problem.Errorf("Failed to create restore directory: %w.", err).WithRemedy("Check write permissions and use a valid destination path.")
+		return 0, problem.Errorf("The folder %s can't be created: %w.", problem.Path(workDir), err).WithRemedy("Check that its drive is connected and that you may write to it, or choose another destination.")
 	}
 
 	var done atomic.Int64
 	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Restoring", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
-	m, err := restorepoint.Restore(ctx, set, baseSet, master, outDir, restorepoint.Output{Log: o.log, Done: &done})
+	m, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, restorepoint.Output{Log: o.log, Done: &done})
 	stopReport()
 	if err != nil {
 		// A cancel is the user's choice, not a failure.
@@ -217,14 +194,43 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		if ctx.Err() != nil {
 			incomplete = o.log.Warn
 		}
-		incomplete("  The restore of [%s] is INCOMPLETE: %s may contain only part of the backup.", entry.DirectoryName, filepath.ToSlash(outDir))
+		incomplete("  The restore of [%s] is INCOMPLETE: %s may contain only part of the backup.", entry.DirectoryName, problem.Path(workDir))
 		return 0, err
 	}
-	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] successfully restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
+	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
+	kept := ""
+	if err := renameWhenFree(workDir, outDir); err != nil {
+		kept = workDir
+		o.log.Warn("  [%s] is complete and checked, but its folder couldn't be renamed: %v. Rename %s to %s.", entry.DirectoryName, err, problem.Path(workDir), filepath.Base(outDir))
+	}
 	stale := restorepoint.ReportStaleFiles(m, entry.DirectoryName, o.log)
 	skipped := restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log)
-	if skipped+stale > 0 {
-		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale})
+	badNames := restorepoint.ReportUnrestorableNames(m, entry.DirectoryName, o.log)
+	warnings := skipped + stale + badNames
+	if kept != "" {
+		warnings++
 	}
-	return skipped + stale, nil
+	if warnings > 0 {
+		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, Kept: kept})
+	}
+	return warnings, nil
+}
+
+// renameWait and renameTimeout pace renameWhenFree; tests shorten them.
+var renameWait, renameTimeout = 500 * time.Millisecond, 30 * time.Second
+
+// renameWhenFree renames the complete restore folder to its final name. A
+// virus scanner or the search indexer may still hold a file in it, which
+// makes the rename fail for a moment: it tries again for up to
+// renameTimeout. A folder that appeared under the final name meanwhile is
+// never replaced.
+func renameWhenFree(from, to string) error {
+	deadline := time.Now().Add(renameTimeout)
+	for {
+		err := fsx.RenameNoReplace(from, to)
+		if err == nil || errors.Is(err, windows.ERROR_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_FILE_EXISTS) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(renameWait)
+	}
 }

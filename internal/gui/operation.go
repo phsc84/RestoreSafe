@@ -116,8 +116,10 @@ func (a *app) runStarted() {
 // refreshRun shows the state of the operation on its page, and on the
 // taskbar button.
 func (a *app) refreshRun() {
-	a.shell.create.updateRun()
-	a.shell.restore.updateRun()
+	if !a.shellWaits() {
+		a.shell.create.updateRun()
+		a.shell.restore.updateRun()
+	}
 	a.updateTaskbar()
 }
 
@@ -177,7 +179,9 @@ func (a *app) onWorkerDone() {
 	end := <-r.doneCh
 	r.cancel()
 	a.run = nil
-	if a.plan != nil {
+	replan := a.replan && a.plan != nil // not when the user has closed it since
+	a.replan = false
+	if a.plan != nil && !replan {
 		// The plan blocked the start: the result card says why.
 		a.plan.close()
 	}
@@ -189,6 +193,13 @@ func (a *app) onWorkerDone() {
 	if cfg := a.deferredConfig; cfg != nil && !a.machine.Busy() {
 		a.useConfig(cfg)
 	}
+	if replan {
+		a.planAgain()
+		return
+	}
+	// What changed in the file during the operation counts from now on.
+	a.followConfig()
+	a.offerPostponedUpdate()
 	if run := a.machine.Current(); run.Op == flow.OpRestore && a.restore != nil && a.restore.workerDone() {
 		// The restore ended before it started; the Restore backup window shows why.
 		a.refreshRun()
@@ -233,8 +244,13 @@ func (a *app) runLogPath() string {
 }
 
 // showRunLog shows the log of the operation in the log window (GUI spec
-// BR-7), as it is when opened.
+// BR-7), as it is when opened: while it runs, its lines are still in TEMP.
 func (a *app) showRunLog() {
+	if a.run != nil && a.run.b.LogFailure() == nil {
+		path, live := a.run.b.LiveLog()
+		a.showLiveLog(a.hwnd, path, live, "")
+		return
+	}
 	a.showLog(a.hwnd, a.runLogPath(), "")
 }
 

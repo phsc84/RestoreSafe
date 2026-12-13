@@ -63,7 +63,7 @@ Install the extensions using one of the following methods.
 
 After installing `Go`, if prompted to install Go tooling, click `Install All`.
 
-Download the dependencies in the project root (this changes no file; `go mod tidy` would, and `build-release.bat` refuses an untidy `go.mod`):
+Download the dependencies in the project root (this changes no file; `go mod tidy` would, and `build-release.ps1` refuses an untidy `go.mod`):
 
 ```powershell
 cd C:\dev\RestoreSafe
@@ -190,9 +190,9 @@ Goal: create `build\RestoreSafe.ico` for the Windows executable. The sources (SV
    - Dither method: Floyd-Steinberg
 6. Save as `build\RestoreSafe.ico`.
 
-The tool for the Windows version resources, `goversioninfo`, is pinned in `go.mod` like `staticcheck`, `govulncheck`, and `deadcode`; `build-release.bat` runs it with `go tool goversioninfo`, so there is nothing to install. Update a tool like any dependency: `go get -tool <module>@latest`.
+The tool for the Windows version resources, `goversioninfo`, is pinned in `go.mod` like `staticcheck`, `govulncheck`, and `deadcode`; `build-release.ps1` runs it with `go tool goversioninfo`, so there is nothing to install. Update a tool like any dependency: `go get -tool <module>@latest`.
 
-`build-release.bat` embeds the icon, the application manifest (`build\RestoreSafe.manifest`), and the version information from `build\versioninfo.json`.
+`build-release.ps1` embeds the icon, the application manifest (`build\RestoreSafe.manifest`), and the version information from `build\versioninfo.json`.
 
 ## 9. Update the Go version used by the application
 
@@ -226,7 +226,7 @@ go mod tidy
 
 ### Step 4 – Validate the project
 
-Run the checks of CONTRIBUTING.md section 4, then `build-dev.bat` (`build-release.bat` builds `main`, not the update on `dev`).
+Run the checks of CONTRIBUTING.md section 4, then `build-dev.ps1` (`build-release.ps1` builds `main`, not the update on `dev`).
 
 ### Step 5 – Record and commit
 
@@ -243,22 +243,22 @@ CI runs on the push; the update reaches `main` with the next release.
 
 ## 10. Recommended build workflow
 
-```bat
+```powershell
 cd C:\dev\RestoreSafe
-.\build-release.bat
+.\scripts\build-release.ps1
 ```
 
-`build-release.bat` builds the released state, whatever branch you are on: it brings the local `main` up to date with `origin/main` (`git fetch origin main:main`), switches to `main`, builds, and switches back to the branch it started on, also when the build fails. It stops when the local `main` has commits that `origin/main` doesn't, from whichever branch it starts: the release is exactly what is on GitHub. It needs a clean working tree (commit or stash first), since `git switch` would carry changes to `main` and Go stamps them into the exe as `vcs.modified`. The build runs from a copy of the script in `%TEMP%`, because `git switch` replaces `build-release.bat` while it runs.
+`build-release.ps1` builds the released state, whatever branch you are on: it brings the local `main` up to date with `origin/main` (`git fetch origin main:main`), switches to `main`, builds, and switches back to the branch it started on, also when the build fails. It stops when the local `main` has commits that `origin/main` doesn't, from whichever branch it starts: the release is exactly what is on GitHub. It needs a clean working tree (commit or stash first), since `git switch` would carry changes to `main` and Go stamps them into the exe as `vcs.modified`. `git switch` removes the script from disk while it runs; PowerShell has read it whole before it starts, so that does no harm.
 
 It writes `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and a copy of `release-notes\<version>.md` as `RELEASE-NOTES-<version>.md` to `dist\`, and `RestoreSafe.exe` to `sandbox\`. It fails when the release notes are missing, and when the tag `v<version>` already marks another commit (the version in `build\versioninfo.json` was not raised). After the build it prints the tag command for the built commit, or confirms that the tag already marks it. It changes no tracked file: it fails instead when `go.mod` or `go.sum` is not tidy (run `go mod tidy` and commit). Two builds of the same commit give the same `RestoreSafe.exe`. It deletes older `RestoreSafe-*.zip` and `RELEASE-NOTES-*.md` files in `dist\`, so keep release archives you want to keep elsewhere.
 
 For manual testing between releases, build only the exe:
 
-```bat
-.\build-dev.bat
+```powershell
+.\scripts\build-dev.ps1
 ```
 
-`build-dev.bat` writes `RestoreSafe.exe` to `sandbox\` with the same resources, flags, and version as `build-release.bat`, and leaves `dist\` as it is, so the archive of the last release isn't replaced by a build of `dev` with the same version. It doesn't check `go.mod` and `go.sum`.
+`build-dev.ps1` writes `RestoreSafe.exe` to `sandbox\` with the same resources, flags, and version as `build-release.ps1`, and leaves `dist\` as it is, so the archive of the last release isn't replaced by a build of `dev` with the same version. It doesn't check `go.mod` and `go.sum`.
 
 A plain `go build` of `./cmd/restoresafe` needs `cmd\restoresafe\resource.syso`, which only the two scripts generate (ignored by Git). Without it the exe has no manifest, and RestoreSafe shows an error instead of its window. `go build ./...` alone only checks that everything compiles; it writes no exe.
 
@@ -345,10 +345,10 @@ gh pr merge --merge
 
 ### Step 3 – Build from `main` and tag
 
-`build-release.bat` updates the local `main`, builds exactly the merge commit on it, and returns to `dev`. Tag that commit of `main`; the script prints the command with the commit hash:
+`build-release.ps1` updates the local `main`, builds exactly the merge commit on it, and returns to `dev`. Tag that commit of `main`; the script prints the command with the commit hash:
 
 ```powershell
-.\build-release.bat
+.\scripts\build-release.ps1
 git tag -a v2.1.0 main -m "Release version 2.1.0"
 git push origin v2.1.0
 ```

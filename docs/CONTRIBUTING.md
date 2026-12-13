@@ -6,7 +6,7 @@ How changes get from an idea into a release: branches, commits, pull requests, t
 
 | Branch | Holds | Rules |
 |---|---|---|
-| `main` | The latest release (now 2.1.1) | Changes only at a release, through a pull request from `dev` (section 7). GitHub shows `main` by default. |
+| `main` | The latest release (now 2.2.0) | Changes only at a release, through a pull request from `dev` (section 7). GitHub shows `main` by default. |
 | `dev` | The work towards the next release: features, fixes, refactoring rounds | Committed and pushed to directly; CI runs on every push. Keep it building and green, so a release can be made from it at any time. |
 | A branch for larger work, e.g. `v3` or `feature-<name>` | A next major version or a feature that takes longer than one release | Created from `dev` only when needed; bring it up to date with `git merge dev` regularly, and merge it back into `dev` with a pull request when it is done. Then delete it. |
 
@@ -21,7 +21,7 @@ GitHub enforces this for `main` with the ruleset in [.github/rulesets/release-br
 
 The JSON file is the definition. To change a rule, edit the file, commit it, and run `powershell -ExecutionPolicy Bypass -File scripts\apply-rulesets.ps1` (Windows blocks scripts by default; the bypass applies to that run only), which replaces the ruleset on GitHub with the file's content (it needs `gh` logged in with admin rights). A change made in the GitHub settings instead is overwritten by the next run of the script. `dev` and the other branches are not protected.
 
-Stay on `dev` for daily work. To bring your local `main` up to date without leaving it, run `git fetch origin main:main` (it only moves `main` forward, so it cannot lose anything). `build-release.bat` switches to `main` by itself to build exactly what is released, and back afterwards; don't stay on `main`: a commit made on `main` cannot be pushed.
+Stay on `dev` for daily work. To bring your local `main` up to date without leaving it, run `git fetch origin main:main` (it only moves `main` forward, so it cannot lose anything). `build-release.ps1` switches to `main` by itself to build exactly what is released, and back afterwards; don't stay on `main`: a commit made on `main` cannot be pushed.
 
 A pull request lives on GitHub, not in Git: its commits are those of its branch. See them with `gh pr list --state all`, `gh pr view <number>`, and `gh pr checks <number>`.
 
@@ -74,7 +74,14 @@ At a release, the unreleased section gets its version number and date.
 - **The backup format of 2.x is frozen.** Every backup written by 2.0.0 must restore with every later 2.x version.
 - **Behaviour is preserved** unless a change says otherwise and adds a CHANGELOG entry: texts, the log file format, the order of questions.
 - **No unattended operation.** RestoreSafe never schedules backups, runs in the background, or stores credentials.
-- **Errors the user sees are `problem.Error`s**: what happened, and what the user does about it, e.g. `problem.Errorf("Failed to read backup header: %w.", err).WithRemedy("Check that the backup file is complete.")`. Never write "Remedy:" into an error text: the GUI shows the remedy from its field, and logs get "<message> Remedy: <remedy>" from `Error()`. The texts are sentences for the user, so staticcheck's ST1005 is turned off in [staticcheck.conf](../staticcheck.conf).
+- **Errors the user sees are `problem.Error`s**: what happened, and what the user does about it, e.g. `problem.Errorf("The backup directory %s can't be read: %w.", problem.Path(dir), err).WithRemedy("Check that its drive is connected.")`. Never write "Remedy:" into an error text: the GUI shows the remedy from its field, and logs get "<message> Remedy: <remedy>" from `Error()`. The texts are sentences for the user, so staticcheck's ST1005 is turned off in [staticcheck.conf](../staticcheck.conf).
+- **Messages are readable** (errors, remedies, lines of the log), and the window and the log use the same words:
+  - What happened, in words a user knows, as "X can't be …: cause." or "X wasn't …: cause.". Not "Failed to", "cannot", "could not", "successfully" or "please"; "manifest" is "file list", a "TAR entry" a file.
+  - A path once, as Windows writes it: `problem.Path(p)` with `%s`, never `%q`. Names that a backup holds go through `problem.Path` too, which replaces control characters.
+  - The cause is an operand of `problem.Errorf` (`%w`) or `problem.Format` (`%v`), never `err.Error()` or `fmt.Errorf`: they put the system's error into plain words (`systemWords` in [words.go](../internal/problem/words.go)), leave out the name of the Windows function, name the path if the message doesn't, and pass on the remedy of the cause. The log adds "(Windows error 32)".
+  - A function that wraps an error adds a fact ("Docs wasn't backed up: …") or returns the error as it is.
+  - `architecture.TestMessagesFollowTheRules` checks the words in the source, `testutil.CheckMessage` the message of an error in a test.
+- **Pointers to Windows.** A Go pointer passed to Windows as `uintptr(unsafe.Pointer(p))` must be converted in the arguments of the call that reaches Windows: a `Proc.Call`, `syscall.SyscallN`, or a function of ours declared with `//go:uintptrescapes` (`win32.SendMessage`, `PostMessage`, the COM `call`). Only then does Go keep the object alive and in place until Windows has used it. A new wrapper that receives a pointer as `uintptr` gets the directive on the line before `func`; otherwise it takes `unsafe.Pointer` and converts inside its `Proc.Call`. A pointer stored in a struct as an integer is kept alive with `runtime.KeepAlive` after the call. A test in `internal/gui/win32` fails on a call that breaks the first rule (SPEC-modernization.md, Part A).
 
 The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-refactoring.md) section 2; the specifications are listed in [README.md](README.md).
 
@@ -82,7 +89,7 @@ The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-r
 
 1. On `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `build/versioninfo.json`, write the release notes for users into `release-notes/<version>.md`, push, and wait for CI to be green.
 2. Merge `dev` into `main` with a pull request (`gh pr create --base main --head dev --title "Release 2.1.0"`); CI checks the release state once more before `main` changes.
-3. On `dev`, with a clean working tree, run `build-release.bat`: it updates the local `main` from `origin`, switches to it, builds, and switches back to `dev`. It writes `dist/RestoreSafe-<version>.zip`, `dist/SHA256SUMS.txt`, and `dist/RELEASE-NOTES-<version>.md`, and `sandbox/RestoreSafe.exe`. Always build in your working checkout, not in a separate clone, so `dist/` and `sandbox/` hold the release.
-4. Tag that commit of `main` with an annotated tag; `build-release.bat` prints the command (`git tag -a v2.1.0 main -m "Release version 2.1.0"`, `git push origin v2.1.0`).
+3. On `dev`, with a clean working tree, run `build-release.ps1`: it updates the local `main` from `origin`, switches to it, builds, and switches back to `dev`. It writes `dist/RestoreSafe-<version>.zip`, `dist/SHA256SUMS.txt`, and `dist/RELEASE-NOTES-<version>.md`, and `sandbox/RestoreSafe.exe`. Always build in your working checkout, not in a separate clone, so `dist/` and `sandbox/` hold the release.
+4. Tag that commit of `main` with an annotated tag; `build-release.ps1` prints the command (`git tag -a v2.1.0 main -m "Release version 2.1.0"`, `git push origin v2.1.0`).
 5. Create the GitHub release as a **draft** with the release notes of `release-notes/<version>.md`, the ZIP, and `SHA256SUMS.txt`. Download the ZIP from the draft, check it, and run it once; then publish.
 6. Bring `dev` up to date with the merge (`git merge main`).

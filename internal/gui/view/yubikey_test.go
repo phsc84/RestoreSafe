@@ -238,11 +238,11 @@ func TestYubiKeyDetailsForABugReport(t *testing.T) {
 	}
 
 	// Windows too old, no YubiKey, a listing error, a failed capability test.
-	windows := &yubikey.Diagnosis{APIMinimum: 4, APIErr: errors.New("webauthn.dll not available"), EnumErr: errors.New("SetupDiGetClassDevsEx: denied")}
+	windows := &yubikey.Diagnosis{APIMinimum: 4, APIErr: errors.New("webauthn.dll is missing"), EnumErr: errors.New("SetupDiGetClassDevsEx: denied")}
 	got = YubiKeyDetails(noKeys, YubiKeyState{Diagnosis: windows, WindowsVersion: "odd", Test: result(keycheck.Capability, errors.New("failed"), false, 0x12345678)})
 	for _, w := range []string{"Not ready: needs Windows 11 version 22H2 or later", "  YubiKey         Not connected\n", "  FIDO2           Unknown: no YubiKey connected\n",
 		"  Kind            Capability: registers", "  Error code      0x12345678\n",
-		"  Version         odd\n", "  WebAuthn error  webauthn.dll not available\n", "  Listing error   SetupDiGetClassDevsEx: denied\n", "  HID drivers     None\n"} {
+		"  Version         odd\n", "  WebAuthn error  webauthn.dll is missing\n", "  Listing error   SetupDiGetClassDevsEx: denied\n", "  HID drivers     None\n"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("details lack %q:\n%s", w, got)
 		}
@@ -274,13 +274,13 @@ func TestKeysCardWithAYubiKey(t *testing.T) {
 	yk := &config.Config{AuthenticationMode: config.AuthModeYubiKey}
 	pw := &config.Config{AuthenticationMode: config.AuthModePassword}
 	s := snapshotWith(noKeys)
-	if c := keysOf(s, pw); c.Note != "Your first backup creates your keys." || c.Warning != "" {
+	if c := keysOf(s, pw); c.Note != "Your first backup creates your keys." || c.Advice != "" {
 		t.Fatalf("Keys card without a YubiKey: %+v", c)
 	}
-	if c := keysOf(s, yk); !strings.Contains(c.Note, "first backup sets up your YubiKey, then creates your keys") || !strings.Contains(c.Warning, "Never reset your YubiKey") {
+	if c := keysOf(s, yk); !strings.Contains(c.Note, "first backup sets up your YubiKey, then creates your keys") || !strings.Contains(c.Advice, "Never reset your YubiKey") {
 		t.Fatalf("Keys card with a YubiKey, no keys yet: %+v", c)
 	}
-	if c := keysOf(snapshotWith(yubiKeys), yk); strings.Contains(c.Note, "sets up your YubiKey") || c.Warning == "" {
+	if c := keysOf(snapshotWith(yubiKeys), yk); strings.Contains(c.Note, "sets up your YubiKey") || c.Advice == "" {
 		t.Fatalf("Keys card with YubiKey keys: %+v", c)
 	}
 }

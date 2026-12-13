@@ -1,6 +1,7 @@
 package win32
 
 import (
+	"errors"
 	"os"
 	"runtime"
 	"testing"
@@ -26,9 +27,9 @@ func TestReadSecretReturnsUTF8AndClearsTheControl(t *testing.T) {
 		t.Fatal("test setup: the typed text should be undoable")
 	}
 
-	got := ReadSecret(edit)
-	if string(got) != secret {
-		t.Fatalf("ReadSecret = %q, want %q", got, secret)
+	got, err := ReadSecret(edit)
+	if err != nil || string(got) != secret {
+		t.Fatalf("ReadSecret = %q, %v; want %q", got, err, secret)
 	}
 	if cap(got) < len(secret) || len(got) != len(secret) {
 		t.Fatalf("unexpected length %d (cap %d)", len(got), cap(got))
@@ -38,6 +39,36 @@ func TestReadSecretReturnsUTF8AndClearsTheControl(t *testing.T) {
 	}
 	if r := SendMessage(edit, emCanUndo, 0, 0); r != 0 {
 		t.Fatal("undo must not bring the secret back")
+	}
+}
+
+// A lone surrogate, which a paste can put into a field, is refused rather
+// than converted: "\uD800a" and "\uD800b" must not give the same password
+// (core spec 6.6, RF-125). The control is cleared all the same.
+func TestReadSecretRefusesALoneSurrogate(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	for name, units := range map[string][]uint16{
+		"high surrogate before a letter": {'p', 0xD800, 'a'},
+		"high surrogate at the end":      {'p', 'w', 0xD83D},
+		"low surrogate alone":            {'p', 0xDE00, 'w'},
+		"two high surrogates":            {0xD83D, 0xD83D, 0xDE00},
+	} {
+		edit, err := CreateWindow(0, "EDIT", "", ES_PASSWORD|ES_AUTOHSCROLL, 0, 0, 200, 24, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := append(append([]uint16{}, units...), 0)
+		SendMessage(edit, EM_REPLACESEL, 1, uintptr(unsafe.Pointer(&text[0])))
+		got, err := ReadSecret(edit)
+		if !errors.Is(err, ErrLoneSurrogate) || got != nil {
+			t.Errorf("%s: ReadSecret = %q, %v; want ErrLoneSurrogate", name, got, err)
+		}
+		if n := len(textBuffer(edit)); n != 0 {
+			t.Errorf("%s: the control must be empty afterwards, holds %d units", name, n)
+		}
+		DestroyWindow(edit)
 	}
 }
 
@@ -56,8 +87,8 @@ func TestReadSecretReadsAnUnmaskedFieldTheSameWay(t *testing.T) {
 	const code = "K7Q2-M9XD-4TPR-8WZN-C3HF-6JBV"
 	SendMessage(edit, EM_REPLACESEL, 1, uintptr(unsafe.Pointer(UTF16(code))))
 
-	if got := ReadSecret(edit); string(got) != code {
-		t.Fatalf("ReadSecret = %q, want %q", got, code)
+	if got, err := ReadSecret(edit); err != nil || string(got) != code {
+		t.Fatalf("ReadSecret = %q, %v; want %q", got, err, code)
 	}
 	if text := Text(edit); text != "" {
 		t.Fatalf("the control must be empty afterwards, got %q", text)

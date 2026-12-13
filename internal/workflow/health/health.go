@@ -4,6 +4,7 @@
 package health
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/fsx"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
@@ -110,7 +112,7 @@ type inventory struct {
 
 func inspect(cfg *config.Config, exeDir, configPath string) inspection {
 	in := inspection{
-		configPath: filepath.ToSlash(filepath.Clean(configPath)),
+		configPath: problem.Path(configPath),
 		backupDir:  fsx.ResolveDir(cfg.BackupDirectory, exeDir),
 		sources:    plan.ResolveSources(cfg.SourceDirectories, exeDir),
 	}
@@ -138,7 +140,7 @@ func sourceItems(sources []plan.Source) []healthItem {
 				Severity: healthError,
 				Code:     job.SourceProblemCode(src.Err),
 				Scope:    healthScopeSourceDirectory,
-				Detail:   fmt.Sprintf("%s → %v", src.Resolved, src.Err),
+				Detail:   problem.Format("%s → %v", src.Resolved, src.Err),
 			})
 		case src.Warning != "":
 			items = append(items, healthItem{
@@ -158,17 +160,18 @@ func sourceItems(sources []plan.Source) []healthItem {
 	return items
 }
 
-// checkArgon2Health surfaces a warning for each argon2 value that Load clamped
-// to its enforced maximum, so the user knows the configured value was capped.
+// checkArgon2Health surfaces a warning for each argon2 setting that new keys
+// shouldn't or can't be created with (KDF spec 5.1). The keys in use, restore
+// and verify don't depend on them.
 func checkArgon2Health(cfg *config.Config) []healthItem {
-	items := make([]healthItem, 0, len(cfg.Argon2Notices))
-	for _, notice := range cfg.Argon2Notices {
-		items = append(items, healthItem{
-			Severity: healthWarn,
-			Code:     interact.CodeArgon2Capped,
-			Scope:    healthScopeArgon2,
-			Detail:   notice + " Remedy: Lower the value in config.yaml to silence this warning.",
-		})
+	findings := cfg.Argon2.Findings()
+	items := make([]healthItem, 0, len(findings))
+	for _, f := range findings {
+		code := interact.CodeArgon2NotAdvised
+		if f.OutOfRange {
+			code = interact.CodeArgon2OutOfRange
+		}
+		items = append(items, healthItem{Severity: healthWarn, Code: code, Scope: healthScopeArgon2, Detail: f.Text()})
 	}
 	return items
 }
@@ -183,7 +186,7 @@ func checkAdjustedSettings(cfg *config.Config) []healthItem {
 			Severity: healthWarn,
 			Code:     interact.CodeConfigAdjusted,
 			Scope:    healthScopeConfig,
-			Detail:   fmt.Sprintf("%s: %d in config.yaml is used as %d. Remedy: Set %d or more in config.yaml.", a.Key, a.Value, a.Used, a.Used),
+			Detail:   fmt.Sprintf("%s: %d in config.yaml is used as %d. Set %d or more in config.yaml.", a.Key, a.Value, a.Used, a.Used),
 		})
 	}
 	return items
@@ -195,7 +198,7 @@ func checkConfigFileHealth(configPathDisplay string) []healthItem {
 			Severity: healthError,
 			Code:     interact.CodeConfigInvalid,
 			Scope:    healthScopeConfig,
-			Detail:   fmt.Sprintf("%s → %v. Remedy: Ensure config.yaml exists and is readable.", configPathDisplay, err),
+			Detail:   problem.Format("%s → %v. Check that config.yaml exists and that you may read it.", configPathDisplay, err),
 		}}
 	}
 	return []healthItem{{
@@ -219,7 +222,7 @@ func checkBackupDirectoryHealth(backupDir string) []healthItem {
 						Severity: healthError,
 						Code:     interact.CodeBackupDirUnreachable,
 						Scope:    healthScopeBackupDirectory,
-						Detail:   fmt.Sprintf("%s → the drive or share %s is not available. Remedy: Connect the drive or check the network connection.", backupDir, root),
+						Detail:   fmt.Sprintf("%s → the drive or share %s isn't available. Connect the drive or check the network connection.", backupDir, root),
 					}}
 				}
 			}
@@ -227,14 +230,14 @@ func checkBackupDirectoryHealth(backupDir string) []healthItem {
 				Severity: healthWarn,
 				Code:     interact.CodeBackupDirNew,
 				Scope:    healthScopeBackupDirectory,
-				Detail:   fmt.Sprintf("%s does not exist yet and will be created during backup", backupDir),
+				Detail:   fmt.Sprintf("%s doesn't exist yet and will be created during backup", backupDir),
 			}}
 		}
 		return []healthItem{{
 			Severity: healthError,
 			Code:     interact.CodeBackupDirUnreachable,
 			Scope:    healthScopeBackupDirectory,
-			Detail:   fmt.Sprintf("%s → %v. Remedy: Check backup_directory in config.yaml and ensure read access.", backupDir, err),
+			Detail:   problem.Format("%s → %v. Check backup_directory in config.yaml and that you may read it.", backupDir, err),
 		}}
 	}
 
@@ -243,7 +246,7 @@ func checkBackupDirectoryHealth(backupDir string) []healthItem {
 			Severity: healthError,
 			Code:     interact.CodeBackupDirNotWritable,
 			Scope:    healthScopeBackupDirectory,
-			Detail:   fmt.Sprintf("%s is not a directory. Remedy: Provide a directory path, not a file path.", backupDir),
+			Detail:   fmt.Sprintf("%s is a file, not a folder. Set backup_directory to a folder.", backupDir),
 		}}
 	}
 
@@ -268,14 +271,14 @@ func volumeRoot(path string) string {
 // probeWriteAccess creates and removes a temporary file in dir to confirm write
 // and delete access. It returns health items using the given scope and remedy strings.
 func probeWriteAccess(dir, scope, writeErrRemedy, cleanupErrRemedy string) []healthItem {
-	display := filepath.ToSlash(dir)
+	display := problem.Path(dir)
 	probe, err := os.CreateTemp(dir, ".restoresafe-health-*.tmp")
 	if err != nil {
 		return []healthItem{{
 			Severity: healthError,
 			Code:     interact.CodeBackupDirNotWritable,
 			Scope:    scope,
-			Detail:   fmt.Sprintf("%s is not writable: %v. Remedy: %s", display, err, writeErrRemedy),
+			Detail:   problem.Format("%s can't be written: %v. %s", display, err, writeErrRemedy),
 		}}
 	}
 	probePath := probe.Name()
@@ -291,7 +294,7 @@ func probeWriteAccess(dir, scope, writeErrRemedy, cleanupErrRemedy string) []hea
 			Severity: healthWarn,
 			Code:     interact.CodeBackupDirNotWritable,
 			Scope:    scope,
-			Detail:   fmt.Sprintf("Temporary write probe cleanup failed: %v. Remedy: %s", err, cleanupErrRemedy),
+			Detail:   problem.Format("The test file of the write check can't be deleted: %v. %s", err, cleanupErrRemedy),
 		})
 	}
 	return items
@@ -314,7 +317,7 @@ func checkYubiKeyHealth(cfg *config.Config) (items []healthItem, connected *bool
 			Severity: healthWarn,
 			Code:     interact.CodeYubiKeyNotConnected,
 			Scope:    healthScopeYubiKey,
-			Detail:   "YubiKey not connected. Remedy: Connect the YubiKey before running backup, restore, or verify.",
+			Detail:   "YubiKey not connected. Connect the YubiKey before running backup, restore, or verify.",
 		}}, &ok
 	}
 	items = []healthItem{{
@@ -345,7 +348,7 @@ func scanInventory(backupDir string) inventory {
 
 func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
 	if inv.err != nil {
-		if os.IsNotExist(inv.err) {
+		if errors.Is(inv.err, os.ErrNotExist) {
 			return []healthItem{{
 				Severity: healthWarn,
 				Code:     interact.CodeBackupDirNew,
@@ -357,7 +360,7 @@ func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
 			Severity: healthError,
 			Code:     interact.CodeBackupDirUnreachable,
 			Scope:    healthScopeBackupInventory,
-			Detail:   fmt.Sprintf("Failed to scan backups: %v. Remedy: Check read permissions in backup directory.", inv.err),
+			Detail:   problem.Format("%v", inv.err),
 		}}
 	}
 
@@ -369,7 +372,7 @@ func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
 			Severity: healthWarn,
 			Code:     interact.CodeNoBackups,
 			Scope:    healthScopeBackupInventory,
-			Detail:   "No backup sets found. Remedy: Check backup directory or create a new backup run.",
+			Detail:   "No backup sets found. Check backup directory or create a new backup run.",
 		})
 		return append(items, checkKeyHealth(cfg, inv.infos)...)
 	}
@@ -393,7 +396,7 @@ func legacyAndTempItems(inv inventory) []healthItem {
 			Severity: healthWarn,
 			Code:     interact.CodeLegacyBackups,
 			Scope:    healthScopeBackupInventory,
-			Detail:   fmt.Sprintf("RestoreSafe 1.x backups found (%d file(s)). RestoreSafe 2.0 cannot restore them. Remedy: Keep RestoreSafe 1.0.2 to restore these files; they are never modified or deleted by 2.0.", len(inv.legacy)),
+			Detail:   fmt.Sprintf("RestoreSafe 1.x backups found (%d file(s)). RestoreSafe 2 can't restore them. Keep RestoreSafe 1.0.2 to restore these files; they are never modified or deleted by 2.0.", len(inv.legacy)),
 		})
 	}
 	if len(inv.temps) > 0 {
@@ -419,7 +422,7 @@ func buildBackupInventoryIssueItems(infos []catalog.SetInfo) []healthItem {
 				Severity: healthError,
 				Code:     interact.CodeSetIncomplete,
 				Scope:    healthScopeBackupSet,
-				Detail:   fmt.Sprintf("%s → %v", info.Entry.String(), info.Err),
+				Detail:   problem.Format("%s → %v", info.Entry.String(), info.Err),
 			})
 			continue
 		}
@@ -458,7 +461,7 @@ func completeFullChains(infos []catalog.SetInfo) map[string]bool {
 
 func baseMissingDetail(info catalog.SetInfo) string {
 	e := info.Entry
-	return fmt.Sprintf("%s cannot be restored: the full backup [%s]_%s_*_FULL-*.enc of chain %s is missing or incomplete. Remedy: Restore the FULL files of %s from your copy, or delete the DIFF files of %s.", e.String(), e.DirectoryName, e.ChainID, e.ChainID, e.ChainID, e.ChainID)
+	return fmt.Sprintf("%s can't be restored: the full backup [%s]_%s_*_FULL-*.enc of chain %s is missing or incomplete. Restore the FULL files of %s from your copy, or delete the DIFF files of %s.", e.String(), e.DirectoryName, e.ChainID, e.ChainID, e.ChainID, e.ChainID)
 }
 
 // checkKeyHealth summarizes the current keys and whether the configuration

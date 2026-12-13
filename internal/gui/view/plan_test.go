@@ -93,6 +93,24 @@ func TestBackupPlanSaysWhatTheBackupLeavesOutAndDownloads(t *testing.T) {
 	checkWriting(t, v)
 }
 
+// TestBackupPlanSaysWhichNamesWindowsCantRestore: the backup leaves them
+// out, and the row turns amber, since renaming them backs them up (core spec
+// 5.2.1, RF-121).
+func TestBackupPlanSaysWhichNamesWindowsCantRestore(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Folders[0].BadNames = 1
+	p.Folders[1].BadNames = 3
+	v := BackupPlanOf(p, nil, &config.Config{}, planNow)
+	if !strings.HasSuffix(v.Rows[0].Why, ". 1 file or folder isn't backed up: Windows can't restore its name. Rename it to back it up") || v.Rows[0].Tone != ToneWarning || v.Rows[0].Glyph != GlyphWarning {
+		t.Fatalf("row %+v", v.Rows[0])
+	}
+	if !strings.HasSuffix(v.Rows[1].Why, ". 3 files or folders aren't backed up: Windows can't restore their names. Rename them to back them up") || v.Rows[1].Tone != ToneWarning {
+		t.Fatalf("row %+v", v.Rows[1])
+	}
+	checkWriting(t, v)
+}
+
 func TestBackupPlanButtons(t *testing.T) {
 	t.Parallel()
 	p := samplePlan()
@@ -154,6 +172,23 @@ func TestBackupPlanNewKeysAndRemovals(t *testing.T) {
 	checkWriting(t, v)
 }
 
+// Keys keep the settings they were created with: the plan says so when
+// config.yaml has others, unless it already calls the keys weaker.
+func TestBackupPlanSaysWhichKeySettingsApply(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Keys.Kept = &config.Argon2{Time: 2, MemoryMB: 4096, Threads: 4}
+	v := BackupPlanOf(p, nil, nil, planNow)
+	if v.KeysNote != "Your keys keep their own settings: 4.0 GB of memory, 2 passes, 4 threads. The argon2 settings in config.yaml count only for new keys." {
+		t.Fatalf("keys note %q", v.KeysNote)
+	}
+	checkWriting(t, v)
+	p.Keys.WeakMemory = 512 << 20
+	if v = BackupPlanOf(p, nil, nil, planNow); !strings.HasPrefix(v.KeysNote, "Your keys use 512 MB of memory") {
+		t.Fatalf("weak keys: note %q", v.KeysNote)
+	}
+}
+
 func TestNewKeysConfirmNamesTheConfiguredLocks(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{AuthenticationMode: config.AuthModePasswordYubiKey, RecoveryCode: true}
@@ -189,7 +224,7 @@ func TestBackupPlanOfARealPlan(t *testing.T) {
 					t.Fatalf("row without type or reason: %+v", row)
 				}
 			}
-			if (c == scenario.Empty || c == scenario.NewKeysNeeded) != (v.KeysNote != "") {
+			if (c == scenario.Empty || c == scenario.NewKeysNeeded) != strings.HasPrefix(v.KeysNote, "New keys will be created") {
 				t.Fatalf("keys note %q", v.KeysNote)
 			}
 			if c == scenario.SourceMissing && v.Start != nil {

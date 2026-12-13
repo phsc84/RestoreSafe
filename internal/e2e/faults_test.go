@@ -136,7 +136,7 @@ func TestDamagedSetIsRefused(t *testing.T) {
 			if err := os.Remove(parts[1]); err != nil {
 				t.Fatal(err)
 			}
-		}, "Missing part file 002", true},
+		}, "Part file 002 is missing", true},
 		{"part truncated", func(t *testing.T, parts []string) {
 			fi, err := os.Stat(parts[2])
 			if err != nil {
@@ -145,12 +145,12 @@ func TestDamagedSetIsRefused(t *testing.T) {
 			if err := os.Truncate(parts[2], fi.Size()-10); err != nil {
 				t.Fatal(err)
 			}
-		}, "trailer not found", true},
-		{"bit in header syntax", flip(at(40)), "Invalid backup header", true},
-		{"bit in header value", flip(func(parts []string) int64 { return headerValueOffset(t, parts[0]) }), "failed authentication", false},
-		{"bit in data", flip(at(tr.DataOffset + tr.DataLength/2)), "failed authentication (corrupted or modified) in the data section", false},
-		{"bit in manifest", flip(at(tr.ManifestOffset + tr.ManifestLength/2)), "failed authentication (corrupted or modified) in the manifest section", false},
-		{"bit in trailer", flip(at(total - container.TrailerLen + 20)), "trailer checksum mismatch", true},
+		}, "its end is missing", true},
+		{"bit in header syntax", flip(at(40)), "the header of the backup is damaged", true},
+		{"bit in header value", flip(func(parts []string) int64 { return headerValueOffset(t, parts[0]) }), "damaged or was modified", false},
+		{"bit in data", flip(at(tr.DataOffset + tr.DataLength/2)), "damaged or was modified (in its data section)", false},
+		{"bit in manifest", flip(at(tr.ManifestOffset + tr.ManifestLength/2)), "damaged or was modified (in its manifest section)", false},
+		{"bit in trailer", flip(at(total - container.TrailerLen + 20)), "its end is damaged", true},
 	}
 	for _, f := range faults {
 		t.Run(f.name, func(t *testing.T) {
@@ -163,6 +163,7 @@ func TestDamagedSetIsRefused(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), f.want) {
 				t.Errorf("verify: got %v, want %q", err, f.want)
 			}
+			testutil.CheckMessage(t, err)
 
 			dest := filepath.Join(t.TempDir(), "Restore")
 			s = useScript(t, yes, password)
@@ -170,12 +171,16 @@ func TestDamagedSetIsRefused(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), f.want) {
 				t.Errorf("restore: got %v, want %q", err, f.want)
 			}
-			_, statErr := os.Stat(filepath.Join(dest, "Documents"))
+			testutil.CheckMessage(t, err)
+			_, finalErr := os.Stat(filepath.Join(dest, "Documents"))
+			_, workErr := os.Stat(filepath.Join(dest, "Documents (incomplete)"))
 			switch {
-			case f.preflight && !os.IsNotExist(statErr):
+			case !os.IsNotExist(finalErr):
+				t.Error("a restore that failed must never use the final name (core 7.2.1)")
+			case f.preflight && !os.IsNotExist(workErr):
 				t.Error("a set refused in the preflight must leave nothing behind")
-			case !f.preflight && !strings.Contains(s.output(), "INCOMPLETE"):
-				t.Errorf("a partial restore must be marked INCOMPLETE: %s", s.output())
+			case !f.preflight && (workErr != nil || !strings.Contains(s.output(), "INCOMPLETE")):
+				t.Errorf("a partial restore must stay in Documents (incomplete) (%v) and be marked INCOMPLETE: %s", workErr, s.output())
 			}
 		})
 	}

@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -170,22 +171,22 @@ func (b *Builder) Footer() Footer { return computeFooter(b.entries) }
 func (b *Builder) Encode(w io.Writer) error {
 	m := &Manifest{Header: b.header, Entries: b.entries, Footer: computeFooter(b.entries)}
 	if err := m.Validate(); err != nil {
-		return fmt.Errorf("Internal error: generated manifest is invalid: %w", err)
+		return problem.Errorf("Internal error: the new backup's file list is invalid: %w.", err)
 	}
 
 	bw := bufio.NewWriter(w)
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(m.Header); err != nil {
-		return fmt.Errorf("Failed to encode manifest header: %w", err)
+		return err
 	}
 	for _, e := range m.Entries {
 		if err := enc.Encode(e); err != nil {
-			return fmt.Errorf("Failed to encode manifest entry %q: %w", e.Path, err)
+			return err
 		}
 	}
 	if err := enc.Encode(m.Footer); err != nil {
-		return fmt.Errorf("Failed to encode manifest footer: %w", err)
+		return err
 	}
 	return bw.Flush()
 }
@@ -275,7 +276,7 @@ func decodeStrict(line []byte, v any) error {
 }
 
 func manifestErr(format string, args ...any) error {
-	return problem.Errorf("Invalid backup manifest: %s.", fmt.Sprintf(format, args...)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+	return problem.Errorf("The file list of the backup is damaged: %s.", problem.Format(format, args...)).WithRemedy("The backup files were damaged or modified. Use another backup, or a copy of these files.")
 }
 
 // Validate checks the manifest against the rules of the format (core spec 5.2).
@@ -283,7 +284,7 @@ func manifestErr(format string, args ...any) error {
 func (m *Manifest) Validate() error {
 	h := m.Header
 	if h.ManifestVersion != Version {
-		return problem.Errorf("Unsupported backup manifest version %d.", h.ManifestVersion).WithRemedy("Use the RestoreSafe version that created this backup.")
+		return problem.Errorf("This version of RestoreSafe doesn't know the file list of the backup (version %d).", h.ManifestVersion).WithRemedy("Use the RestoreSafe version that created this backup.")
 	}
 	if h.HashAlg != HashAlg {
 		return manifestErr("unsupported hash algorithm %q", h.HashAlg)
@@ -415,11 +416,62 @@ func isValidHash(h string) bool {
 	return true
 }
 
+// CheckWindowsName returns why Windows can't create the path p (a path
+// ValidatePath accepts) under its name, or nil (core spec 5.2.1): a control
+// character or one of < > " | ? *, a name ending with a dot or a space,
+// which Windows would strip, or a device name such as CON or COM1, which
+// Windows would open as the device. A backup leaves such an entry out
+// and a restore doesn't create it. Readers don't refuse it: backups made
+// before 2.2 may hold such names, and everything else in them restores.
+func CheckWindowsName(p string) error {
+	for _, seg := range strings.Split(p, "/") {
+		for _, c := range seg {
+			switch {
+			case c < 0x20:
+				return fmt.Errorf("%q contains a control character", seg)
+			case strings.ContainsRune(`<>"|?*`, c):
+				return fmt.Errorf("%q contains %q", seg, c)
+			}
+		}
+		if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
+			return fmt.Errorf("%q ends with a dot or a space", seg)
+		}
+		if isDeviceName(seg) {
+			return fmt.Errorf("%q is a device name", seg)
+		}
+	}
+	// Go's rule also covers the device names with superscript digits.
+	if !filepath.IsLocal(filepath.FromSlash(p)) {
+		return fmt.Errorf("%q is a name Windows reserves", p)
+	}
+	return nil
+}
+
+// isDeviceName reports whether Windows reserves the name seg for a device:
+// CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM and LPT with a digit 0-9 or a
+// superscript ¹ ² ³, in any case. Only the bare name: Windows 11, which
+// RestoreSafe requires, creates aux.c or COM1.txt as files.
+func isDeviceName(seg string) bool {
+	base := strings.ToUpper(seg)
+	switch base {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	port, digit, ok := strings.Cut(base, "COM")
+	if !ok || port != "" {
+		port, digit, ok = strings.Cut(base, "LPT")
+	}
+	if !ok || port != "" {
+		return false
+	}
+	return (len(digit) == 1 && digit[0] >= '0' && digit[0] <= '9') || digit == "¹" || digit == "²" || digit == "³"
+}
+
 // ValidatePath checks that p is a clean, relative, forward-slash path that
 // cannot escape the restore directory.
 func ValidatePath(p string) error {
 	invalid := func(reason string) error {
-		return problem.Errorf("Invalid path in backup (%s): %q.", reason, p).WithRemedy("Do not use this backup; use only unmodified, trusted backup files.")
+		return problem.Errorf("The backup holds a path that isn't allowed (%s): %s.", reason, problem.Path(p)).WithRemedy("Don't use this backup; use only unmodified backups from a source you trust.")
 	}
 	if strings.TrimSpace(p) == "" {
 		return invalid("empty")

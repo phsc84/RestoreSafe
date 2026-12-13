@@ -3,8 +3,6 @@
 package fsx
 
 import (
-	"fmt"
-
 	"github.com/phsc84/restoresafe/internal/problem"
 
 	"golang.org/x/sys/windows"
@@ -21,13 +19,13 @@ func QueryFreeSpaceBytes(path string) (uint64, error) {
 func QueryDiskSpace(path string) (free, total uint64, err error) {
 	pathPtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return 0, 0, fmt.Errorf("Failed to encode path: %w", err)
+		return 0, 0, problem.Errorf("Windows doesn't allow the path %s.", problem.Path(path)).WithCause(err)
 	}
 
 	var totalNumberOfFreeBytes uint64
 	err = windows.GetDiskFreeSpaceEx(pathPtr, &free, &total, &totalNumberOfFreeBytes)
 	if err != nil {
-		return 0, 0, problem.Errorf("Failed to query free space for %q: %w.", path, err).WithRemedy("Check drive availability and access rights.")
+		return 0, 0, problem.Errorf("The free space of %s can't be read: %w.", problem.Path(path), err).WithRemedy("Check that the drive is connected and that you may read it.")
 	}
 	return free, total, nil
 }

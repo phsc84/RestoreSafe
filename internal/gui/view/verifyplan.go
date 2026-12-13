@@ -30,7 +30,7 @@ type VerifyPlanView struct {
 // folder filter left out.
 func VerifyPlanOf(p interact.VerifyPlan, what string, hidden int, now time.Time) VerifyPlanView {
 	v := VerifyPlanView{
-		Heading: fmt.Sprintf(verifyHeading, folderPhrase(len(p.Sets)), what),
+		Heading: fmt.Sprintf(verifyHeading, plural(len(p.Sets), folderOne, folderMany), what),
 		Folders: Table{Name: PlanColumnFolder, Columns: []Column{
 			{Title: PlanColumnFolder, Fill: true}, {Title: PlanColumnType, Width: 80}, {Title: PlanColumnAbout, Width: 80, Right: true},
 		}},
@@ -50,7 +50,7 @@ func VerifyPlanOf(p interact.VerifyPlan, what string, hidden int, now time.Time)
 		b := badgeOf(s.Set)
 		row := TableRow{Cells: []TableCell{{Text: s.Set.DirectoryName}, {Badge: &b}, {Text: Size(s.Bytes)}}}
 		if s.Problem != "" {
-			row.Cells[0].Tone, row.Cells[2] = ToneError, TableCell{Text: CheckNone}
+			row.Cells[0].Tone, row.Cells[2] = ToneError, TableCell{Text: checkNone}
 			row.Tip = issueText(s.Problem, s.Remedy)
 		}
 		v.Folders.Rows = append(v.Folders.Rows, row)

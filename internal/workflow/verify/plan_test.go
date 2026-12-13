@@ -80,7 +80,7 @@ func TestValidateVerifyPreflight(t *testing.T) {
 		t.Fatalf("expected no error for valid verify preflight, got %v", err)
 	}
 	err := validateVerifyPreflight([]job.SelectionItem{{}, {Err: errors.New("broken")}})
-	if err == nil || !strings.Contains(err.Error(), "1 selected item") {
+	if err == nil || !strings.Contains(err.Error(), "One folder can't be verified.") {
 		t.Fatalf("unexpected verify preflight error: %v", err)
 	}
 }

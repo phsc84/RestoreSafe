@@ -3,14 +3,16 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // AuthMode represents the authentication mode for backup operations.
@@ -39,16 +41,10 @@ func (a AuthMode) Label() string {
 	}
 }
 
-// Argon2 parameter bounds, derived from the canonical bounds in package
-// security (which owns the key-derivation function and on-disk header format).
-// Memory is converted from package cryptox's KiB to the MB unit used in
-// config.yaml.
-//
-// Values below the minimums are rejected by validate(). Values above the
-// maximums are clamped to the maximum (with a startup warning) rather than
-// rejected, so an over-aggressive config still runs and stays restorable. The
-// threads maximum also keeps the value within the uint8 range Argon2 requires,
-// preventing a silent overflow when the value is cast for key derivation.
+// The read limits of the Argon2 settings, derived from those of package
+// cryptox, with the memory in MiB as in config.yaml. A file with other values
+// still loads, since the settings matter only when new keys are created
+// (Argon2.Findings); such a backup doesn't start.
 const (
 	Argon2MinTime     = cryptox.MinArgonTime
 	Argon2MinMemoryMB = cryptox.MinArgonMemoryKB / 1024
@@ -59,16 +55,9 @@ const (
 	Argon2MaxThreads  = cryptox.MaxArgonThreads
 )
 
-// Argon2 holds the Argon2id key-derivation tuning knobs exposed in config.yaml.
-//
-// What these parameters do:
-//   - Time: number of passes over memory (more = slower to brute-force, slower to run).
-//   - MemoryMB: working memory in megabytes (more = harder for GPUs, more RAM used).
-//   - Threads: parallel lanes (should match physical CPU cores; beyond that, no benefit).
-//
-// Minimums (enforced by validation): Time ≥ 2, MemoryMB ≥ 64, Threads ≥ 1.
-// Maximums (clamped with a warning): Time ≤ 20, MemoryMB ≤ 4096, Threads ≤ 255.
-// Defaults: Time = 3, MemoryMB = 512, Threads = 4.
+// Argon2 holds the Argon2id key-derivation settings for new keys (KDF spec
+// 2): the passes over the memory, the memory in MiB, and the threads that
+// fill it.
 type Argon2 struct {
 	Time     int `yaml:"time"`
 	MemoryMB int `yaml:"memory_mb"`
@@ -95,11 +84,6 @@ type Config struct {
 	// ExcludeMatcher is the parsed form of Exclude, set by Load. A nil
 	// matcher excludes nothing.
 	ExcludeMatcher *ExcludeMatcher `yaml:"-"`
-
-	// Argon2Notices holds human-readable notices about argon2 values that were
-	// clamped to their enforced maximums during Load. Populated at load time,
-	// never read from YAML, and surfaced as warnings by the startup health check.
-	Argon2Notices []string `yaml:"-"`
 
 	// Adjusted lists the settings Load used with another value than the
 	// file's, because the file's would be unsafe; the health check reports
@@ -227,8 +211,8 @@ const (
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, problem.Errorf("Config file not found: %w", err).
-			WithRemedyOnOwnLine("Place 'config.yaml' in the same directory as the application or start RestoreSafe from that directory.")
+		return nil, problem.New("config.yaml can't be read: " + problem.Reason(err) + ".").WithCause(err).
+			WithRemedyOnOwnLine("Put config.yaml into the folder of RestoreSafe.exe, or start RestoreSafe with -config=<full path of config.yaml>.")
 	}
 
 	return parse(data)
@@ -239,17 +223,17 @@ func Load(path string) (*Config, error) {
 // missing keys get their defaults and are listed in MissingKeys (GUI spec
 // 11.6).
 func parse(data []byte) (*Config, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, syntaxError(err)
+	doc, err := document(data)
+	if err != nil {
+		return nil, err
 	}
 	var cfg Config
 	if doc.Kind != 0 { // an empty file has no document
-		if err := doc.Decode(&cfg); err != nil {
+		if err := doc.Load(&cfg); err != nil {
 			return nil, syntaxError(err)
 		}
 	}
-	root := topMapping(&doc)
+	root := topMapping(doc)
 	retired, unknown := unknownKeys(root)
 	if unknown != nil {
 		return nil, unknown
@@ -258,7 +242,6 @@ func parse(data []byte) (*Config, error) {
 	cfg.MissingKeys = missingKeys(root)
 
 	cfg.withDefaults()
-	cfg.clampArgon2()
 	cfg.adjust()
 	return &cfg, cfg.validate()
 }
@@ -273,34 +256,113 @@ func (c *Config) adjust() {
 	}
 }
 
+// document parses data, the contents of a configuration file, as its one YAML
+// document; a file without any, empty or only comments, gives a node of
+// Kind 0.
+func document(data []byte) (*yaml.Node, error) {
+	var docs []yaml.Node
+	if err := yaml.Load(data, &docs, yaml.WithAllDocuments()); err != nil {
+		return nil, syntaxError(err)
+	}
+	switch len(docs) {
+	case 0:
+		return &yaml.Node{}, nil
+	case 1:
+		return &docs[0], nil
+	}
+	return nil, problem.New("config.yaml is invalid: it has more than one YAML document.").WithRemedyOnOwnLine("Keep the settings in one document: remove the line \"---\" between them, and what doesn't belong to the settings.")
+}
+
 // syntaxError explains an error of yaml: the file is no valid YAML, or a
 // value doesn't fit its setting.
 func syntaxError(err error) error {
-	remedy := "Check YAML syntax (space indentation, correct colons, no tabs)."
-	errMsg := strings.ToLower(err.Error())
-	if strings.Contains(errMsg, "hexdecimal number") || strings.Contains(errMsg, "hexadecimal number") {
+	// yaml's own text names its processing stages; its message and the line
+	// are what helps.
+	var many *yaml.LoadErrors
+	if errors.As(err, &many) {
+		var lines []string
+		// Valid YAML whose values don't fit their settings.
+		for _, e := range many.Errors {
+			lines = append(lines, lineMessage(e))
+		}
+		return problem.New("config.yaml is invalid: " + strings.Join(lines, "; ") + ".").WithCause(err).
+			WithRemedyOnOwnLine("Correct it; config-SAMPLE.yaml describes every setting.")
+	}
+	text := err.Error()
+	var one *yaml.LoadError
+	if errors.As(err, &one) {
+		text = lineMessage(one)
+	}
+	remedy := "Check the YAML syntax (space indentation, correct colons, no tabs); config-SAMPLE.yaml shows every setting."
+	if strings.Contains(text, yamlWords["found unknown escape character"]) {
 		remedy += " For Windows paths, prefer forward slashes (e.g. C:/Users/Name) or escaped backslashes inside quotes (C:\\\\Users\\\\Name)."
 	}
-	return problem.Errorf("Config file is invalid: %w", err).WithRemedyOnOwnLine(remedy)
+	return problem.New("config.yaml is invalid: " + text + ".").WithCause(err).WithRemedyOnOwnLine(remedy)
 }
 
-// clampArgon2 lowers any argon2 value that exceeds its enforced maximum and
-// records a notice for each adjustment. Maximums are clamped rather than
-// rejected so an over-aggressive config still runs; values below the minimums
-// remain hard errors in validate().
-func (c *Config) clampArgon2() {
-	if c.Argon2.Time > Argon2MaxTime {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.time %d exceeds the maximum %d; %d will be used.", c.Argon2.Time, Argon2MaxTime, Argon2MaxTime))
-		c.Argon2.Time = Argon2MaxTime
+// lineMessage is the message of e with the line it is about, if known: where
+// the quote, list or key began that yaml found unfinished further down. A
+// block began at the top of the file, which wouldn't help.
+func lineMessage(e *yaml.LoadError) string {
+	line := e.Mark.Line
+	if e.ContextMark.Line > 0 && !strings.Contains(e.ContextMsg, "block") {
+		line = e.ContextMark.Line
 	}
-	if c.Argon2.MemoryMB > Argon2MaxMemoryMB {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.memory_mb %d exceeds the maximum %d; %d will be used.", c.Argon2.MemoryMB, Argon2MaxMemoryMB, Argon2MaxMemoryMB))
-		c.Argon2.MemoryMB = Argon2MaxMemoryMB
+	message := e.Message
+	if words, ok := yamlWords[message]; ok {
+		message = words
+	} else if m := wrongKind.FindStringSubmatch(message); m != nil {
+		message = wrongValue(m[1], m[2], m[3])
+	} else if m := twice.FindStringSubmatch(message); m != nil {
+		message = fmt.Sprintf("'%s' is already set in line %s", m[1], m[2])
 	}
-	if c.Argon2.Threads > Argon2MaxThreads {
-		c.Argon2Notices = append(c.Argon2Notices, fmt.Sprintf("argon2.threads %d exceeds the maximum %d; %d will be used.", c.Argon2.Threads, Argon2MaxThreads, Argon2MaxThreads))
-		c.Argon2.Threads = Argon2MaxThreads
+	if line == 0 {
+		return message
 	}
+	return fmt.Sprintf("line %d: %s", line, message)
+}
+
+// yamlWords say what yaml's commonest messages mean in a config.yaml; any
+// other keeps yaml's text.
+var yamlWords = map[string]string{
+	"found character that cannot start any token":                  "a tab or another character that isn't allowed here",
+	"found a tab character where an indentation space is expected": "a tab where spaces are needed",
+	"could not find expected ':'":                                  "a colon is missing",
+	"mapping values are not allowed in this context":               "a colon isn't allowed here, or the indentation is wrong",
+	"did not find expected key":                                    "the indentation doesn't match the lines above",
+	"did not find expected ',' or ']'":                             "the list in brackets isn't closed",
+	"found unexpected end of stream":                               "the quotation mark isn't closed",
+	"did not find expected hexadecimal number":                     "a backslash isn't allowed here",
+	"found unknown escape character":                               "a backslash isn't allowed here",
+}
+
+var (
+	wrongKind = regexp.MustCompile(`^cannot construct !!(\w+) (?:\x60(.*)\x60 )?into (\S+)$`)
+	twice     = regexp.MustCompile(`^mapping key "(.*)" already defined at line (\d+)$`)
+)
+
+// wrongValue words a value of another kind than its setting: the value of
+// yaml's kind tag ("" for a list or a block) for a setting of Go's type.
+func wrongValue(tag, value, goType string) string {
+	found := fmt.Sprintf("'%s'", value)
+	switch {
+	case tag == "seq":
+		found = "a list"
+	case tag == "map":
+		found = "a block of settings"
+	}
+	want := "a block of settings"
+	switch {
+	case strings.HasPrefix(goType, "int"), strings.HasSuffix(goType, "AuthMode"):
+		want = "a whole number"
+	case goType == "bool":
+		want = "true or false"
+	case goType == "string":
+		want = "a text"
+	case strings.HasPrefix(goType, "[]"):
+		want = "a list"
+	}
+	return found + " isn't " + want
 }
 
 func (c *Config) withDefaults() {
@@ -332,10 +394,10 @@ func (c *Config) withDefaults() {
 
 func (c *Config) validate() error {
 	if len(c.SourceDirectories) == 0 {
-		return problem.New("No 'source_directories' specified in config file.").WithRemedy("Add at least one source directory under 'source_directories', e.g. ['C:/Users/Name/Documents'].")
+		return problem.New("config.yaml names no folder to back up.").WithRemedy("Add at least one folder under 'source_directories', e.g. \"C:/Users/Name/Documents\".")
 	}
 	if c.BackupDirectory == "" {
-		return problem.New("No 'backup_directory' specified in config file.").WithRemedy("Set a backup directory, e.g. 'C:/Backups'.")
+		return problem.New("config.yaml names no backup directory.").WithRemedy("Set 'backup_directory', e.g. \"C:/Backups\".")
 	}
 	switch c.LogLevel {
 	case "debug", "info":
@@ -375,15 +437,6 @@ func (c *Config) validate() error {
 	c.ExcludeMatcher = matcher
 	if c.PasswordMinLength < PasswordMinLengthFloor || c.PasswordMinLength > PasswordMinLengthMax {
 		return problem.Errorf("Invalid 'password_min_length': %d (allowed %d-%d).", c.PasswordMinLength, PasswordMinLengthFloor, PasswordMinLengthMax).WithRemedy(fmt.Sprintf("Set 'password_min_length' to at least %d; the recommended value is %d.", PasswordMinLengthFloor, DefaultPasswordMinLength))
-	}
-	if c.Argon2.Time < Argon2MinTime {
-		return problem.Errorf("Invalid 'argon2.time': %d (minimum %d).", c.Argon2.Time, Argon2MinTime).WithRemedy(fmt.Sprintf("Set 'argon2.time' to %d or higher; the recommended value is 3.", Argon2MinTime))
-	}
-	if c.Argon2.MemoryMB < Argon2MinMemoryMB {
-		return problem.Errorf("Invalid 'argon2.memory_mb': %d (minimum %d).", c.Argon2.MemoryMB, Argon2MinMemoryMB).WithRemedy(fmt.Sprintf("Set 'argon2.memory_mb' to %d or higher; the recommended value is 512.", Argon2MinMemoryMB))
-	}
-	if c.Argon2.Threads < Argon2MinThreads {
-		return problem.Errorf("Invalid 'argon2.threads': %d (minimum %d).", c.Argon2.Threads, Argon2MinThreads).WithRemedy(fmt.Sprintf("Set 'argon2.threads' to %d or higher; the recommended value is 4.", Argon2MinThreads))
 	}
 	return nil
 }

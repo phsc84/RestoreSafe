@@ -4,7 +4,6 @@ package verify
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -37,63 +36,29 @@ type Request struct {
 func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, req Request) error {
 	backupDir := fsx.ResolveDir(cfg.BackupDirectory, exeDir)
 
-	lock, lockIssue, err := job.LockForReading(ctx, u, backupDir)
+	sel, err := job.OpenSelection(ctx, u, cfg, backupDir, req.Sets)
 	if err != nil {
 		return err
 	}
-	defer lock.Release()
+	defer sel.Close()
 
-	infos, err := catalog.Inventory(backupDir)
-	if err != nil {
-		return problem.Errorf("Failed to scan backup directory %q: %w.", backupDir, err).WithRemedy("Check the backup_directory path in config.yaml and ensure the directory is readable.")
-	}
-	selectedInfos, err := job.SelectSets(infos, req.Sets)
-	if err != nil {
-		return err
-	}
-
-	first := selectedInfos[0].Header
-	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	log := job.OpenLogger(cfg, logPath, u)
-	warningCount := 0
-	if log.HasFile() {
-		u.LogStarted(logPath)
-	}
-	if !log.HasFile() {
-		warningCount++
-	}
-	defer job.CloseLog(u, log)
-
-	preflight := job.SelectionPreflight(selectedInfos, infos)
-	details := verifyPreflightReport(cfg, backupDir, preflight, first.KeySet.AuthMode, yubikey.CheckConnected)
-	if lockIssue != nil {
-		details.Issues = append(details.Issues, *lockIssue)
-		log.Warn("%s", lockIssue.Full())
-		warningCount++
-	}
-	u.ShowVerifyPlan(verifyPlan(preflight, &first.KeySet, details))
+	keys := &sel.First().Header.KeySet
+	preflight := job.SelectionPreflight(sel.Selected, sel.Inventory)
+	details := verifyPreflightReport(cfg, backupDir, preflight, keys.AuthMode, yubikey.CheckConnected)
+	sel.AddLockIssue(&details)
+	u.ShowVerifyPlan(verifyPlan(preflight, keys, details))
 	if err := validateVerifyPreflight(preflight); err != nil {
 		return err
 	}
 
-	confirmed, err := u.ConfirmStart("verification")
-	if err != nil {
-		return err
-	}
-	if !confirmed {
-		log.Info("Verification cancelled by user before start")
-		return nil
-	}
-
-	job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-	masters, err := unlock.KeySets(u, selectedInfos, "verification", log)
-	if err != nil {
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Verification", "verification")
+	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: selectedInfos, inventory: infos, backupDir: backupDir, logPath: logPath, masters: masters, log: log}
-	return op.run(ctx, u, warningCount)
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	return op.run(ctx, u, sel.Warnings)
 }
 
 // operation is a verification whose keys are unlocked: it asks nothing more,
@@ -125,7 +90,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 		warningCount++
 	}
 
-	o.log.Info("Verification completed successfully.")
+	o.log.Info("Verification completed.")
 	if job.CloseLog(u, o.log) {
 		warningCount++
 	}
@@ -158,8 +123,8 @@ func validateVerifyPreflight(items []job.SelectionItem) error {
 	return job.ValidatePreflightItems(
 		items,
 		func(item job.SelectionItem) bool { return item.Err != nil },
-		"Verification preflight failed: %d selected item(s) are incomplete or invalid.",
-		"Fix the [ERROR] entries above and start verification again.",
+		"One folder can't be verified.", "%d folders can't be verified.",
+		"Solve the problems listed, then start the verification again.",
 	)
 }
 
@@ -174,7 +139,7 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 			if ctx.Err() == nil {
 				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Error: err.Error()})
 			}
-			return fmt.Errorf("Failed to verify directory %q: %w", info.Entry.String(), err)
+			return problem.Errorf("The verification of %s stopped: %w.", info.Entry.DirectoryName, err)
 		}
 		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String()})
 		skipped += missing
@@ -203,7 +168,7 @@ func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReport
 	if err != nil {
 		return 0, err
 	}
-	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] successfully verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
+	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	return restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log), nil
 }
 

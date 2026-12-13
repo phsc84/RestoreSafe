@@ -509,3 +509,45 @@ func TestExpanderToggles(t *testing.T) {
 	win32.SendMessage(e.HWND(), win32.WM_MOUSELEAVE, 0, 0)
 	render(t, e.HWND(), 300, 24) // paints open, with the focus outline after the keys
 }
+
+// procGetClassLongPtr reads a window's class style in the test below.
+var procGetClassLongPtr = windows.NewLazySystemDLL("user32.dll").NewProc("GetClassLongPtrW")
+
+// The widgets draw relative to their size, so their classes repaint the
+// whole control on a resize: without it the sidebar's YubiKey item, drawn
+// from the bottom edge, stayed at its old place too when the window's
+// height changed.
+func TestWidgetsRepaintWholeOnResize(t *testing.T) {
+	th, host := testTheme(t)
+	sidebar, err := NewSidebar(th, host, 0, []SidebarItem{{Text: "Create backup"}, {Text: "YubiKey", Bottom: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bar, err := NewBar(th, host, th.Palette.Surface, th.Palette.Lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	icon, err := NewIcon(th, host, th.Palette.Surface, TextBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trail, err := NewTrail(th, host, th.Palette.Surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	split, err := NewSplitter(th, host, th.Palette.Surface)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exp, err := NewExpander(th, host, th.Palette.Surface, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const gclStyle = ^uintptr(25) // GCL_STYLE, -26
+	for name, hwnd := range map[string]win32.HWND{"sidebar": sidebar.HWND(), "bar": bar.HWND(), "icon": icon.HWND(), "trail": trail.HWND(), "splitter": split.HWND(), "expander": exp.HWND()} {
+		style, _, _ := procGetClassLongPtr.Call(uintptr(hwnd), gclStyle)
+		if style&(win32.CS_HREDRAW|win32.CS_VREDRAW) != win32.CS_HREDRAW|win32.CS_VREDRAW {
+			t.Errorf("%s: class style 0x%x lacks CS_HREDRAW|CS_VREDRAW", name, style)
+		}
+	}
+}

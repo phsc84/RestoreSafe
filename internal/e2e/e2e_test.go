@@ -200,7 +200,7 @@ func TestBackupVerifyRestoreEndToEnd(t *testing.T) {
 	}
 	out := s.output()
 	s.done()
-	if !strings.Contains(out, "new keys will be created") || !strings.Contains(out, "Post-backup verification successful") {
+	if !strings.Contains(out, "new keys will be created") || !strings.Contains(out, "The new backup is verified") {
 		t.Fatalf("unexpected backup 1 output: %q", out)
 	}
 	if _, err := os.Stat(leftover); !os.IsNotExist(err) {
@@ -253,7 +253,7 @@ func TestBackupVerifyRestoreEndToEnd(t *testing.T) {
 	}
 	out = s.output()
 	s.done()
-	if !strings.Contains(out, "Verification completed successfully.") || !strings.Contains(out, "→ with full backup") {
+	if !strings.Contains(out, "Verification completed.") || !strings.Contains(out, "→ with full backup") {
 		t.Fatalf("expected the newest differential to be verified with its full backup: %q", out)
 	}
 
@@ -262,7 +262,7 @@ func TestBackupVerifyRestoreEndToEnd(t *testing.T) {
 	s = useScript(t, yes, "wrong", "wrong", "wrong")
 	err := restore.Run(context.Background(), s.ui, cfg, "", restore.Request{Sets: newestRun(t, cfg), Destination: dest})
 	s.done()
-	if err == nil || !strings.Contains(err.Error(), "Too many wrong password attempts") {
+	if err == nil || !strings.Contains(err.Error(), "Too many wrong passwords") {
 		t.Fatalf("expected wrong-password failure, got %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dest, "Documents")); !os.IsNotExist(err) {
@@ -276,7 +276,7 @@ func TestBackupVerifyRestoreEndToEnd(t *testing.T) {
 	}
 	out = s.output()
 	s.done()
-	if !strings.Contains(out, "Restore completed successfully.") || !strings.Contains(out, "Reading unchanged files from the full backup") {
+	if !strings.Contains(out, "Restore completed.") || !strings.Contains(out, "Reading unchanged files from the full backup") {
 		t.Fatalf("unexpected restore output: %q", out)
 	}
 	assertTreesEqual(t, docs, filepath.Join(dest, "Documents"))
@@ -344,7 +344,7 @@ func TestExcludeAndUnreadableFiles(t *testing.T) {
 	out := s.output()
 	s.done()
 	release()
-	for _, want := range []string{"Skipped (could not be read): Mail/archive.pst", "Excluded by pattern: 2", "Cleanup old data skipped for [Documents]", "Backup completed with warnings", "Exclude            : *.tmp, /Cache"} {
+	for _, want := range []string{"Skipped (couldn't be read): Mail/archive.pst", "Excluded by pattern: 2", "Cleanup old data skipped for [Documents]", "Backup completed with warnings", "Exclude            : *.tmp, /Cache"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected %q in output: %q", want, out)
 		}
@@ -366,7 +366,7 @@ func TestExcludeAndUnreadableFiles(t *testing.T) {
 	}
 	out = s.output()
 	s.done()
-	if !strings.Contains(out, "1 file(s) are not in this backup") || !strings.Contains(out, "Mail/archive.pst") {
+	if !strings.Contains(out, "1 file(s) aren't in this backup") || !strings.Contains(out, "Mail\\archive.pst") {
 		t.Fatalf("expected restore to report the skipped file: %q", out)
 	}
 	restoreFacts, err := logging.ReadFacts(s.ui.LogPath)
@@ -435,7 +435,7 @@ func TestDifferentialChain(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = runBackup(t, cfg, yes, password)
-	for _, want := range []string{"Differential backup (base: full", "DIFF001-001.enc", "2 new or changed file(s) stored", "1 unchanged file(s)", "Post-backup verification successful"} {
+	for _, want := range []string{"Differential backup (base: full", "DIFF001-001.enc", "2 new or changed file(s) stored", "1 unchanged file(s)", "The new backup is verified"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("differential 1: expected %q in output: %q", want, out)
 		}
@@ -578,7 +578,7 @@ func TestExistingKeysRejectAnotherPassword(t *testing.T) {
 	s = useScript(t, yes, "another password", "another password", "another password")
 	err := backup.Run(context.Background(), s.ui, cfg, "")
 	s.done()
-	if err == nil || !strings.Contains(err.Error(), "Too many wrong password attempts") {
+	if err == nil || !strings.Contains(err.Error(), "Too many wrong passwords") {
 		t.Fatalf("expected existing keys to reject another password, got %v", err)
 	}
 }

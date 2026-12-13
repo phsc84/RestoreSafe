@@ -104,7 +104,7 @@ func (s streamProgress) untilDone(done <-chan struct{}) {
 				continue
 			}
 			if !stallWarned && time.Since(stalledSince) >= stallWarnAfter {
-				s.log.Warn("I/O appears stalled [%s]: input=%.2f MB, %s=%.2f MB, writes=%d unchanged for %.0f s. Remedy: Check source/destination drive or network availability and retry.", s.name, float64(currentIn)/(1024*1024), s.label, float64(currentOut)/(1024*1024), currentCalls, time.Since(stalledSince).Seconds())
+				s.log.Warn("[%s] No data was read or written for %.0f s. Check the drives and the network connection. (input=%.2f MB, %s=%.2f MB, writes=%d)", s.name, time.Since(stalledSince).Seconds(), float64(currentIn)/(1024*1024), s.label, float64(currentOut)/(1024*1024), currentCalls)
 				stallWarned = true
 			}
 		}

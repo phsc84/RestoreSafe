@@ -36,6 +36,15 @@ func TestUnlockDialog(t *testing.T) {
 		t.Fatalf("the recovery code is typed unmasked: %+v", d)
 	}
 	checkWriting(t, d)
+
+	// A lone surrogate (core 6.6) asks again with the same fields and its
+	// own error, which replaces the one of the attempt.
+	d = UnlockDialogOf(interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}})
+	again := d.WithInvalidText()
+	if !strings.Contains(again.Error, "incomplete character") || again.Title != d.Title || len(again.Fields) != 1 || !again.Fields[0].Masked {
+		t.Fatalf("asked again after a lone surrogate: %+v", again)
+	}
+	checkWriting(t, again)
 }
 
 func TestNewKeysDialogsCountTheSteps(t *testing.T) {

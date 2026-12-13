@@ -28,6 +28,13 @@ type Fact struct {
 	// LeftOut counts the links and other entries a backup set doesn't
 	// record (core spec 6.4.1).
 	LeftOut int `json:"left_out,omitempty"`
+	// BadNames counts the files and folders whose names Windows can't
+	// restore (core spec 5.2.1): left out of a backup set, or not created
+	// by a restore of a set made before 2.2.
+	BadNames int `json:"bad_names,omitempty"`
+	// Kept is the folder of a restore that completed but couldn't be renamed
+	// from its "(incomplete)" name (core spec 7.2.1).
+	Kept string `json:"kept,omitempty"`
 	// Bytes is what a backup set takes in the backup directory, or what a
 	// cleanup removed.
 	Bytes int64 `json:"bytes,omitempty"`

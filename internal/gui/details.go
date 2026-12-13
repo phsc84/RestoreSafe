@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +8,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -62,21 +62,63 @@ func (a *app) showText(owner win32.HWND, title, text string) {
 
 // showLog shows the log file at path modal to owner, with a filter and
 // Open in Editor (GUI spec BK-5, RW-8); when names the run in the title.
-func (a *app) showLog(owner win32.HWND, path, when string) {
+func (a *app) showLog(owner win32.HWND, path, when string) { a.showLiveLog(owner, path, "", when) }
+
+// showLiveLog shows the log of a run that may still be going on: the lines
+// in the log file at path, which may not exist yet or holds earlier runs'
+// lines, followed by this run's lines in live, the file in TEMP they stay
+// in until the run ends ("" when it has ended). Open in Editor opens live
+// while it exists, since path doesn't have its lines yet.
+func (a *app) showLiveLog(owner win32.HWND, path, live, when string) {
 	if path == "" {
 		return
 	}
-	data, err := os.ReadFile(path)
+	text, err := readLog(path, live)
 	if err != nil {
-		win32.MessageBox(owner, fmt.Sprintf("Cannot open %s: %v", filepath.ToSlash(path), err), "RestoreSafe", win32.MB_OK|win32.MB_ICONERROR)
+		win32.MessageBox(owner, cannotOpen(path, err), "RestoreSafe", win32.MB_OK|win32.MB_ICONERROR)
 		return
 	}
-	text := string(data)
+	editor := path
+	if _, err := os.Stat(live); live != "" && err == nil {
+		editor = live
+	}
 	show := func(re win32.HWND, f view.LogFilter) {
 		win32.SetRichText(re, logRTF(view.LogLinesOf(text, f), a.fontPt))
 		win32.SendMessage(re, win32.WM_VSCROLL, win32.SB_BOTTOM, 0)
 	}
-	a.openViewer(owner, view.LogWindowTitle(when, filepath.Base(path)), func(re win32.HWND) { show(re, view.LogAll) }, show, func() { a.open(path, true) })
+	a.openViewer(owner, view.LogWindowTitle(when, filepath.Base(path)), func(re win32.HWND) { show(re, view.LogAll) }, show, func() { a.open(editor, true) })
+}
+
+// readLog returns the lines of the log file at path followed by those in
+// live; a file that doesn't exist (yet, or any more) adds nothing. The
+// error is the first one, when neither file could be read.
+func readLog(path, live string) (string, error) {
+	var b strings.Builder
+	var first error
+	read := false
+	for _, p := range []string{path, live} {
+		if p == "" {
+			continue
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		b.Write(data)
+		read = true
+	}
+	if !read {
+		return "", first
+	}
+	return b.String(), nil
+}
+
+// cannotOpen words a file that couldn't be opened.
+func cannotOpen(path string, err error) string {
+	return problem.Format("%s can't be opened: %v.", problem.Path(path), err)
 }
 
 // showViewer shows a read-only rich edit that fill fills, modal to owner,
@@ -131,7 +173,7 @@ func (a *app) openViewer(owner win32.HWND, title string, fill func(re win32.HWND
 	win32.SendMessage(d.report, win32.EM_SETZOOM, uintptr(a.dpi), uintptr(win32.DpiForSystem()))
 	fill(d.report)
 	win32.SetAccessibleName(d.report, title)
-	handlers[hwnd] = d
+	addWindow(hwnd, d)
 	d.layout(s)
 
 	win32.Enable(owner, false)

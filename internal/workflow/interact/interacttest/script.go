@@ -20,13 +20,16 @@ type Script struct {
 	Recovery []bool
 	// Refusals answers YubiKeyRefused, in order.
 	Refusals []interact.YubiKeyRefusalAnswer
+	// Memory answers MemoryShort, in order.
+	Memory []interact.MemoryAnswer
 	// Secrets answers Password, one each, and NewPassword, two each: the
 	// password and its confirmation.
 	Secrets []string
 
 	// Questions are the questions asked, in order: the action of
 	// ConfirmStart, or the interact type ConfirmBackupStart (options),
-	// ChooseUnlockMethod, YubiKeyRefused, Password or NewPassword got.
+	// ChooseUnlockMethod, YubiKeyRefused, MemoryShort, Password or
+	// NewPassword got.
 	Questions []any
 	// BackupPlans, RestorePlans and VerifyPlans are the plans shown.
 	BackupPlans  []interact.BackupPlan
@@ -36,9 +39,11 @@ type Script struct {
 	RecoveryCodes []string
 	// Results are the results shown.
 	Results []interact.Result
-	// LogPath is the log file the workflow reported; LogFailures are the
-	// problems with it the workflow reported.
+	// LogPath is the log file the workflow reported, LiveLog the file in
+	// TEMP that holds the run's lines until it ends; LogFailures are the
+	// problems with the log file the workflow reported.
 	LogPath     string
+	LiveLog     string
 	LogFailures []interact.LogFailure
 	// LockWaits are the texts of WaitingForLock; OnLockWait, when set, is
 	// called after each, e.g. to cancel the wait.
@@ -132,6 +137,12 @@ func (s *Script) YubiKeyRefused(q interact.YubiKeyRefusal) (interact.YubiKeyRefu
 	return a, nil
 }
 
+// MemoryShort answers with the next memory answer.
+func (s *Script) MemoryShort(q interact.MemoryQuestion) (interact.MemoryAnswer, error) {
+	s.Questions = append(s.Questions, q)
+	return next(&s.Memory, "MemoryShort")
+}
+
 // ShowRecoveryCode records the code.
 func (s *Script) ShowRecoveryCode(code []byte) error {
 	s.RecoveryCodes = append(s.RecoveryCodes, string(code))
@@ -161,8 +172,8 @@ func (s *Script) WaitingForLock(text string) {
 	}
 }
 
-// LogStarted records the log file.
-func (s *Script) LogStarted(path string) { s.LogPath = path }
+// LogStarted records the log file and its live copy.
+func (s *Script) LogStarted(path, live string) { s.LogPath, s.LiveLog = path, live }
 
 // LogFailed records a problem with the log file.
 func (s *Script) LogFailed(f interact.LogFailure) { s.LogFailures = append(s.LogFailures, f) }

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 func TestLoadAppliesDefaultsAndParsesRetention(t *testing.T) {
@@ -367,139 +369,14 @@ backup_directory: "C:/Backup"
 	if err != nil {
 		t.Fatalf("Load returned error: %v", err)
 	}
-	if cfg.Argon2.Time != 3 {
-		t.Errorf("expected default argon2.time 3, got %d", cfg.Argon2.Time)
+	if cfg.Argon2.Time != 2 {
+		t.Errorf("expected default argon2.time 2, got %d", cfg.Argon2.Time)
 	}
-	if cfg.Argon2.MemoryMB != 512 {
-		t.Errorf("expected default argon2.memory_mb 512, got %d", cfg.Argon2.MemoryMB)
+	if cfg.Argon2.MemoryMB != 4096 {
+		t.Errorf("expected default argon2.memory_mb 4096, got %d", cfg.Argon2.MemoryMB)
 	}
 	if cfg.Argon2.Threads != 4 {
 		t.Errorf("expected default argon2.threads 4, got %d", cfg.Argon2.Threads)
-	}
-}
-
-func TestLoadRejectsInvalidArgon2Params(t *testing.T) {
-	t.Parallel()
-
-	cases := []struct {
-		name    string
-		yaml    string
-		wantKey string
-	}{
-		{
-			name:    "time_negative",
-			yaml:    "argon2:\n  time: -1\n  memory_mb: 64\n  threads: 4\n",
-			wantKey: "argon2.time",
-		},
-		{
-			name:    "time_below_minimum",
-			yaml:    "argon2:\n  time: 1\n  memory_mb: 64\n  threads: 4\n",
-			wantKey: "argon2.time",
-		},
-		{
-			name:    "memory_too_low",
-			yaml:    "argon2:\n  time: 3\n  memory_mb: 4\n  threads: 4\n",
-			wantKey: "argon2.memory_mb",
-		},
-		{
-			name:    "memory_below_minimum",
-			yaml:    "argon2:\n  time: 3\n  memory_mb: 32\n  threads: 4\n",
-			wantKey: "argon2.memory_mb",
-		},
-		{
-			name:    "threads_negative",
-			yaml:    "argon2:\n  time: 3\n  memory_mb: 64\n  threads: -1\n",
-			wantKey: "argon2.threads",
-		},
-	}
-
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			dir := t.TempDir()
-			cfgPath := filepath.Join(dir, "config.yaml")
-			content := fmt.Sprintf("source_directories:\n  - \"C:/Docs\"\nbackup_directory: \"C:/Backup\"\n%s", tc.yaml)
-			if err := os.WriteFile(cfgPath, []byte(content), 0o600); err != nil {
-				t.Fatalf("failed to write config: %v", err)
-			}
-
-			_, err := Load(cfgPath)
-			if err == nil {
-				t.Fatalf("expected error for %s, got nil", tc.name)
-			}
-			if !strings.Contains(err.Error(), tc.wantKey) {
-				t.Errorf("expected %q in error, got: %v", tc.wantKey, err)
-			}
-		})
-	}
-}
-
-func TestLoadClampsArgon2AboveMaximums(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	cfgPath := filepath.Join(dir, "config.yaml")
-	cfgContent := `source_directories:
-  - "C:/Docs"
-backup_directory: "C:/Backup"
-argon2:
-  time: 99
-  memory_mb: 99999
-  threads: 9999
-`
-	if err := os.WriteFile(cfgPath, []byte(cfgContent), 0o600); err != nil {
-		t.Fatalf("failed to write config: %v", err)
-	}
-
-	cfg, err := Load(cfgPath)
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-
-	if cfg.Argon2.Time != Argon2MaxTime {
-		t.Errorf("expected argon2.time clamped to %d, got %d", Argon2MaxTime, cfg.Argon2.Time)
-	}
-	if cfg.Argon2.MemoryMB != Argon2MaxMemoryMB {
-		t.Errorf("expected argon2.memory_mb clamped to %d, got %d", Argon2MaxMemoryMB, cfg.Argon2.MemoryMB)
-	}
-	if cfg.Argon2.Threads != Argon2MaxThreads {
-		t.Errorf("expected argon2.threads clamped to %d, got %d", Argon2MaxThreads, cfg.Argon2.Threads)
-	}
-	if len(cfg.Argon2Notices) != 3 {
-		t.Fatalf("expected 3 clamp notices, got %d: %v", len(cfg.Argon2Notices), cfg.Argon2Notices)
-	}
-	for _, notice := range cfg.Argon2Notices {
-		if !strings.Contains(notice, "exceeds the maximum") {
-			t.Errorf("expected clamp notice to mention the maximum, got: %q", notice)
-		}
-	}
-}
-
-func TestLoadAcceptsArgon2AtMaximumsWithoutNotice(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	cfgPath := filepath.Join(dir, "config.yaml")
-	cfgContent := fmt.Sprintf(`source_directories:
-  - "C:/Docs"
-backup_directory: "C:/Backup"
-argon2:
-  time: %d
-  memory_mb: %d
-  threads: %d
-`, Argon2MaxTime, Argon2MaxMemoryMB, Argon2MaxThreads)
-	if err := os.WriteFile(cfgPath, []byte(cfgContent), 0o600); err != nil {
-		t.Fatalf("failed to write config: %v", err)
-	}
-
-	cfg, err := Load(cfgPath)
-	if err != nil {
-		t.Fatalf("Load returned error: %v", err)
-	}
-	if len(cfg.Argon2Notices) != 0 {
-		t.Fatalf("expected no clamp notices at the maximums, got: %v", cfg.Argon2Notices)
 	}
 }
 
@@ -542,5 +419,54 @@ func TestConfigUseYubiKeyAndIsYubiKeyOnly(t *testing.T) {
 				t.Errorf("IsYubiKeyOnly() = %v, want %v", got, tc.yubiKeyOnly)
 			}
 		})
+	}
+}
+
+// A file that can't be read as YAML is refused with the line to look at; the
+// path hint shows for backslashes in double quotes (RF-131).
+func TestBrokenFilesNameTheLine(t *testing.T) {
+	t.Parallel()
+	const good = "source_directories:\n  - \"C:/a\"\nbackup_directory: \"D:/b\"\n"
+	const pathHint = "prefer forward slashes"
+	for name, tc := range map[string]struct{ data, want, remedy string }{
+		"tab":                {"source_directories:\n\t- \"C:/a\"\n", "line 2: ", "no tabs"},
+		"missing colon":      {"source_directories:\n  - \"C:/a\"\nbackup_directory \"D:/b\"\nlog_level: info\n", "line 3: a colon is missing", "correct colons"},
+		"indentation":        {good + "argon2:\n    time: 3\n  threads: 2\n", "line 6: ", "indentation"},
+		"backslash, hex":     {"source_directories:\n  - \"C:\\Users\\a\"\n", "line 2: ", pathHint},
+		"backslash, escape":  {"source_directories:\n  - \"D:\\Docs\"\n", "line 2: ", pathHint},
+		"open list":          {good + "exclude: [a\n", "line 4: ", "YAML syntax"},
+		"open quote":         {good + "log_level: \"info\n", "line 4: ", "YAML syntax"},
+		"text for a number":  {good + "retention_keep: many\nsplit_size_mb: big\n", "line 4: 'many' isn't a whole number; line 5: 'big' isn't a whole number", "Correct it"},
+		"a key twice":        {good + "log_level: info\nlog_level: debug\n", "line 5: 'log_level' is already set in line 4", "Correct it"},
+		"a second document":  {good + "---\nlog_level: debug\n", "more than one YAML document", "one document"},
+		"no document at all": {"# only a comment\n", "names no folder", "source_directories"},
+		"empty":              {"", "names no folder", "source_directories"},
+	} {
+		_, err := parse([]byte(tc.data))
+		text, remedy := problem.Split(err)
+		if !strings.Contains(text, tc.want) || !strings.Contains(remedy, tc.remedy) || strings.Contains(text, "yaml: ") {
+			t.Errorf("%s: %q, remedy %q; want %q, %q", name, text, remedy, tc.want, tc.remedy)
+		}
+	}
+	// Markers around the one document are fine.
+	if _, err := parse([]byte("---\n" + good + "...\n")); err != nil {
+		t.Errorf("document markers: %v", err)
+	}
+}
+
+// A value of another kind than its setting is named with what is expected.
+func TestWrongKindsOfValues(t *testing.T) {
+	t.Parallel()
+	const good = "source_directories:\n  - \"C:/a\"\nbackup_directory: \"D:/b\"\n"
+	for data, want := range map[string]string{
+		good + "recovery_code: maybe\n":        "'maybe' isn't true or false",
+		good + "log_level: [a]\n":              "a list isn't a text",
+		good + "exclude: a.txt\n":              "'a.txt' isn't a list",
+		good + "argon2: 5\n":                   "'5' isn't a block of settings",
+		good + "authentication_mode: {a: 1}\n": "a block of settings isn't a whole number",
+	} {
+		if _, err := parse([]byte(data)); err == nil || !strings.Contains(err.Error(), "line 4: "+want) {
+			t.Errorf("want %q, got %v", want, err)
+		}
 	}
 }

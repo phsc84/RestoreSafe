@@ -105,7 +105,7 @@ func TestEachRestorePointAndOpen(t *testing.T) {
 
 	// A missing full backup fails the opening, and the set is closed again.
 	missing := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ZZZ999", Date: "2026-03-13"}
-	if _, _, _, _, err := OpenRestorePoint(fx.BackupDir, diff, &missing); err == nil || !strings.Contains(err.Error(), "Full backup") {
+	if _, _, _, _, err := OpenRestorePoint(fx.BackupDir, diff, &missing); err == nil || !strings.Contains(err.Error(), "The full backup") {
 		t.Fatalf("expected the full backup's error, got %v", err)
 	}
 	if _, _, _, _, err := OpenRestorePoint(t.TempDir(), fx.Entry, nil); err == nil {

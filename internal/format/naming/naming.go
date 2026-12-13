@@ -54,7 +54,7 @@ func NewBackupID() (BackupID, error) {
 	for i := range result {
 		n, err := rand.Int(rand.Reader, alphabetLen)
 		if err != nil {
-			return "", fmt.Errorf("Failed to generate backup ID: %w", err)
+			return "", problem.Errorf("Internal error: no random backup ID: %w.", err)
 		}
 		result[i] = idAlphabet[n.Int64()]
 	}
@@ -199,6 +199,14 @@ var reservedWindowsNames = map[string]struct{}{
 	"LPT6": {}, "LPT7": {}, "LPT8": {}, "LPT9": {},
 }
 
+// IncompleteSuffix marks the folder a restore writes into until every file
+// is checked (core spec 7.2.1); a failed restore keeps it.
+const IncompleteSuffix = " (incomplete)"
+
+// IncompleteRestoreDir returns the folder a restore into dir writes to
+// until it is complete: "<dir> (incomplete)".
+func IncompleteRestoreDir(dir string) string { return dir + IncompleteSuffix }
+
 // ValidateBackupEntryName checks that a parsed backup directory name is safe to
 // use as a single path component when constructing restore output directories.
 //
@@ -210,28 +218,28 @@ var reservedWindowsNames = map[string]struct{}{
 // explicitly turns those failures into a clear, early preflight error and makes
 // the invariant survive future refactors.
 func ValidateBackupEntryName(name string) error {
-	remedy := "This backup's filename is malformed or unsafe; rename the .enc file(s) to a valid [name]_ID_DATE_FULL-SEQ.enc pattern."
+	remedy := "The files of this backup were renamed. Give them their original names again, [name]_ID_DATE_FULL-001.enc."
 
 	if name == "" {
-		return problem.New("Backup directory name is empty.").WithRemedy(remedy)
+		return problem.New("The file name of the backup names no folder.").WithRemedy(remedy)
 	}
 	if name == "." || name == ".." {
-		return problem.Errorf("Backup directory name %q is a relative path element.", name).WithRemedy(remedy)
+		return problem.Errorf("The file name of the backup names the folder %q, which isn't a name.", name).WithRemedy(remedy)
 	}
 	if strings.ContainsAny(name, `/\:`) {
-		return problem.Errorf("Backup directory name %q contains a path separator or drive marker.", name).WithRemedy(remedy)
+		return problem.Errorf("The file name of the backup names the folder %q; a name can't contain \\, / or :.", name).WithRemedy(remedy)
 	}
 	// Windows strips trailing dots and spaces, which can cause two distinct
 	// names to collide on the filesystem.
 	if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
-		return problem.Errorf("Backup directory name %q ends with a dot or space.", name).WithRemedy(remedy)
+		return problem.Errorf("The file name of the backup names the folder %q; a name can't end with a dot or a space.", name).WithRemedy(remedy)
 	}
 	base := name
 	if i := strings.IndexByte(base, '.'); i >= 0 {
 		base = base[:i]
 	}
 	if _, reserved := reservedWindowsNames[strings.ToUpper(base)]; reserved {
-		return problem.Errorf("Backup directory name %q is a reserved Windows device name.", name).WithRemedy(remedy)
+		return problem.Errorf("The file name of the backup names the folder %q, which Windows reserves for a device.", name).WithRemedy(remedy)
 	}
 	return nil
 }

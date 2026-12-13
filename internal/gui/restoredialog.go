@@ -11,7 +11,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
-	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
 // Control IDs of the Restore backup window.
@@ -34,22 +33,7 @@ const (
 	restoreMargin    = planMargin
 	restoreHeading   = 24
 	browseButton     = 100
-	// restoreMaxRows is how many folders the table shows before it scrolls,
-	// until the user drags the splitter.
-	restoreMaxRows = 5
 )
-
-// Columns of the folder table, in DIPs; the first fills (RW-5).
-var restoreColumns = []struct {
-	title string
-	width int32
-	right bool
-}{
-	{view.PlanColumnFolder, 0, false},
-	{view.PlanColumnType, 80, false},
-	{view.PlanColumnAbout, 80, true},
-	{view.ColumnCheck, 130, false},
-}
 
 const (
 	restoreClass = "RestoreSafeRestore"
@@ -68,19 +52,11 @@ type restoreDialog struct {
 	a   *app
 	win *dialogWindow
 
-	// The choices.
-	when    string
-	folders []view.FolderChoice
-	checked map[naming.BackupEntry]bool
-	dest    string
-
-	// plan is the check of the choices, or after Start the workflow's
-	// plan; checkErr is why the check has none; planErr is why the
-	// workflow ended before it started.
-	plan     *interact.RestorePlan
-	checkErr error
+	// choices are the folders, the destination and their check; after
+	// Start, its Plan is the workflow's plan. planErr is why the workflow
+	// ended before it started.
+	choices  view.RestoreChoices
 	planErr  error
-	checking bool
 	checkSeq int
 	// starting is set from Start until the workflow asks to start or ends.
 	starting bool
@@ -88,9 +64,9 @@ type restoreDialog struct {
 	// Start; "" otherwise.
 	lockWait string
 	view     view.RestoreView
-	// listHeight is the table's height in DIPs as the user dragged the
-	// splitter, 0 until then; listTop is the table's top in pixels.
-	listHeight int32
+	// listHeight is the table's height, kept over rebuilds; listTop is
+	// its top in pixels.
+	listHeight tableHeight
 	listTop    int32
 	// userSized is set once the user sizes the window; until then it fits
 	// its content, as the Create backup window does. fitting is set while it does.
@@ -100,7 +76,7 @@ type restoreDialog struct {
 	heading, toLabel win32.HWND
 	destEdit, browse win32.HWND
 	intoBackupDir    win32.HWND
-	list             win32.HWND
+	table            *table
 	split            *widget.Splitter
 	lines            *widget.Panel
 	linesSt          *stack
@@ -118,15 +94,16 @@ func (a *app) openRestore(runID naming.BackupID, sets []naming.BackupEntry) {
 		return
 	}
 	win32.SetStyle(win.hwnd, win32.Style(win.hwnd)|win32.WS_THICKFRAME)
-	w := &restoreDialog{a: a, win: win, dest: a.lastDestination}
-	if w.dest == "" {
+	w := &restoreDialog{a: a, win: win, choices: view.RestoreChoices{Dest: a.lastDestination}}
+	w.listHeight = tableHeight{theme: win.theme, rows: func(n int) int32 { return w.table.heightOf(n) }, count: func() int { return len(w.choices.Folders) }}
+	if w.choices.Dest == "" {
 		if home, err := os.UserHomeDir(); err == nil {
-			w.dest = filepath.Join(home, "Restore")
+			w.choices.Dest = filepath.Join(home, "Restore")
 		}
 	}
-	w.when = view.RestorePointOf(a.snapshot, runID, time.Now())
-	w.folders = view.RestoreFoldersOf(a.snapshot, runID)
-	w.checked = view.Preselected(w.folders, sets)
+	w.choices.When = view.RestorePointOf(a.snapshot, runID, time.Now())
+	w.choices.Folders = view.RestoreFoldersOf(a.snapshot, runID)
+	w.choices.Checked = view.Preselected(w.choices.Folders, sets)
 	win.onCommand = func(id uint16) { w.command(id, win32.BN_CLICKED) }
 	win.defID = func() uint16 {
 		if w.start != 0 && win32.IsEnabled(w.start) {
@@ -137,7 +114,13 @@ func (a *app) openRestore(runID naming.BackupID, sets []naming.BackupEntry) {
 	win.onMessage = w.message
 	win.onDpi = func(widget.Scale) { w.build() }
 	win.panel.OnCommand = w.command
-	win.panel.OnNotify = w.notify
+	win.panel.OnNotify = func(hdr *win32.NMHdr) uintptr {
+		if w.table == nil {
+			return 0
+		}
+		r, _ := w.table.notify(hdr)
+		return r
+	}
 	a.restore = w
 	yubikey.SetParentWindow(uintptr(win.hwnd))
 	s := win.theme.Scale
@@ -156,9 +139,9 @@ func (w *restoreDialog) build() {
 	p := w.win.panel
 	win32.KillTimer(w.win.hwnd, checkTimerID)
 	p.Clear()
-	w.heading, w.toLabel, w.destEdit, w.browse, w.intoBackupDir, w.list = 0, 0, 0, 0, 0, 0
+	w.heading, w.toLabel, w.destEdit, w.browse, w.intoBackupDir = 0, 0, 0, 0, 0
 	w.start, w.cancel = 0, 0
-	w.split, w.lines, w.linesSt = nil, nil, nil
+	w.table, w.split, w.lines, w.linesSt = nil, nil, nil, nil
 
 	w.view = w.viewOf()
 	w.heading = p.Label(w.view.Heading, widget.TextStrong, pal.Text)
@@ -166,11 +149,15 @@ func (w *restoreDialog) build() {
 	w.destEdit = w.child("EDIT", win32.WS_TABSTOP|win32.WS_BORDER|win32.ES_AUTOHSCROLL, idRestoreDest)
 	win32.SetAccessibleName(w.destEdit, view.RestoreTo)
 	w.filling = true
-	win32.SetText(w.destEdit, w.dest)
+	win32.SetText(w.destEdit, w.choices.Dest)
 	w.filling = false
 	w.browse = p.Button(view.RestoreBrowse, idRestoreBrowse)
 	w.intoBackupDir = p.Link(view.RestoreIntoBackupDir, idRestoreIntoBackupDir)
-	w.buildList()
+	// Created here, not kept over rebuilds, so that Tab reaches it between
+	// the destination and the buttons.
+	w.table = newTable(t, p.HWND(), idRestoreList)
+	p.Adopt(w.table.hwnd)
+	w.table.checkable(w.folderChecked)
 	if sp, err := widget.NewSplitter(t, p.HWND(), pal.Surface); err == nil {
 		p.Adopt(sp.HWND())
 		sp.OnMove = w.splitMoved
@@ -200,8 +187,8 @@ func (w *restoreDialog) child(class string, style uint32, id uintptr) win32.HWND
 
 // viewOf words the choices and their check.
 func (w *restoreDialog) viewOf() view.RestoreView {
-	v := view.RestoreViewOf(w.folders, w.checked, w.when, w.dest, w.plan, w.checkErr, w.checking)
-	if w.planErr != nil && (w.plan == nil || !w.plan.HasErrors()) {
+	v := view.RestoreViewOf(w.choices)
+	if w.planErr != nil && (w.choices.Plan == nil || !w.choices.Plan.HasErrors()) {
 		v.Issues = append(v.Issues, view.IssueLine{Text: view.ErrorText(w.planErr), Tone: view.ToneError, Glyph: view.GlyphError})
 	}
 	if w.starting && w.lockWait != "" {
@@ -213,20 +200,22 @@ func (w *restoreDialog) viewOf() view.RestoreView {
 // update shows the state of the choices: the heading, the checks, the
 // lines below the table and Start.
 func (w *restoreDialog) update() {
+	if w.table == nil {
+		return // sized before it is built
+	}
 	w.view = w.viewOf()
 	win32.SetText(w.heading, w.view.Heading)
-	for i, f := range w.folders {
-		text := view.CheckNone
-		if c, ok := w.view.Checks[f.Set]; ok && f.Enabled && w.checked[f.Set] {
-			text = c.Text
-		}
-		win32.ListSetText(w.list, i, 3, text)
-	}
-	win32.Invalidate(w.list)
+	w.table.set(w.view.Folders)
 	win32.Enable(w.start, w.view.Start.Enabled && !w.starting)
 	w.buildLines()
 	w.fitHeight()
 	w.layout()
+}
+
+// folderChecked checks or clears folder i and checks the choices again.
+func (w *restoreDialog) folderChecked(i int, checked bool) {
+	w.choices.Checked[w.choices.Folders[i].Set] = checked
+	w.startCheck(0)
 }
 
 // buildLines rebuilds the lines below the table, as the Create backup window lays
@@ -271,8 +260,8 @@ func (w *restoreDialog) buildLines() {
 
 // focus puts the keyboard focus on the table.
 func (w *restoreDialog) focus() {
-	if w.list != 0 {
-		win32.SetFocus(w.list)
+	if w.table.hwnd != 0 {
+		win32.SetFocus(w.table.hwnd)
 	}
 }
 
@@ -281,7 +270,7 @@ func (w *restoreDialog) command(id, code uint16) {
 	switch {
 	case id == idRestoreDest && code == win32.EN_CHANGE:
 		if !w.filling {
-			w.dest = win32.Text(w.destEdit)
+			w.choices.Dest = win32.Text(w.destEdit)
 			w.startCheck(checkDelayMs)
 		}
 	case code != win32.BN_CLICKED && code != 0:
@@ -290,14 +279,14 @@ func (w *restoreDialog) command(id, code uint16) {
 	case id == idRestoreCancel || id == win32.IDCANCEL:
 		w.cancelPressed()
 	case id == idRestoreBrowse:
-		if path, ok, err := win32.PickFolder(w.win.hwnd, view.RestoreTitle, w.dest); err == nil && ok {
+		if path, ok, err := win32.PickFolder(w.win.hwnd, view.RestoreTitle, w.choices.Dest); err == nil && ok {
 			win32.SetText(w.destEdit, path) // EN_CHANGE checks it
 		}
 	case id == idRestoreIntoBackupDir:
 		win32.SetText(w.destEdit, view.Path(a.backupDir)) // the configuration may use slashes
 	case id == idRestoreDetails:
-		if w.plan != nil {
-			a.showDetails(w.win.hwnd, view.RestoreDetailsTitle, w.plan.Details)
+		if w.choices.Plan != nil {
+			a.showDetails(w.win.hwnd, view.RestoreDetailsTitle, w.choices.Plan.Details)
 		}
 	}
 }
@@ -309,10 +298,10 @@ func (w *restoreDialog) startRestore() {
 	if w.starting || !win32.IsEnabled(w.start) {
 		return
 	}
-	a.lastDestination = w.dest
+	a.lastDestination = w.choices.Dest
 	w.starting, w.planErr, w.lockWait = true, nil, ""
 	w.update()
-	a.startOperation(opRequest{op: flow.OpRestore, sets: view.Chosen(w.folders, w.checked), destination: w.dest})
+	a.startOperation(opRequest{op: flow.OpRestore, sets: view.Chosen(w.choices.Folders, w.choices.Checked), destination: w.choices.Dest})
 }
 
 // cancelPressed handles Cancel, Esc and the close button: it closes
@@ -398,4 +387,6 @@ func (w *restoreDialog) close() {
 	win32.Enable(a.hwnd, true)
 	w.win.destroy()
 	a.focusPage()
+	a.followConfig()
+	a.offerPostponedUpdate()
 }

@@ -138,10 +138,9 @@ func Chosen(choices []FolderChoice, checked map[naming.BackupEntry]bool) []namin
 // (RW-2, RW-5, RW-6), worded like the Create backup window (6.1).
 type RestoreView struct {
 	Heading string
-	// Checks is the Check cell of each checked folder (RW-5) and Tips the
-	// tooltip of its row; a folder without a check shows checkNone.
-	Checks map[naming.BackupEntry]TableCell
-	Tips   map[naming.BackupEntry]string
+	// Folders is the table of the run's folders with their check boxes, one
+	// row per choice in the same order (RW-5).
+	Folders Table
 	// Hint replaces Space and Unlock while there is nothing to check.
 	Hint     string
 	HintTone Tone
@@ -155,23 +154,39 @@ type RestoreView struct {
 	Start, Cancel Button
 }
 
-// CheckNone is the Check cell of a folder that isn't checked.
-const CheckNone = "-"
+// checkNone is the Check cell of a folder that isn't checked.
+const checkNone = "-"
 
-// RestoreViewOf words the choices: the run's folders, which are checked,
-// the run's date when, the destination dest and its check (plan, or err
-// why there is none; checking while it runs).
-func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, when, dest string, plan *interact.RestorePlan, err error, checking bool) RestoreView {
+// RestoreChoices are what the Restore backup window holds and words: the
+// run's folders and which are checked, the run's date, the destination, and
+// the check of them.
+type RestoreChoices struct {
+	Folders []FolderChoice
+	Checked map[naming.BackupEntry]bool
+	// When is the run's date, e.g. "today, 09:12"; Dest the destination as
+	// typed.
+	When, Dest string
+	// Plan is the check of the choices (restore.PlanDestination), Err why
+	// there is none, and Checking is set while it runs.
+	Plan     *interact.RestorePlan
+	Err      error
+	Checking bool
+}
+
+// RestoreViewOf words the choices c.
+func RestoreViewOf(c RestoreChoices) RestoreView {
+	choices, checked, when, dest, plan, err, checking := c.Folders, c.Checked, c.When, c.Dest, c.Plan, c.Err, c.Checking
 	n := len(Chosen(choices, checked))
 	v := RestoreView{
 		Heading: fmt.Sprintf(restoreHeadingNone, when),
+		Folders: restoreTable(choices, checked),
 		Note:    restoreNote,
 		Details: Button{Text: linkShowDetails, Action: ActionShowDetails},
 		Start:   Button{Text: buttonStart, Action: ActionStartRestore},
 		Cancel:  Button{Text: buttonCancel, Action: ActionCancel, Enabled: true},
 	}
 	if n > 0 {
-		v.Heading = fmt.Sprintf(restoreHeading, folderPhrase(n), when)
+		v.Heading = fmt.Sprintf(restoreHeading, plural(n, folderOne, folderMany), when)
 	}
 	if note := UnrestorableNote(choices); note != "" {
 		v.Issues = append(v.Issues, IssueLine{Text: note, Tone: ToneWarning, Glyph: GlyphWarning})
@@ -195,11 +210,12 @@ func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, 
 		return v
 	}
 
-	v.Checks = map[naming.BackupEntry]TableCell{}
-	v.Tips = map[naming.BackupEntry]string{}
 	exists := 0
 	for _, s := range plan.Sets {
 		dir := Path(s.OutputDir)
+		if s.ExistingDir != "" {
+			dir = Path(s.ExistingDir)
+		}
 		check := TableCell{Text: destNew, Tone: ToneSuccess}
 		switch {
 		case s.OutputCode == interact.CodeRestoreTargetExists:
@@ -209,8 +225,11 @@ func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, 
 			check = TableCell{Text: destInvalid, Tone: ToneError}
 			v.Issues = append(v.Issues, IssueLine{Text: fmt.Sprintf(destInvalidLine, s.Set.DirectoryName, issueText(s.OutputProblem, s.OutputRemedy)), Tone: ToneError, Glyph: GlyphError})
 		}
-		v.Checks[s.Set] = check
-		v.Tips[s.Set] = joinTip(dir, check.Text)
+		for i, c := range choices {
+			if row := &v.Folders.Rows[i]; c.Set == s.Set && row.Checked {
+				row.Cells[restoreCheckCell], row.Tip = check, joinTip(dir, check.Text)
+			}
+		}
 	}
 	// The Check column names the folders that already exist; the line only
 	// says what to do.
@@ -237,6 +256,30 @@ func RestoreViewOf(choices []FolderChoice, checked map[naming.BackupEntry]bool, 
 	v.Details.Enabled = true
 	v.Start.Enabled = !plan.HasErrors()
 	return v
+}
+
+// restoreCheckCell is the column of the Check cells in restoreTable.
+const restoreCheckCell = 3
+
+// restoreTable is the table of choices before their check (RW-5): no folder
+// has one yet, and a folder that can't be restored is grey throughout, its
+// type too.
+func restoreTable(choices []FolderChoice, checked map[naming.BackupEntry]bool) Table {
+	t := Table{Name: PlanColumnFolder, Columns: []Column{
+		{Title: PlanColumnFolder, Fill: true}, {Title: PlanColumnType, Width: 80},
+		{Title: PlanColumnAbout, Width: 80, Right: true}, {Title: columnCheck, Width: 130},
+	}}
+	for _, c := range choices {
+		none := TableCell{Text: checkNone, Tone: ToneSecondary}
+		row := TableRow{Checked: c.Enabled && checked[c.Set], Disabled: !c.Enabled}
+		if c.Enabled {
+			row.Cells = []TableCell{{Text: c.Folder}, {Badge: &c.Badge}, {Text: c.About}, none}
+		} else {
+			row.Cells = []TableCell{{Text: c.Folder, Tone: ToneSecondary}, {Text: c.Badge.Text, Tone: ToneSecondary}, {Text: c.About, Tone: ToneSecondary}, none}
+		}
+		t.Rows = append(t.Rows, row)
+	}
+	return t
 }
 
 // restoreSpaceLine compares the space a restore needs with the free space,

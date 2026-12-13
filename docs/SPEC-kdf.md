@@ -2,7 +2,7 @@
 
 |          |                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------- |
-| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 8. Not implemented: RestoreSafe 2.2.0 and MountSafe 1.0 implement it. Earlier drafts (0.1–0.7): git history. |
+| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 8. Implemented in RestoreSafe 2.2.0 (2026-12-12, not released yet); MountSafe 1.0 implements it. Earlier drafts (0.1–0.7): git history. |
 | Applies  | RestoreSafe (key sets, RestoreSafe SPEC-core 4.4) and MountSafe (vault header, MountSafe SPEC-core 5.1) |
 | Origin   | Review of SPEC-refactoring 5.4, refactoring round after 2.1.0                                      |
 | Sources  | RFC 9106 sections 4 and 7; OWASP Password Storage Cheat Sheet                                       |

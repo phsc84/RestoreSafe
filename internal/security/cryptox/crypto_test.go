@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -107,7 +108,7 @@ func TestDecryptStreamRejectsTruncatedChunk(t *testing.T) {
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, []byte("secret payload"), key, nil)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:len(ciphertext)-3]), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "Failed to read chunk data") {
+	if err == nil || !strings.Contains(err.Error(), "can't be read: it ends too early") {
 		t.Fatalf("expected truncated-chunk error, got %v", err)
 	}
 }
@@ -118,7 +119,7 @@ func TestDecryptStreamRejectsMissingFinalChunk(t *testing.T) {
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, bytes.Repeat([]byte{2}, ChunkSize+10), key, nil)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:FullEncryptedChunkSize]), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "Missing final encrypted chunk marker") {
+	if err == nil || !strings.Contains(err.Error(), "ends too early") {
 		t.Fatalf("expected missing-final-chunk error, got %v", err)
 	}
 }
@@ -140,7 +141,7 @@ func TestDecryptStreamRejectsTrailingData(t *testing.T) {
 	key := testKey(t)
 	ciphertext := append(encryptToBytes(t, []byte("data"), key, nil), 0x00)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "Unexpected data after final encrypted chunk") {
+	if err == nil || !strings.Contains(err.Error(), "goes on after its end") {
 		t.Fatalf("expected trailing-data error, got %v", err)
 	}
 }
@@ -152,7 +153,7 @@ func TestDecryptStreamRejectsInvalidFlags(t *testing.T) {
 	ciphertext := encryptToBytes(t, []byte("data"), key, nil)
 	ciphertext[0] = 7
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "Invalid encrypted chunk flags") {
+	if err == nil || !strings.Contains(err.Error(), "invalid type") {
 		t.Fatalf("expected invalid-flags error, got %v", err)
 	}
 }
@@ -164,7 +165,7 @@ func TestDecryptStreamRejectsOversizedChunkLength(t *testing.T) {
 	ciphertext := encryptToBytes(t, []byte("data"), key, nil)
 	binary.BigEndian.PutUint32(ciphertext[1:5], maxEncryptedChunkSize+1)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "Invalid encrypted chunk length") {
+	if err == nil || !strings.Contains(err.Error(), "invalid length") {
 		t.Fatalf("expected invalid-length error, got %v", err)
 	}
 }
@@ -306,7 +307,7 @@ func TestDeriveKEKRejectsInvalidInput(t *testing.T) {
 		want   string
 	}{
 		{"short salt", salt[:10], testParams, "salt length"},
-		{"time too low", salt, Argon2Params{Time: 1, MemoryKB: MinArgonMemoryKB, Threads: 1}, "Argon2 time"},
+		{"time too low", salt, Argon2Params{Time: 0, MemoryKB: MinArgonMemoryKB, Threads: 1}, "Argon2 time"},
 		{"memory too high", salt, Argon2Params{Time: 2, MemoryKB: MaxArgonMemoryKB + 1, Threads: 1}, "Argon2 memory"},
 		{"zero threads", salt, Argon2Params{Time: 2, MemoryKB: MinArgonMemoryKB, Threads: 0}, "Argon2 threads"},
 	}
@@ -424,5 +425,24 @@ func TestEncryptStreamKnownAnswer(t *testing.T) {
 	const want = "cb34cf92b29b910eae57968b5597b0c5514e9f41a068d892ba3c1134d8da6d97"
 	if got := fmt.Sprintf("%x", sha256.Sum256(out.Bytes())); got != want {
 		t.Fatalf("EncryptStream output changed: sha256 %s, want %s", got, want)
+	}
+}
+
+// A large derivation gives its memory back before the next one, which would
+// otherwise need twice as much; the heap must not keep it.
+func TestDeriveKEKReleasesItsMemory(t *testing.T) {
+	salt := bytes.Repeat([]byte{1}, SaltLen)
+	params := Argon2Params{Time: 1, MemoryKB: releaseAboveKB, Threads: 4}
+	first, err := DeriveKEK([]byte("pw"), salt, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	if held := m.HeapInuse; held > releaseAboveKB<<10/2 {
+		t.Errorf("%d MiB of the heap are still in use", held>>20)
+	}
+	if second, err := DeriveKEK([]byte("pw"), salt, params); err != nil || !bytes.Equal(first, second) {
+		t.Errorf("the same input must give the same key: %v", err)
 	}
 }

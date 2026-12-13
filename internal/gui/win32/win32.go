@@ -103,6 +103,11 @@ const (
 
 	CW_USEDEFAULT = ^0x7fffffff
 
+	// Class styles: repaint the whole window when its width (H) or height
+	// (V) changes, not only the part a resize uncovers.
+	CS_VREDRAW = 0x0001
+	CS_HREDRAW = 0x0002
+
 	SW_SHOWNORMAL = 1
 
 	WM_DESTROY        = 0x0002
@@ -130,12 +135,13 @@ const (
 
 	IDC_ARROW = 32512
 
-	IMAGE_ICON   = 1
-	LR_SHARED    = 0x8000
+	IMAGE_ICON = 1
+	LR_SHARED  = 0x8000
+	// SM_CXVSCROLL is the width of a vertical scroll bar.
+	SM_CXVSCROLL = 2
 	SM_CXICON    = 11
 	SM_CYICON    = 12
 	SM_CXSMICON  = 49
-	SM_CXVSCROLL = 2
 	SM_CXBORDER  = 5
 	SM_CYSMICON  = 50
 	// SM_CYFULLSCREEN is the client height of a full-screen window.
@@ -320,6 +326,10 @@ func TranslateAndDispatch(msg *Msg) {
 func PostQuitMessage(code int32) { procPostQuitMessage.Call(uintptr(code)) }
 
 // PostMessage posts a message; it is safe to call from any goroutine.
+// wparam and lparam may be pointers converted at the call site: the
+// directive keeps the object alive and in place until the call returns.
+//
+//go:uintptrescapes
 func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 	if r, _, err := procPostMessageW.Call(uintptr(hwnd), uintptr(msg), wparam, lparam); r == 0 {
 		return lastErr("PostMessageW", err)
@@ -327,7 +337,13 @@ func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 	return nil
 }
 
-// SendMessage sends a message and returns its result.
+// SendMessage sends a message and returns its result. wparam and lparam
+// may be pointers converted at the call site (SendMessage(h, m, 0,
+// uintptr(unsafe.Pointer(&item)))): the directive keeps the object alive
+// and in place until the call returns, as Proc.Call does (unsafe.Pointer
+// rule 4; SPEC-modernization PA-1).
+//
+//go:uintptrescapes
 func SendMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
 	r, _, _ := procSendMessageW.Call(uintptr(hwnd), uintptr(msg), wparam, lparam)
 	return r

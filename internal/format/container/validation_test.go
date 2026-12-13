@@ -1,6 +1,8 @@
 package container
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -139,11 +141,11 @@ func TestTrailerCheckRejectsEveryInconsistency(t *testing.T) {
 		parts  int
 		want   string
 	}{
-		{"data offset", func(tr *Trailer) { tr.DataOffset = 99 }, 1, "does not start after the header"},
-		{"short section", func(tr *Trailer) { tr.DataLength = 0; tr.ManifestOffset = 100 }, 1, "section too short"},
-		{"gap between sections", func(tr *Trailer) { tr.ManifestOffset = 151; tr.ManifestLength = 39 }, 1, "not adjacent"},
-		{"size", func(tr *Trailer) { tr.ManifestLength = 41 }, 1, "does not match the trailer"},
-		{"part count", func(*Trailer) {}, 2, "expects 1 part file(s), found 2"},
+		{"data offset", func(tr *Trailer) { tr.DataOffset = 99 }, 1, "doesn't start after the header"},
+		{"short section", func(tr *Trailer) { tr.DataLength = 0; tr.ManifestOffset = 100 }, 1, "sections is too short"},
+		{"gap between sections", func(tr *Trailer) { tr.ManifestOffset = 151; tr.ManifestLength = 39 }, 1, "don't follow each other"},
+		{"size", func(tr *Trailer) { tr.ManifestLength = 41 }, 1, "the size they were written with"},
+		{"part count", func(*Trailer) {}, 2, "written as 1 file(s), but there are 2"},
 	}
 	for _, tc := range cases {
 		tr := valid
@@ -178,5 +180,42 @@ func TestKeySetQueriesAndSummary(t *testing.T) {
 	}
 	if got := RegularSlotType(config.AuthModeYubiKey); got != SlotYubiKey {
 		t.Errorf("RegularSlotType(3) = %q", got)
+	}
+}
+
+// KDF spec 5.1: the weakest slot counts, and keys as strong as new ones are
+// not weak.
+func TestWeakMemory(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		memory []uint32
+		want   uint32
+	}{
+		{[]uint32{cryptox.EnrollMinArgonMemoryKB}, 0},
+		{[]uint32{512 * 1024, 2048 * 1024}, 512 * 1024},
+		{[]uint32{cryptox.EnrollMinArgonMemoryKB, 2048 * 1024}, 2048 * 1024},
+	} {
+		ks := &KeySet{}
+		for _, m := range tc.memory {
+			ks.Slots = append(ks.Slots, Slot{KDF: KDF{MemoryKiB: m}})
+		}
+		if got := ks.WeakMemory(); got != tc.want {
+			t.Errorf("%v: %d, want %d", tc.memory, got, tc.want)
+		}
+	}
+}
+
+// A part file that can't be written is named with what to check.
+func TestWriterNamesThePartItCannotWrite(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "part-1.enc")
+	if err := os.Mkdir(blocker, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	w := NewWriter(func(int) string { return blocker }, 1024)
+	_, err := w.Write([]byte("x"))
+	if err == nil || !strings.HasPrefix(err.Error(), "The backup file "+blocker+" can't be written: ") || !strings.Contains(err.Error(), "Remedy: Check the free space") {
+		t.Fatalf("got %v", err)
 	}
 }

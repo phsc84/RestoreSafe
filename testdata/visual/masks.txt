@@ -1,0 +1,9 @@
+# Masked rectangles of the visual comparison (SPEC-gui-automation VD-3):
+# <shot ID pattern> <x>,<y>,<width>,<height> in DIP <reason>.
+#
+# Flow shots: Windows (DWM) draws the title bar from the window's real
+# activation state, which depends on timing; drawing it inactive for the
+# shot doesn't always hold (SPEC-gui-automation 7.2). The gallery covers the
+# title bar.
+shots/* 0,0,4000,31 title bar of a flow shot: active or inactive depending on timing
+states/* 0,0,4000,31 title bar of a flow shot: active or inactive depending on timing

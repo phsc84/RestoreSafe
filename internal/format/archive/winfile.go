@@ -3,7 +3,6 @@
 package archive
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +97,7 @@ func openForAttributes(path string, access uint32) (windows.Handle, error) {
 func setTimes(path string, creation, modTime int64) error {
 	h, err := openForAttributes(path, windows.FILE_WRITE_ATTRIBUTES)
 	if err != nil {
-		return fmt.Errorf("Failed to open %q to set timestamps: %w", path, err)
+		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
 	defer windows.CloseHandle(h) //nolint:errcheck
 	var ctime, wtime *windows.Filetime
@@ -111,7 +110,7 @@ func setTimes(path string, creation, modTime int64) error {
 		wtime = &ft
 	}
 	if err := windows.SetFileTime(h, ctime, nil, wtime); err != nil {
-		return fmt.Errorf("Failed to set timestamps of %q: %w", path, err)
+		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
 	return nil
 }
@@ -129,10 +128,10 @@ func setAttributes(path string, attrs uint32) error {
 	}
 	current, err := windows.GetFileAttributes(p)
 	if err != nil {
-		return fmt.Errorf("Failed to read attributes of %q: %w", path, err)
+		return problem.Errorf("The attributes of %s can't be read: %w.", problem.Path(path), err)
 	}
 	if err := windows.SetFileAttributes(p, current|attrs); err != nil {
-		return fmt.Errorf("Failed to set attributes of %q: %w", path, err)
+		return problem.Errorf("The attributes of %s can't be set: %w.", problem.Path(path), err)
 	}
 	return nil
 }
@@ -181,10 +180,10 @@ func checkNotReparsePoint(dir string) error {
 	}
 	attrs, err := windows.GetFileAttributes(p)
 	if err != nil {
-		return problem.Errorf("Failed to check the restore folder %q: %w.", dir, err).WithRemedy("Check read permissions in the restore destination.")
+		return problem.Errorf("The restore folder %s can't be checked: %w.", problem.Path(dir), err).WithRemedy("Check that you may read the restore destination.")
 	}
 	if attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return problem.Errorf("The restore folder %q is a link to another place (a junction or symbolic link).", dir).WithRemedy("Restore into a normal folder, and check which program changed this one.")
+		return problem.Errorf("The restore folder %s is a link to another place (a junction or symbolic link).", problem.Path(dir)).WithRemedy("Restore into a normal folder, and check which program changed this one.")
 	}
 	return nil
 }

@@ -66,7 +66,8 @@ go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboar
 | test | total coverage | 6.2 step 4 |
 | race | `go test -race -timeout 45m ./...` with `CGO_ENABLED=1`, annotations as in test | 6.3 |
 | fuzz | every fuzz target for 30 s | 6.4 |
-| gui | smoke test and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
+| gui | smoke test, interaction check and state check (`scripts/ci/gui-smoke.ps1`) | 6.5 |
+| visual | local only, not in `ci.yml`: build A (`-base`, default the newest release tag) and B (`-head`, default the working tree), run A twice and B once through `gui-smoke.ps1 -Binary … -ShotNames stable` in the same directory, compare the shots of A and B with `tools/visualdiff`, masking what differed between the two runs of A (SPEC-gui-automation 7.2) and the rectangles of `testdata/visual/masks.txt`; the report is `<out>/visual/report/report.html` (SPEC-gui-automation V.7) | – |
 
 ## 5. Command line
 
@@ -236,5 +237,5 @@ Decided by the owner, 2026-10-14:
 - Moving to another forge or CI service, mirroring the repository, self-hosted runners.
 - Changing schedules or which checks are required (e.g. fuzzing only on pull requests into `main`). The trigger is in 7.1.
 - Running jobs in parallel locally.
-- `build-release.bat`, `build-dev.bat`, releases, `scripts/apply-rulesets.ps1`, `scripts/gui-test/`.
+- `scripts/build-release.ps1`, `scripts/build-dev.ps1`, releases, `scripts/apply-rulesets.ps1`, `scripts/gui-test/`.
 - A job summary page (`GITHUB_STEP_SUMMARY`); annotations and the log are enough for now.

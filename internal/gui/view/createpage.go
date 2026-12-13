@@ -88,8 +88,9 @@ type KeysCard struct {
 	// YubiKey is whether the YubiKey is connected, "" when none is used.
 	YubiKey     string
 	YubiKeyTone Tone
-	// Warning warns not to reset the YubiKey, while one is used (YK-8).
-	Warning string
+	// Advice is to never reset the YubiKey, while one is used (YK-8):
+	// information, since there is nothing to fix.
+	Advice string
 }
 
 // CreatePage is everything the Create backup page shows.
@@ -157,8 +158,14 @@ func heroOf(s *health.Snapshot, cfg *config.Config, now time.Time) Hero {
 
 	p := problems[0]
 	h := problemHero(p, s, cfg, now, backUp)
+	if p.Status == interact.StatusWarn && backUp.Enabled && h.Primary.Action != ActionBackUp {
+		// A warning doesn't keep anyone from backing up (GUI spec OV-2): its
+		// fix stands next to the backup, not in its place.
+		fix := h.Primary
+		h.Primary, h.Secondary = backUp, &fix
+	}
 	if n := len(problems) - 1; n > 0 {
-		h.Line += more(n)
+		h.Line += plural(n, heroMoreOne, heroMore)
 	}
 	if slices.ContainsFunc(problems, func(p health.Problem) bool { return p.Status == interact.StatusError }) {
 		h.Tone, h.Glyph = ToneError, GlyphError
@@ -194,6 +201,16 @@ func adjustedLine(cfg *config.Config) string {
 		lines = append(lines, fmt.Sprintf(heroAdjustedLine, a.Key, a.Value, a.Used, a.Used))
 	}
 	return strings.Join(lines, " ")
+}
+
+// argon2Line names the argon2 settings new keys shouldn't or can't be created
+// with, and says that the backups at hand don't depend on them.
+func argon2Line(cfg *config.Config) string {
+	var lines []string
+	for _, f := range cfg.Argon2.Findings() {
+		lines = append(lines, f.Text())
+	}
+	return strings.Join(append(lines, heroArgon2Line), " ")
 }
 
 // adjustment returns how Load adjusted key, if it did.
@@ -252,8 +269,10 @@ func problemHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now t
 		return Hero{Title: fmt.Sprintf(heroIncomplete, p.Folder), Line: heroIncompleteLine, Primary: showBackups}
 	case interact.CodeSpaceLow:
 		return Hero{Title: heroSpaceLow, Line: fmt.Sprintf(heroSpaceLowLine, Size(p.Bytes), Size(s.Storage.FreeBytes)), Primary: showBackups}
-	case interact.CodeArgon2Capped:
-		return Hero{Title: heroArgon2, Line: heroArgon2Line, Primary: *editConfig}
+	case interact.CodeArgon2OutOfRange:
+		return Hero{Title: heroArgon2Range, Line: argon2Line(cfg), Primary: *editConfig}
+	case interact.CodeArgon2NotAdvised:
+		return Hero{Title: heroArgon2, Line: argon2Line(cfg), Primary: *editConfig}
 	case interact.CodeConfigAdjusted:
 		return Hero{Title: heroAdjusted, Line: adjustedLine(cfg), Primary: *editConfig}
 	case interact.CodeYubiKeysConnected:
@@ -304,13 +323,6 @@ func faultWords(p health.Problem) string {
 	return faultDamaged
 }
 
-func more(n int) string {
-	if n == 1 {
-		return heroMoreOne
-	}
-	return fmt.Sprintf(heroMore, n)
-}
-
 func folderCount(s *health.Snapshot) string {
 	n := 0
 	for _, f := range s.Folders {
@@ -318,10 +330,7 @@ func folderCount(s *health.Snapshot) string {
 			n++
 		}
 	}
-	if n == 1 {
-		return folderOne
-	}
-	return fmt.Sprintf(folderMany, n)
+	return plural(n, folderOne, folderMany)
 }
 
 func newestRun(s *health.Snapshot) *catalog.BackupRunSummary {
@@ -428,7 +437,7 @@ func keysOf(s *health.Snapshot, cfg *config.Config) KeysCard {
 	k := s.Keys
 	card := KeysCard{Title: cardKeys}
 	if cfg.UseYubiKey() {
-		card.Warning = keysNeverReset
+		card.Advice = keysNeverReset
 	}
 	switch {
 	case k.YubiKeyConnected != nil && *k.YubiKeyConnected:
@@ -453,6 +462,8 @@ func keysOf(s *health.Snapshot, cfg *config.Config) KeysCard {
 	card.Details = capitalize(strings.Join(details, " · "))
 	if k.NewKeysReason != "" {
 		card.Note, card.Tone = fmt.Sprintf(keysNewNeeded, k.NewKeysReason), ToneInfo
+	} else if k.WeakMemory > 0 {
+		card.Note, card.Tone = fmt.Sprintf(keysWeak, Size(int64(k.WeakMemory))), ToneInfo
 	}
 	return card
 }

@@ -1,7 +1,6 @@
 package plan
 
 import (
-	"fmt"
 	"os"
 	"sort"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 // UnreadableSetError reports a backup set whose metadata cannot be read
@@ -20,7 +20,7 @@ type UnreadableSetError struct {
 }
 
 func (e *UnreadableSetError) Error() string {
-	return fmt.Sprintf("failed to inspect backup set %s (%v)", e.Set.Entry.String(), e.Set.Err)
+	return problem.Format("the backup %s can't be read: %v", e.Set.Entry.String(), e.Set.Err)
 }
 
 // Retention returns, per backup name, the backup sets that retention

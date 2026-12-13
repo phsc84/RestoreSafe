@@ -3,6 +3,7 @@ package interact
 import (
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 )
@@ -54,8 +55,10 @@ type FolderPlan struct {
 	EstimatedBytes, AllBytes int64
 	// LeftOut counts the links and other entries the backup doesn't record;
 	// Online the cloud files that reading downloads, OnlineBytes their size
-	// (core spec 6.4.1).
+	// (core spec 6.4.1). BadNames counts the files and folders whose names
+	// Windows can't restore, which the backup leaves out too (5.2.1).
 	LeftOut     int
+	BadNames    int
 	Online      int
 	OnlineBytes int64
 	// Skipped is set for an identical duplicate of another folder, which is
@@ -71,6 +74,12 @@ type FolderPlan struct {
 // KeyPlan says which keys lock the new backups and what the user is asked
 // for to unlock or create them.
 type KeyPlan struct {
+	// WeakMemory is the memory in bytes the reused keys need when that is
+	// less than new keys would use; 0 otherwise.
+	WeakMemory uint64
+	// Kept are the settings stored in the reused keys, when argon2 in
+	// config.yaml has others: those count only for new keys. nil otherwise.
+	Kept *config.Argon2
 	// New is set when the run creates new keys; NewKeysReason says why.
 	New           bool
 	NewKeysReason string
@@ -124,6 +133,10 @@ type RestoreSetPlan struct {
 	// OutputCode classifies OutputProblem: RESTORE_TARGET_EXISTS or
 	// RESTORE_TARGET_INVALID.
 	OutputCode Code
+	// ExistingDir is the folder that exists with RESTORE_TARGET_EXISTS:
+	// OutputDir, or the "(incomplete)" folder of an earlier restore (core
+	// spec 7.2.1).
+	ExistingDir string
 }
 
 // RestorePlan is what a restore will do, shown before the start is

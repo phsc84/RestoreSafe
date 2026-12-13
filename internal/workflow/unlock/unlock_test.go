@@ -95,7 +95,7 @@ func TestKeySetPasswordGivesUpAfterThreeAttempts(t *testing.T) {
 	stub := stubUnlockInputs(t, []string{"a", "b", "c"}, nil)
 
 	_, err := stub.unlock(t, ks, Options{Action: "restore"})
-	if err == nil || !strings.Contains(err.Error(), "Too many wrong password attempts") {
+	if err == nil || !strings.Contains(err.Error(), "Too many wrong passwords") {
 		t.Fatalf("expected give-up error, got %v", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestKeySetYubiKeyOnlyRejectsOtherYubiKey(t *testing.T) {
 	stub = stubUnlockInputs(t, nil, bytes.Repeat([]byte{8}, 32))
 	_, err = stub.unlock(t, ks, Options{Action: "restore"})
 	var yk *YubiKeyError
-	if !errors.As(err, &yk) || !strings.Contains(err.Error(), "does not unlock the backup") {
+	if !errors.As(err, &yk) || !strings.Contains(err.Error(), "doesn't unlock the backup") {
 		t.Fatalf("expected wrong-YubiKey error, got %v", err)
 	}
 }
@@ -141,7 +141,7 @@ func TestKeySetReportsAMissingOrFailingYubiKey(t *testing.T) {
 	timedOut := errors.New("touch timed out")
 	deriveYubiKeySecretFn = func(yubikey.ChallengeData) ([]byte, error) { return nil, timedOut }
 	var yk *YubiKeyError
-	if _, err := stub.unlock(t, ks, Options{Action: "restore"}); !errors.As(err, &yk) || !errors.Is(err, timedOut) || !strings.Contains(err.Error(), "YubiKey authentication failed: touch timed out") {
+	if _, err := stub.unlock(t, ks, Options{Action: "restore"}); !errors.As(err, &yk) || !errors.Is(err, timedOut) || !strings.Contains(err.Error(), "The YubiKey didn't unlock the backup: touch timed out") {
 		t.Fatalf("failing YubiKey: %v", err)
 	}
 }
@@ -215,13 +215,13 @@ func TestKeySetsAuthenticatesOncePerKeySet(t *testing.T) {
 
 func TestPasswordFailurePrefix(t *testing.T) {
 	t.Parallel()
-	if got := PasswordFailurePrefix(true, false); got != "Wrong password or invalid YubiKey response." {
+	if got := PasswordFailurePrefix(true, false); got != "Wrong password or YubiKey." {
 		t.Fatalf("unexpected prefix for YubiKey: %q", got)
 	}
 	if got := PasswordFailurePrefix(false, false); got != "Wrong password." {
 		t.Fatalf("unexpected prefix without YubiKey: %q", got)
 	}
-	if got := PasswordFailurePrefix(true, true); got != "Wrong YubiKey or corrupted file." {
+	if got := PasswordFailurePrefix(true, true); got != "Wrong YubiKey, or the backup is damaged." {
 		t.Fatalf("unexpected prefix for YubiKey-only: %q", got)
 	}
 }

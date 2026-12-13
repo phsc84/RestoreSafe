@@ -91,7 +91,7 @@ func TestRunRefusesADifferentialWithoutItsFullBackupBeforeAsking(t *testing.T) {
 
 	s := &interacttest.Script{} // any question would fail with "no scripted answer"
 	err = Run(context.Background(), s, fx.Config(), "", Request{Sets: []naming.BackupEntry{diff}})
-	if err == nil || !strings.Contains(err.Error(), "Verification preflight failed") {
+	if err == nil || !strings.Contains(err.Error(), "One folder can't be verified.") {
 		t.Fatalf("expected the preflight to refuse the differential, got %v", err)
 	}
 }
@@ -140,14 +140,14 @@ func TestVerifyAllReportsADamagedPartAndLogsTheFailure(t *testing.T) {
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, logPath: logPath, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
 	runErr := op.run(context.Background(), &interacttest.Script{}, 0)
 	log.Close()
-	if runErr == nil || !strings.Contains(runErr.Error(), "Failed to verify directory") {
+	if runErr == nil || !strings.Contains(runErr.Error(), "The verification of src-data stopped: ") {
 		t.Fatalf("expected the damaged part to fail the verification, got %v", runErr)
 	}
 	facts, err := logging.ReadFacts(logPath)
 	if fact := facts.Verify[fx.Entry.String()]; err != nil || len(facts.Verify) != 1 || fact.Result != logging.ResultFailed || fact.Error == "" {
 		t.Fatalf("expected one failed verify fact with its reason, got %+v (%v)", facts.Verify, err)
 	}
-	if lines := testutil.LogErrors(t, logPath); len(lines) != 1 || !strings.HasPrefix(lines[0], "Failed to verify directory") {
+	if lines := testutil.LogErrors(t, logPath); len(lines) != 1 || !strings.HasPrefix(lines[0], "The verification of src-data stopped: ") {
 		t.Fatalf("the failure must be an ERROR line with its reason, got %q", lines)
 	}
 }
@@ -219,7 +219,7 @@ func TestOperationRunVerifiesFixture(t *testing.T) {
 	if err != nil {
 		t.Fatalf("operation.run: %v", err)
 	}
-	if !strings.Contains(output, "2 file(s), 1 directory(s)") || !strings.Contains(output, "Verification completed successfully.") {
+	if !strings.Contains(output, "2 file(s), 1 directory(s)") || !strings.Contains(output, "Verification completed.") {
 		t.Fatalf("unexpected output: %q", output)
 	}
 }
@@ -228,7 +228,7 @@ func TestVerifyEntryRejectsWrongKey(t *testing.T) {
 	fx := testutil.NewBackupFixture(t, []byte("right"))
 	wrong, _ := cryptox.RandomBytes(cryptox.KeyLen)
 	_, err := (&operation{backupDir: fx.BackupDir}).verifyEntry(context.Background(), nil, fx.Entry, nil, wrong)
-	if err == nil || !strings.Contains(err.Error(), "corrupted or modified") {
+	if err == nil || !strings.Contains(err.Error(), "damaged or was modified") {
 		t.Fatalf("expected authentication failure, got %v", err)
 	}
 }
@@ -244,7 +244,7 @@ func TestVerifyAllVerifiesSeveralSets(t *testing.T) {
 	op := &operation{selected: infos, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
 	_, err := op.verifyAll(context.Background(), nil)
 	output := out()
-	if err != nil || strings.Count(output, "successfully verified") != 2 {
+	if err != nil || strings.Count(output, "] verified") != 2 {
 		t.Fatalf("expected both sets verified, err=%v output=%q", err, output)
 	}
 }
@@ -253,7 +253,7 @@ func TestVerifyEntryReturnsErrorWhenNoPartsFound(t *testing.T) {
 	t.Parallel()
 	entry := naming.BackupEntry{DirectoryName: "Ghost", ChainID: "GHO001", Date: "2026-03-14"}
 	_, err := (&operation{backupDir: t.TempDir()}).verifyEntry(context.Background(), nil, entry, nil, make([]byte, 32))
-	if err == nil || !strings.Contains(err.Error(), "No part files found") {
+	if err == nil || !strings.Contains(err.Error(), "The files of the backup are missing") {
 		t.Fatalf("expected no-parts error, got %v", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestRunReturnsErrorWhenBackupDirNotFound(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{BackupDirectory: filepath.Join(t.TempDir(), "does-not-exist")}
 	req := Request{Sets: []naming.BackupEntry{{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-03-14"}}}
-	if err := Run(context.Background(), &interacttest.Script{}, cfg, "", req); err == nil || !strings.Contains(err.Error(), "Failed to scan backup directory") {
+	if err := Run(context.Background(), &interacttest.Script{}, cfg, "", req); err == nil || !strings.Contains(err.Error(), "can't be read: it doesn't exist") {
 		t.Fatalf("expected scan-error message, got: %v", err)
 	}
 }

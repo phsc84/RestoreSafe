@@ -42,7 +42,9 @@ type IssueLine struct {
 type BackupPlanView struct {
 	Title   string
 	Heading string
-	// KeysNote says why new keys are created, "" when the keys are reused.
+	// KeysNote says why new keys are created, or that the reused ones are
+	// weaker than new ones or keep other settings than config.yaml has; ""
+	// otherwise.
 	KeysNote string
 	Rows     []PlanRow
 	Space    PlanLine
@@ -67,7 +69,7 @@ type BackupPlanView struct {
 func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg *config.Config, now time.Time) BackupPlanView {
 	v := BackupPlanView{
 		Title:   planTitle,
-		Heading: fmt.Sprintf(planHeading, folderPhrase(backedUpCount(p)), Path(p.BackupDir)),
+		Heading: fmt.Sprintf(planHeading, plural(backedUpCount(p), folderOne, folderMany), Path(p.BackupDir)),
 		Space:   spaceLine(p),
 		Unlock:  PlanLine{Label: planUnlock, Text: unlockText(p.Keys)},
 		Details: Button{Text: linkShowDetails, Action: ActionShowDetails, Enabled: true},
@@ -75,6 +77,10 @@ func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg 
 	}
 	if p.Keys.New {
 		v.KeysNote = fmt.Sprintf(planNewKeys, lowerFirst(p.Keys.NewKeysReason))
+	} else if p.Keys.WeakMemory > 0 {
+		v.KeysNote = fmt.Sprintf(planKeysWeak, Size(int64(p.Keys.WeakMemory)))
+	} else if k := p.Keys.Kept; k != nil {
+		v.KeysNote = fmt.Sprintf(planKeysKept, Size(int64(k.MemoryMB)<<20), plural(k.Time, "1 pass", "%d passes"), plural(k.Threads, "1 thread", "%d threads"))
 	}
 	anyDiff := false
 	for _, f := range p.Folders {
@@ -141,6 +147,10 @@ func planRow(f interact.FolderPlan, now time.Time) PlanRow {
 	if f.LeftOut > 0 {
 		row.Why += ". " + fmt.Sprintf(pick(f.LeftOut, planLeftOutOne, planLeftOut), Count(f.LeftOut))
 	}
+	if f.BadNames > 0 {
+		row.Why += ". " + fmt.Sprintf(pick(f.BadNames, planBadNameOne, planBadNames), Count(f.BadNames))
+		row.Tone, row.Glyph = ToneWarning, GlyphWarning
+	}
 	if f.Warning != "" {
 		row.Why += ". " + capitalize(f.Warning)
 		row.Tone, row.Glyph = ToneWarning, GlyphWarning
@@ -156,6 +166,15 @@ func pick(n int, one, many string) string {
 	return many
 }
 
+// plural returns one for n == 1, else many with n: plural(n, folderOne,
+// folderMany) is "1 folder" or "3 folders".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
+}
+
 // backedUpCount counts the folders the plan backs up.
 func backedUpCount(p interact.BackupPlan) int {
 	n := 0
@@ -165,13 +184,6 @@ func backedUpCount(p interact.BackupPlan) int {
 		}
 	}
 	return n
-}
-
-func folderPhrase(n int) string {
-	if n == 1 {
-		return folderOne
-	}
-	return fmt.Sprintf(folderMany, n)
 }
 
 // spaceLine compares the space the run needs with the free space; the
@@ -241,9 +253,9 @@ func afterwards(p interact.BackupPlan, cfg *config.Config, now time.Time) (PlanL
 	case len(groups) == 0:
 		parts = append(parts, keptText(cfg))
 	case p.VerifyAfter:
-		parts = append(parts, fmt.Sprintf(afterRemoveIfOK, backupCount(len(p.Removes)), Size(total)))
+		parts = append(parts, fmt.Sprintf(afterRemoveIfOK, plural(len(p.Removes), oldBackupOne, oldBackupMany), Size(total)))
 	default:
-		parts = append(parts, fmt.Sprintf(afterRemove, backupCount(len(p.Removes)), Size(total)))
+		parts = append(parts, fmt.Sprintf(afterRemove, plural(len(p.Removes), oldBackupOne, oldBackupMany), Size(total)))
 	}
 	line.Text = strings.Join(parts, " ")
 	var lines []string
@@ -264,13 +276,6 @@ func keptText(cfg *config.Config) string {
 		return fmt.Sprintf(afterKeepChains, cfg.RetentionKeep)
 	}
 	return afterNothing
-}
-
-func backupCount(n int) string {
-	if n == 1 {
-		return oldBackupOne
-	}
-	return fmt.Sprintf(oldBackupMany, n)
 }
 
 // removal is the part of one chain that retention removes.

@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
@@ -67,7 +66,7 @@ func Write(dst io.Writer, h *Header, master []byte, splitSize int64, data io.Rea
 
 	cw := &countingWriter{w: dst}
 	if _, err := cw.Write(encoded); err != nil {
-		return nil, fmt.Errorf("Failed to write backup header: %w", err)
+		return nil, err
 	}
 
 	dataOffset := cw.n
@@ -96,7 +95,7 @@ func Write(dst io.Writer, h *Header, master []byte, splitSize int64, data io.Rea
 		PartCount:      int(parts),
 	}
 	if _, err := cw.Write(trailer.Encode()); err != nil {
-		return nil, fmt.Errorf("Failed to write backup trailer: %w", err)
+		return nil, err
 	}
 	return &WriteResult{Trailer: trailer, TotalSize: cw.n, ManifestSHA256: sum}, nil
 }
@@ -125,7 +124,7 @@ func encryptManifest(dst io.Writer, manifestFn func(io.Writer) error, key, aad [
 		return "", err
 	}
 	if encErr != nil {
-		return "", fmt.Errorf("Failed to write backup manifest: %w", encErr)
+		return "", encErr
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
@@ -144,7 +143,7 @@ type Set struct {
 // is missing or inconsistent returns an *ErrIncomplete error.
 func Open(paths []string) (*Set, error) {
 	if len(paths) == 0 {
-		return nil, incompleteErr("no part files found")
+		return nil, incompleteErr("its files are missing")
 	}
 	pr, err := newPartsReader(paths)
 	if err != nil {
@@ -174,7 +173,7 @@ func readStructure(r io.ReaderAt, size int64, parts int) (*Header, []byte, Trail
 		return nil, nil, Trailer{}, err
 	}
 	if size < int64(len(encoded))+TrailerLen {
-		return nil, nil, Trailer{}, incompleteErr("file is too short")
+		return nil, nil, Trailer{}, incompleteErr("its last file is too short")
 	}
 	raw := make([]byte, TrailerLen)
 	if _, err := r.ReadAt(raw, size-TrailerLen); err != nil {
@@ -234,7 +233,7 @@ func (s *Set) ReadManifest(keys *SectionKeys) (*manifest.Manifest, string, error
 	h := s.Header
 	mh := m.Header
 	if mh.SetType != h.SetType || mh.ChainID != h.ChainID || mh.DiffNumber != h.DiffNumber || mh.DirectoryName != h.DirectoryName {
-		return nil, "", problem.New("Backup manifest does not match its set header.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+		return nil, "", problem.New("The file list of the backup doesn't belong to its header.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
 	}
 	return m, hex.EncodeToString(hash.Sum(nil)), nil
 }
@@ -250,7 +249,7 @@ func (s *Set) DecryptData(keys *SectionKeys, dst io.Writer) error {
 
 func sectionErr(section string, err error) error {
 	if errors.Is(err, cryptox.ErrCorrupted) {
-		return problem.Errorf("%w in the %s section.", cryptox.ErrCorrupted, section).WithRemedy("The backup files were damaged or modified; use another backup or a copy of these files.")
+		return problem.Errorf("%w (in its %s section).", cryptox.ErrCorrupted, section).WithRemedy("Use another backup, or a copy of these files.")
 	}
 	return err
 }

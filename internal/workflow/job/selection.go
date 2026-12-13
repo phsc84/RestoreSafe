@@ -1,8 +1,6 @@
 package job
 
 import (
-	"fmt"
-
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -23,10 +21,10 @@ func SelectSets(infos []catalog.SetInfo, requested []naming.BackupEntry) ([]cata
 	for _, entry := range requested {
 		info, ok := byEntry[entry]
 		if !ok {
-			return nil, problem.Errorf("Backup %s is no longer in the backup directory.", entry.String()).WithRemedy("Check the backup directory, then choose the backup again.")
+			return nil, problem.Errorf("The backup %s is no longer in the backup directory.", entry.String()).WithRemedy("Check the backup directory, then choose the backup again.")
 		}
 		if !info.Complete() {
-			return nil, fmt.Errorf("Backup %s cannot be used: %v", entry.String(), info.Err)
+			return nil, problem.Errorf("The backup %s can't be used: %w.", entry.String(), info.Err)
 		}
 		out = append(out, info)
 	}

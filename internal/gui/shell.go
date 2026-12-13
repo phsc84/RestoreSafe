@@ -110,7 +110,7 @@ func (a *app) layoutShell(client win32.Rect) {
 
 // refreshShell shows the current snapshot on the pages and the status bar.
 func (a *app) refreshShell() {
-	if a.shell.create == nil {
+	if a.shell.create == nil || a.shellWaits() {
 		return
 	}
 	a.shell.create.update()
@@ -119,6 +119,18 @@ func (a *app) refreshShell() {
 	a.shell.yubiKey.update()
 	a.showYubiKeyItem()
 	a.layout()
+}
+
+// shellWaits reports whether the main window keeps what it shows because the
+// Create backup window is open over it (GUI spec ST-2): a check or a plan
+// made again would change the pages several times behind the plan. They are
+// refreshed once when that window closes.
+func (a *app) shellWaits() bool {
+	if a.plan == nil {
+		return false
+	}
+	a.shellStale = true
+	return true
 }
 
 // restyleShell applies the theme's fonts after a DPI change.
@@ -137,12 +149,13 @@ func (a *app) do(action view.Action) {
 	switch action {
 	case view.ActionBackUp:
 		if a.snapshot != nil && !a.snapshot.Check.BlocksBackup() {
-			a.startOperation(opRequest{op: flow.OpBackup})
+			a.backUp()
 		}
 	case view.ActionRestore:
 		b := a.shell.restore
 		if sets := b.chosen(); len(sets) > 0 {
-			a.openRestore(b.selRun, sets)
+			run := b.selRun
+			a.withSameBackups(func() { a.openRestore(run, sets) })
 		}
 	case view.ActionOpenRestored:
 		if r := a.machine.Current(); r != nil && r.Restore != nil {
@@ -151,8 +164,10 @@ func (a *app) do(action view.Action) {
 	case view.ActionVerify:
 		if sets := a.shell.restore.chosen(); len(sets) > 0 {
 			bar := a.shell.restore.bar
-			a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
-			a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
+			a.withSameBackups(func() {
+				a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
+				a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
+			})
 		}
 	case view.ActionCheckAgain:
 		a.reload() // re-reads config.yaml, then checks again
@@ -188,6 +203,60 @@ func (a *app) do(action view.Action) {
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
 	}
+}
+
+// backUp plans a backup with the configuration in the file. With a file that
+// doesn't load, the hero says so and nothing starts.
+func (a *app) backUp() {
+	a.startWith(func(ok bool) {
+		if ok {
+			a.startOperation(opRequest{op: flow.OpBackup})
+		}
+	})
+}
+
+// planAgain plans the backup again in its open window, with the changed
+// configuration. The window closes when the file doesn't load: the hero
+// says so.
+func (a *app) planAgain() {
+	p := a.plan
+	a.startWith(func(ok bool) {
+		if a.plan != p {
+			return // cancelled meanwhile
+		}
+		if ok {
+			a.startOperation(opRequest{op: flow.OpBackup})
+		}
+		if a.run == nil {
+			p.close()
+			a.refreshRun()
+			a.focusPage()
+		}
+	})
+}
+
+// startWith calls withCurrentConfig for a then that starts an operation. The
+// offer to update the file waits for it.
+func (a *app) startWith(then func(ok bool)) {
+	a.starting = true
+	a.withCurrentConfig(func(ok bool) {
+		a.starting = false
+		then(ok)
+		a.offerPostponedUpdate()
+	})
+}
+
+// withSameBackups calls then with the configuration in the file, for an
+// operation on backups chosen in the list. A file that doesn't load doesn't
+// stop it: the backups are still there. A file that names another backup
+// directory does: the list is about to show other backups.
+func (a *app) withSameBackups(then func()) {
+	dir := a.backupDir
+	a.startWith(func(bool) {
+		if a.backupDir == dir {
+			then()
+		}
+	})
 }
 
 // focusPage puts the keyboard focus on the shown page's first action.
@@ -230,13 +299,16 @@ func (m actions) link(p *widget.Panel, b view.Button, id uint16) win32.HWND {
 }
 
 // paletteChanged follows Windows into or out of high contrast: the pages
-// are built again in the new colors.
+// are built again in the new colors, and every open window gets its title bar.
 func (a *app) paletteChanged() {
 	p := widget.CurrentPalette()
 	if p == a.theme.Palette || a.shell.sidebar == nil {
 		return
 	}
 	a.theme.Palette = p
+	for hwnd := range handlers {
+		applyFrame(hwnd)
+	}
 	for _, h := range []win32.HWND{a.shell.sidebar.HWND(), a.shell.status.HWND(), a.shell.create.panel.HWND(), a.shell.restore.panel.HWND(), a.shell.settings.panel.HWND(), a.shell.yubiKey.panel.HWND()} {
 		win32.DestroyWindow(h)
 	}

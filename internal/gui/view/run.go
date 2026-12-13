@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
@@ -49,8 +50,10 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 		Log:      Button{Text: linkShowLog, Action: ActionShowLog, Enabled: true},
 	}
 	if r.Stage == flow.StagePlanning {
-		c.Line, c.Fraction = progressPreparing, -1
-		if r.Plan != nil {
+		// The window in front shows the work on the plan; a moving bar behind
+		// it would look like a running operation.
+		c.Line, c.Fraction = progressPreparing, 0
+		if r.Op == flow.OpBackup {
 			c.Line = progressCheckPlan
 		}
 		for i := range c.Steps {
@@ -106,6 +109,12 @@ func runTitle(op flow.Op) string {
 // unlockingLine is the line while the keys are unlocked or created: the
 // Windows Security prompt comes first in the YubiKey modes (GUI spec CR-4).
 func unlockingLine(r *flow.Run) string {
+	if r.Progress.MakingRoom {
+		if r.Plan != nil && r.Plan.Keys.New {
+			return progressCreatingRoom
+		}
+		return progressMakingRoom
+	}
 	if r.Plan == nil {
 		return progressUnlocking
 	}
@@ -217,10 +226,22 @@ func RunFolders(r *flow.Run) map[string]FolderProgress {
 			states[f.Name] = FolderProgress{Text: folderWaiting, Tone: ToneSecondary, Badge: planBadge(f)}
 		}
 	}
+	// The type the backup wrote, which the plan's can differ from: a
+	// differential whose full backup can't be used becomes a full backup.
+	written := func(name string, e naming.BackupEntry) {
+		if s, ok := states[name]; ok && e.DirectoryName != "" {
+			s.Badge = badgeOf(e)
+			states[name] = s
+		}
+	}
 	for _, f := range r.Finished {
 		set(f.Name, fmt.Sprintf(folderDone, Size(f.Bytes)), ToneSuccess, GlyphCheck)
+		written(f.Name, f.Set)
 	}
 	p := r.Progress
+	if p.Phase == interact.PhaseBackingUp {
+		written(p.Item, p.Set)
+	}
 	if p.Phase != interact.PhaseBackingUp || p.Item == "" {
 		return states
 	}
@@ -296,4 +317,13 @@ func PlanWaitingText(lockWait string) string {
 		return lockWait
 	}
 	return progressPreparing
+}
+
+// PlanAgainText is the note in the Create backup window while the backup is
+// planned again after a change of config.yaml, or the wait for the lock.
+func PlanAgainText(lockWait string) string {
+	if lockWait != "" {
+		return lockWait
+	}
+	return planAgain
 }

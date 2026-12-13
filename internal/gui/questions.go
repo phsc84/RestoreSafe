@@ -3,6 +3,7 @@ package gui
 import (
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
+	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -117,6 +118,29 @@ func (q questions) YubiKeyRefused(qu interact.YubiKeyRefusal, answer func(intera
 		answer(interact.RefusalRetry, nil)
 	default:
 		answer(interact.RefusalCancel, nil)
+	}
+}
+
+// MemoryShort asks what to do when the memory for the keys is short (KDF
+// spec 4.4).
+func (q questions) MemoryShort(qu interact.MemoryQuestion, answer func(interact.MemoryAnswer, error)) {
+	const retry, goOn = 101, 102
+	d := view.MemoryDialogOf(qu)
+	buttons := []win32.TaskButton{{ID: retry, Text: d.Retry}}
+	if d.Continue != "" {
+		buttons = append(buttons, win32.TaskButton{ID: goOn, Text: d.Continue})
+	}
+	buttons = append(buttons, win32.TaskButton{ID: win32.IDCANCEL, Text: d.Cancel})
+	button, _ := q.a.taskDialog(q.a.dialogOwner(), win32.TaskDialog{
+		Title: "RestoreSafe", Instruction: d.Instruction, Content: d.Content, Icon: win32.TD_WARNING_ICON, Buttons: buttons, Default: retry,
+	})
+	switch button {
+	case retry:
+		answer(interact.MemoryRetry, nil)
+	case goOn:
+		answer(interact.MemoryContinue, nil)
+	default:
+		answer(interact.MemoryCancel, nil)
 	}
 }
 

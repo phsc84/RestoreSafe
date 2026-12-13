@@ -26,8 +26,9 @@ $expected = [ordered]@{
   BackupDirUnreachable = @("The backup directory isn't reachable", "Check &again")
   IncompleteNewest     = @("Ready to back up", $backUp)
   VerifyFailed         = @("A backup of * is damaged", $backUp)
-  Argon2Capped         = @("A key setting was too high and was capped", "&Edit config")
-  ConfigAdjusted       = @("A setting in config.yaml was changed for safety", "&Edit config")
+  Argon2NotAdvised     = @("A key setting in config.yaml should be changed", $backUp)
+  Argon2OutOfRange     = @("A key setting in config.yaml is outside its limits", $backUp)
+  ConfigAdjusted       = @("A setting in config.yaml was changed for safety", $backUp)
   NewKeysNeeded        = @("Your folders are protected", $backUp)
   Legacy1x             = @("Your folders are protected", $backUp)
   LeftoverTmp          = @("Your folders are protected", $backUp)
@@ -46,7 +47,7 @@ foreach ($condition in $expected.Keys) {
     $title = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -and $t -notlike "Checking*") { $t } } 30 "the health check"
     Start-Sleep -Milliseconds 500
     $primary = Text-Of $main HeroPrimary
-    Shot $main (Join-Path $Out "$condition.png")
+    Save-StableShot $main (Join-Path $Out "$condition.png")
     $want = $expected[$condition]
     $ok = ($title -like $want[0]) -and ($primary -eq $want[1])
     if (-not $ok) { $failed++ }

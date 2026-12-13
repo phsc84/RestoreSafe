@@ -12,7 +12,7 @@
 param(
   [Parameter(Mandatory)][string]$Config,
   [Parameter(Mandatory)][ValidateSet("Protected", "Empty", "SkippedFiles", "BaseMissing", "SourceMissing", "BackupDirUnreachable",
-    "IncompleteNewest", "VerifyFailed", "Argon2Capped", "ConfigAdjusted", "NewKeysNeeded", "Legacy1x", "LeftoverTmp", "FolderNotBackedUp")][string]$Condition,
+    "IncompleteNewest", "VerifyFailed", "Argon2NotAdvised", "Argon2OutOfRange", "ConfigAdjusted", "NewKeysNeeded", "Legacy1x", "LeftoverTmp", "FolderNotBackedUp")][string]$Condition,
   [Parameter(Mandatory)][string]$Out
 )
 $ErrorActionPreference = "Stop"
@@ -26,8 +26,17 @@ New-Item -ItemType Directory -Force $backups | Out-Null
 if ($Condition -ne "Empty") { Copy-Item -Path (Join-Path $source "*") -Destination $backups -Recurse }
 $text = $text -replace '(?m)^backup_directory:.*$', ('backup_directory: "' + ($backups -replace '\\', '/') + '"')
 
-# The newest run's log and the sets it wrote (from its set facts).
-function Newest-Log { Get-ChildItem $backups -Filter "*.log" | Sort-Object LastWriteTime | Select-Object -Last 1 }
+# The test setup uses little memory for its keys, which RestoreSafe warns of:
+# without the argon2 block, the defaults apply and the condition shows. No
+# condition creates keys.
+$text = $text -replace '(?m)^argon2:[^\n]*\n(?:[ \t]+[^\n]*(?:\n|$))*', ''
+
+# The newest log of a run that wrote sets, and those sets (from its set
+# facts). A cancelled plan leaves a log too, without facts.
+function Newest-Log {
+  Get-ChildItem $backups -Filter "*.log" | Where-Object { Select-String -Path $_.FullName -Pattern '"kind":"set"' -Quiet } |
+    Sort-Object LastWriteTime | Select-Object -Last 1
+}
 function Sets-Of($log) {
   Select-String -Path $log.FullName -Pattern '"kind":"set".*"set":"([^"]+)"' | ForEach-Object { $_.Matches[0].Groups[1].Value }
 }
@@ -72,12 +81,9 @@ switch ($Condition) {
     $letter = [char[]]"QRSTUVWXYZ" | Where-Object { $used -notcontains [string]$_ } | Select-Object -First 1
     $text = $text -replace '(?m)^backup_directory:.*$', "backup_directory: `"$($letter):/RestoreSafe-test`""
   }
-  "Argon2Capped" {
-    # Raise memory_mb in an existing argon2 block; a second block would make
-    # the configuration invalid instead of capped.
-    if ($text -match '(?m)^\s+memory_mb:') { $text = $text -replace '(?m)^(\s+memory_mb:).*$', '$1 99999' }
-    else { $text += "`nargon2:`n  memory_mb: 99999`n" }
-  }
+  # config-SAMPLE.yaml had these values up to 2.1.
+  "Argon2NotAdvised" { $text += "`nargon2:`n  time: 3`n  memory_mb: 512`n  threads: 4`n" }
+  "Argon2OutOfRange" { $text += "`nargon2:`n  memory_mb: 99999`n" }
   "ConfigAdjusted" {
     # retention_keep 1, which RestoreSafe uses as 2 with a warning (RF-123).
     if ($text -match '(?m)^retention_keep:') { $text = $text -replace '(?m)^retention_keep:.*$', 'retention_keep: 1' }

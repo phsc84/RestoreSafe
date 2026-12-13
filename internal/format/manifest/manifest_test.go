@@ -197,7 +197,7 @@ func TestValidateRejectsBadHeader(t *testing.T) {
 		mutate func(*Header)
 		want   string
 	}{
-		{"version", func(h *Header) { h.ManifestVersion = 2 }, "Unsupported backup manifest version"},
+		{"version", func(h *Header) { h.ManifestVersion = 2 }, "doesn't know the file list"},
 		{"hash alg", func(h *Header) { h.HashAlg = "md5" }, "hash algorithm"},
 		{"set type", func(h *Header) { h.SetType = "incr" }, "unknown set type"},
 		{"diff number in full", func(h *Header) { h.DiffNumber = 1 }, "differential number"},

@@ -70,7 +70,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 ### Security
 - AES-256-GCM encryption of the file contents and of the names, sizes and times of the backed-up files (see [What is not encrypted](#what-is-not-encrypted))
 - Tamper detection: the data, the key boxes, the header, and the order and completeness of every backup are authenticated; a modified backup is reported as damaged and never restored as if it were intact
-- Argon2id key derivation
+- Argon2id key derivation with 4 GB of memory, so that every password guess is expensive, on special hardware too
 - Password-only, password + YubiKey 2FA, or YubiKey-only authentication modes
 - A recovery code (optional with a password, always created with a YubiKey), so losing your YubiKey or forgetting the password does not have to mean losing your backups
 - A restore stops when its destination folder, or a folder in it, is a link to another place (a junction or symbolic link), so that no other program can redirect the restored files
@@ -97,6 +97,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 ### Requirements
 
 - Windows 64-bit
+- 8 GB of memory or more: unlocking your backups uses 4 GB for a few seconds, which makes guessing your password expensive
 
 ### First time usage
 
@@ -109,7 +110,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    Optional, for checking that the download is unchanged: download `SHA256SUMS.txt` of the same release into the same folder as the ZIP and run this in PowerShell there (it prints `True`):
 
    ```powershell
-   (Get-FileHash .\RestoreSafe-2.0.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+   (Get-FileHash .\RestoreSafe-2.2.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
    ```
 2. Rename `config-SAMPLE.yaml` to `config.yaml`.
 
@@ -119,7 +120,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    "C:\Tools\RestoreSafe\RestoreSafe.exe" -config="D:\Configs\home-backup.yaml"
    ```
 
-   The Settings page shows which configuration is loaded. After changing `config.yaml`, click **Reload** on the Settings page.
+   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window; **Reload** on the Settings page reads the file at once.
 3. In `config.yaml` edit at least parameters `source_directories` and `backup_directory`.
 
    For any other parameters you may keep the default values or adjust them according to your needs. Every parameter is explained in `config-SAMPLE.yaml`.
@@ -179,7 +180,7 @@ Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar,
 - **Settings** - what `config.yaml` says, in words; **Edit config.yaml** and **Reload**.
 - **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
-RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes.
+RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes or after changing `config.yaml`.
 
 ### Create a backup
 Click **Back up now…**. The Create backup window shows, for every folder, whether it gets a full or a differential backup and why, the space needed (for a differential an estimate of the files changed since the full backup), how you will unlock, and what retention removes afterwards (see [Screenshots](#screenshots)). Then choose:
@@ -202,7 +203,7 @@ On the Restore backup page, select a backup run and click **Restore…** (or dou
 
 The window checks your choices while you make them. Nothing is written before you click **Start** and enter your password and/or confirm your YubiKey. Start closes the window; the progress and then the result appear at the top of the Restore backup page, as for a verification.
 
-Every backup is a restore point. Restoring a differential needs the full backup of the same chain (same ID in the file name); RestoreSafe finds it automatically (**Show details** lists it). Files deleted before the differential was created are not restored. If a file does not match its checksum, the restore stops and reports which folder is incomplete.
+Every backup is a restore point. Restoring a differential needs the full backup of the same chain (same ID in the file name); RestoreSafe finds it automatically (**Show details** lists it). Files deleted before the differential was created are not restored. A folder is restored into `<name> (incomplete)` and gets its own name only once every file has matched its checksum. If a file does not match, the restore stops, deletes that file and leaves the folder as `<name> (incomplete)`, so a folder under its own name is always complete. Delete or rename such a folder before you restore it again.
 
 ### Verify a backup
 On the Restore backup page, select a backup run and click **Verify…**; it verifies all folders of the run, or only the one the folder filter shows. The Verify window shows the folders, how much is read, and how you unlock them; click **Start**. RestoreSafe decrypts everything and checks every file against its checksum - without writing any files to disk. Verifying a differential checks the complete restore point, including the unchanged files in its full backup. The progress and then the result appear at the top of the page, and the Status column shows the result ("Verified" or "Damaged") for each backup set.
@@ -403,6 +404,7 @@ C:\Root~A\Documents → [Documents__from__C_Root~7E~A]_ABC123_2026-01-15_FULL-00
 Restore reproduces directory structure, file names, file contents, creation and modification times, and the read-only, hidden, and system attributes. The following is intentionally **not** preserved:
 
 - **Symbolic links are dropped.** Symlinks (and other non-regular entries such as junctions, devices, and named pipes) in the source are skipped and are not recreated on restore. This is a deliberate security choice: recreating symlinks during extraction is a common path-traversal attack vector, so RestoreSafe never writes them. Only directories and regular files are restored.
+- **Names Windows can't create are not backed up.** A file or folder named exactly like a device (`CON`, `NUL`, `AUX`, `COM1`; `aux.c` is fine), ending with a dot or a space, or containing `< > " | ? *` or a control character is left out of the backup, named in the log and counted on the result card. Rename it to back it up.
 - **Permissions are not carried over.** Original permission bits, ownership, and Windows ACLs are not restored; restored files get the default permissions of the destination.
 - **Other metadata is not restored:** last-access times, alternate data streams, and EFS encryption or NTFS compression flags.
 - **Changed files are copied whole.** A differential stores every changed file completely, even if only a small part of it changed (e.g. a large mail archive or virtual disk).
@@ -463,13 +465,13 @@ Branches, commits, pull requests, and the rules every change keeps are in [docs/
 
 ### Build
 
-```bat
-build-release.bat
+```powershell
+.\scripts\build-release.ps1
 ```
 
 This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `build\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable is then moved to `sandbox\` for manual testing.
 
-`build-dev.bat` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is.
+`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is.
 
 ### Project layout
 
@@ -481,7 +483,7 @@ This builds the released state: it updates the local `main` from `origin`, switc
 | `internal/format` | The backup format: TAR archive, container, manifest, set writer, inventory, and file names |
 | `internal/security` | Encryption and key derivation (`cryptox`), recovery codes, YubiKey through Windows WebAuthn |
 | `internal/config`, `logging`, `fsx`, `buildinfo` | Configuration, log files, file system helpers, version |
-| `build` | Icon, application manifest, and version information embedded by `build-release.bat` and `build-dev.bat` |
+| `build` | Icon, application manifest, and version information embedded by `build-release.ps1` and `build-dev.ps1` |
 | `docs` | Specifications and the GUI test checklist |
 | `scripts/gui-test` | PowerShell UI automation: smoke test, status conditions, access keys (see its README) |
 

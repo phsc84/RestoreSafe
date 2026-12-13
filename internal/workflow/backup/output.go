@@ -19,11 +19,11 @@ func (o *operation) logPartSummary(parts []string, directoryName string, counter
 		for i, p := range parts {
 			fi, err := os.Stat(p)
 			if err != nil {
-				o.log.Warn("Failed to inspect part file %s: %v", filepath.Base(p), err)
+				o.log.Warn("The size of the backup file %s can't be read: %v", filepath.Base(p), err)
 				continue
 			}
 			o.log.Debug("  Part %03d size: %.2f MB", i+1, float64(fi.Size())/(1024*1024))
 		}
 	}
-	o.log.Info("  Created: %d part file(s) - [%s] successfully backed up", len(parts), directoryName)
+	o.log.Info("  Created: %d part file(s) - [%s] backed up", len(parts), directoryName)
 }

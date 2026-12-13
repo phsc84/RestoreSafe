@@ -95,7 +95,7 @@ var (
 func AcquireBackupLock(backupDir string) (*BackupLock, error) {
 	f, err := os.OpenFile(filepath.Join(backupDir, lockFileName), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
-		return nil, problem.Errorf("RestoreSafe can't create its lock file in %q: %w.", filepath.ToSlash(backupDir), err).WithRemedy("Check the write permissions of the backup directory.")
+		return nil, problem.Errorf("RestoreSafe can't create its lock file in %s: %w.", problem.Path(backupDir), err).WithRemedy("Check that you may write to the backup directory.")
 	}
 	if err := lockFile(f, windows.LOCKFILE_EXCLUSIVE_LOCK); err != nil {
 		busy := inspect(f, backupDir)
@@ -189,18 +189,18 @@ func inspect(f *os.File, dir string) *LockBusy {
 // busyError words a lock that is held, for a backup (exclusive) or a
 // restore or verification.
 func busyError(b *LockBusy, exclusive bool) error {
-	dir := filepath.ToSlash(b.Dir)
+	dir := problem.Path(b.Dir)
 	var e *problem.Error
 	switch {
 	case b.OtherPC:
-		e = problem.Errorf("RestoreSafe on %s is backing up in %q since %s.", b.Holder.Computer, dir, clockTime(b.Holder.Since, time.Now())).
+		e = problem.Errorf("RestoreSafe on %s is backing up in %s since %s.", b.Holder.Computer, dir, clockTime(b.Holder.Since, time.Now())).
 			WithRemedy(fmt.Sprintf("Wait until it has finished, then start again. If %s was switched off or lost its connection, the lock is released within a few minutes.", b.Holder.Computer))
 	case b.Running && exclusive:
-		e = problem.Errorf("Another RestoreSafe window is backing up, restoring or verifying in %q.", dir).WithRemedy("Wait until it has finished, then start the backup again.")
+		e = problem.Errorf("Another RestoreSafe window is backing up, restoring or verifying in %s.", dir).WithRemedy("Wait until it has finished, then start the backup again.")
 	case b.Running:
-		e = problem.Errorf("A backup is running in %q.", dir).WithRemedy("Wait until it has finished, then start again.")
+		e = problem.Errorf("A backup is running in %s.", dir).WithRemedy("Wait until it has finished, then start again.")
 	default:
-		e = problem.Errorf("The backup directory %q is still locked, probably by this PC after a lost connection.", dir).WithRemedy("A network drive releases such a lock within a few minutes. Wait, then start again.")
+		e = problem.Errorf("The backup directory %s is still locked, probably by this PC after a lost connection.", dir).WithRemedy("A network drive releases such a lock within a few minutes. Wait, then start again.")
 	}
 	e.Err = b
 	return e

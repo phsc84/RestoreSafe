@@ -11,6 +11,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/gui"
+	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/problem"
 
 	"golang.org/x/sys/windows"
@@ -23,29 +24,29 @@ func main() {
 	windows.SetDefaultDllDirectories(windows.LOAD_LIBRARY_SEARCH_SYSTEM32) //nolint:errcheck // nothing safer to fall back to
 	exePath, err := os.Executable()
 	if err != nil {
-		gui.ShowError("Start failed", fmt.Sprintf("Error determining executable path: %v", err))
+		gui.ShowError("Start failed", problem.Format("RestoreSafe can't find its own folder: %v.", err))
 		os.Exit(1)
 	}
 	exeDir := filepath.Dir(exePath)
 	if err := os.Chdir(exeDir); err != nil {
-		gui.ShowError("Start failed", fmt.Sprintf("Error setting working directory: %v", err))
+		gui.ShowError("Start failed", problem.Format("RestoreSafe can't open its own folder: %v.", err))
 		os.Exit(1)
 	}
 
 	configPath, err := configPathFromArgs(os.Args[1:], exeDir)
 	if err != nil {
-		gui.ShowError("Invalid argument", err.Error())
+		gui.ShowError("Invalid argument", view.ErrorText(err))
 		os.Exit(1)
 	}
 
 	cfg, err := config.Load(configPath)
 	if err != nil {
-		gui.ShowError("Configuration error", fmt.Sprintf("Error loading configuration from %s:\n\n%v", filepath.ToSlash(configPath), err))
+		gui.ShowError("Configuration error", fmt.Sprintf("%s\n\n%s", problem.Path(configPath), view.ErrorText(err)))
 		os.Exit(1)
 	}
 
 	if err := gui.Run(gui.Options{ExeDir: exeDir, ConfigPath: configPath, Config: cfg}); err != nil {
-		gui.ShowError("Error", err.Error())
+		gui.ShowError("RestoreSafe can't start", view.ErrorText(err))
 		os.Exit(1)
 	}
 }
@@ -57,12 +58,12 @@ func configPathFromArgs(args []string, exeDir string) (string, error) {
 	for _, arg := range args {
 		switch {
 		case arg == "-config" || arg == "--config":
-			return "", fmt.Errorf("Use -config=<absolute-path-to-config.yaml> (equals form only).")
+			return "", problem.New("-config needs the path after an equals sign.").WithRemedy("Start RestoreSafe with -config=<full path of config.yaml>.")
 		case strings.HasPrefix(arg, "-config=") || strings.HasPrefix(arg, "--config="):
 			idx := strings.IndexByte(arg, '=')
 			flag, value := arg[:idx], strings.TrimSpace(arg[idx+1:])
 			if value == "" || !filepath.IsAbs(value) {
-				return "", problem.Errorf("%s requires an absolute path.", flag).WithRemedy(fmt.Sprintf("Pass %s=<absolute-path-to-config.yaml>.", flag))
+				return "", problem.Errorf("%s needs a full path.", flag).WithRemedy(fmt.Sprintf("Start RestoreSafe with %s=<full path of config.yaml>.", flag))
 			}
 			configPath = filepath.Clean(value)
 		}

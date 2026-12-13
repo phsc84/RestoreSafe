@@ -43,6 +43,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime/debug"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 
@@ -72,22 +73,33 @@ const (
 	chunkFlagFinal = byte(1)
 )
 
-// Argon2id parameter bounds. This package owns the canonical bounds because it
-// owns the key-derivation function (argon2.IDKey); package config derives its
-// MB-based config bounds from these. Memory is expressed here in KiB to match
-// the on-disk format and the KDF native units.
+// The read limits of the Argon2id parameters (KDF spec 4.3): what a key slot
+// from a backup is accepted with. This package owns the limits because it
+// owns the key-derivation function (argon2.IDKey). Memory is in KiB, as in
+// the on-disk format.
 //
-// ValidateArgon2Params enforces these on every derivation so that hostile or
-// corrupted header values cannot trigger an OOM (a multi-terabyte memory
-// request) or a panic (parallelism 0 via the uint8 truncation). The threads
-// maximum also keeps the value within the uint8 range argon2 requires.
+// They don't judge strength: every key set an earlier version wrote is within
+// them. ValidateArgon2Params enforces them on every derivation so that hostile
+// or corrupted header values cannot ask for absurd amounts of memory or cause
+// a panic (parallelism 0 via the uint8 truncation). The threads maximum also
+// keeps the value within the uint8 range argon2 requires.
 const (
-	MinArgonTime     = 2
+	MinArgonTime     = 1
 	MaxArgonTime     = 20
-	MinArgonMemoryKB = 64 * 1024   // 64 MiB
-	MaxArgonMemoryKB = 4096 * 1024 // 4096 MiB
+	MinArgonMemoryKB = 64 * 1024        // 64 MiB
+	MaxArgonMemoryKB = 32 * 1024 * 1024 // 32 GiB
 	MinArgonThreads  = 1
 	MaxArgonThreads  = 255
+)
+
+// The enrollment limits (KDF spec 4.2): what new keys should be created with.
+const (
+	EnrollMinArgonTime     = 1
+	EnrollMaxArgonTime     = 10
+	EnrollMinArgonMemoryKB = 4 * 1024 * 1024  // 4 GiB
+	EnrollMaxArgonMemoryKB = 32 * 1024 * 1024 // 32 GiB
+	EnrollMinArgonThreads  = 1
+	EnrollMaxArgonThreads  = 16
 )
 
 // Argon2Params holds the Argon2id key-derivation parameters.
@@ -98,12 +110,12 @@ type Argon2Params struct {
 }
 
 // DefaultArgon2Params are RestoreSafe's default key-derivation parameters:
-// 512 MB of memory, 3 iterations, 4 parallel threads. This is well above the
-// OWASP Argon2id minimums. These values are the single source of truth for the
-// defaults applied when config.yaml omits the argon2 settings.
+// 4 GiB of memory, 2 passes, 4 threads (KDF spec 4.1). These values are the
+// single source of truth for the defaults applied when config.yaml omits the
+// argon2 settings.
 var DefaultArgon2Params = Argon2Params{
-	Time:     3,
-	MemoryKB: 512 * 1024,
+	Time:     2,
+	MemoryKB: 4 * 1024 * 1024,
 	Threads:  4,
 }
 
@@ -113,10 +125,10 @@ var ErrWrongPassword = errors.New("Wrong password or YubiKey")
 
 // ErrCorrupted is returned when an encrypted chunk fails authentication after
 // the key was already verified, i.e. the backup data was modified or damaged.
-var ErrCorrupted = errors.New("Backup data failed authentication (corrupted or modified)")
+var ErrCorrupted = errors.New("The backup data is damaged or was modified")
 
 // ValidateArgon2Params reports whether the Argon2id parameters fall within the
-// enforced bounds. Values are taken as uint32 so raw header fields can be
+// read limits. Values are taken as uint32 so raw header fields can be
 // validated before the uint8 truncation of Threads: a stored thread count of
 // 256 truncates to 0, so validating the post-truncation value would mask it.
 // context and remedy are interpolated so the message reads naturally for both
@@ -137,7 +149,7 @@ func ValidateArgon2Params(time, memoryKB, threads uint32, context, remedy string
 func RandomBytes(n int) ([]byte, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("Failed to generate random bytes: %w", err)
+		return nil, problem.Errorf("Internal error: no random bytes: %w.", err)
 	}
 	return b, nil
 }
@@ -152,8 +164,18 @@ func DeriveKEK(secret, salt []byte, params Argon2Params) ([]byte, error) {
 	if err := ValidateArgon2Params(params.Time, params.MemoryKB, uint32(params.Threads), "in key derivation parameters", "Adjust the argon2 settings in config.yaml."); err != nil {
 		return nil, err
 	}
-	return argon2.IDKey(secret, salt, params.Time, params.MemoryKB, params.Threads, KeyLen), nil
+	key := argon2.IDKey(secret, salt, params.Time, params.MemoryKB, params.Threads, KeyLen)
+	if params.MemoryKB >= releaseAboveKB {
+		// The next derivation would otherwise get its memory next to this
+		// one's, which is garbage but not yet collected: twice as much.
+		debug.FreeOSMemory()
+	}
+	return key, nil
 }
+
+// releaseAboveKB is the memory of a derivation from which DeriveKEK gives it
+// back to Windows at once; for less, the collector is soon enough.
+const releaseAboveKB = 512 * 1024
 
 // SealKey encrypts plaintext (a key) with kek under nonce and aad.
 func SealKey(kek, nonce, plaintext, aad []byte) ([]byte, error) {
@@ -191,7 +213,7 @@ func DeriveSubkey(master, salt []byte, info string) ([]byte, error) {
 	}
 	key, err := hkdf.Key(sha256.New, master, salt, info, KeyLen)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to derive subkey: %w", err)
+		return nil, problem.Errorf("Internal error: no section key: %w.", err)
 	}
 	return key, nil
 }
@@ -202,11 +224,11 @@ func newGCM(key []byte) (cipher.AEAD, error) {
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to create AES cipher: %w", err)
+		return nil, problem.Errorf("Internal error: no AES cipher: %w.", err)
 	}
 	gcm, err := cipher.NewGCM(block)
 	if err != nil {
-		return nil, fmt.Errorf("Failed to create GCM: %w", err)
+		return nil, problem.Errorf("Internal error: no GCM cipher: %w.", err)
 	}
 	return gcm, nil
 }
@@ -234,7 +256,7 @@ func EncryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 	for {
 		n, readErr := io.ReadFull(src, buf)
 		if readErr != nil && !errors.Is(readErr, io.ErrUnexpectedEOF) && !errors.Is(readErr, io.EOF) {
-			return fmt.Errorf("Failed to read plaintext: %w", readErr)
+			return readErr
 		}
 
 		isFinal := errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF)
@@ -270,29 +292,29 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 				if sawFinal {
 					return nil
 				}
-				return problem.New("Missing final encrypted chunk marker.").WithRemedy("Check backup-part completeness and file readability.")
+				return problem.New("The backup data ends too early.").WithRemedy("Check that the backup's files are complete and that you may read them.")
 			}
-			return problem.Errorf("Failed to read chunk flags: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 		if sawFinal {
-			return problem.New("Unexpected data after final encrypted chunk.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 		flags := prefix[0]
 		if flags != 0 && flags != chunkFlagFinal {
-			return problem.Errorf("Invalid encrypted chunk flags: %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid type %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		if _, err := io.ReadFull(src, prefix[1:]); err != nil {
-			return problem.Errorf("Failed to read chunk length: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 		length := binary.BigEndian.Uint32(prefix[1:])
 		if length < gcmTagLen || length > maxEncryptedChunkSize {
-			return problem.Errorf("Invalid encrypted chunk length: %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid length %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		encrypted = encrypted[:length]
 		if _, err := io.ReadFull(src, encrypted); err != nil {
-			return problem.Errorf("Failed to read chunk data: %w.", err).WithRemedy("Check backup-part completeness and file readability.")
+			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 
 		plaintext, err := gcm.Open(encrypted[:0], chunks.nonce(chunkIndex), encrypted, chunks.aad(chunkIndex, flags))
@@ -300,12 +322,12 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 			return ErrCorrupted
 		}
 		if flags != chunkFlagFinal && len(plaintext) != ChunkSize {
-			return problem.Errorf("Invalid non-final chunk size: %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid size %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
 
 		if len(plaintext) > 0 {
 			if _, err := dst.Write(plaintext); err != nil {
-				return fmt.Errorf("Failed to write decrypted data: %w", err)
+				return err
 			}
 		}
 
@@ -328,7 +350,7 @@ func writeEncryptedChunk(w io.Writer, gcm cipher.AEAD, chunks *chunkParams, out 
 	out[0] = flags
 	binary.BigEndian.PutUint32(out[1:chunkPrefixLen], uint32(len(out)-chunkPrefixLen))
 	if _, err := w.Write(out); err != nil {
-		return fmt.Errorf("Failed to write chunk: %w", err)
+		return err
 	}
 	return nil
 }

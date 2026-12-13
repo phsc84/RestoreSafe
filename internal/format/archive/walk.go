@@ -37,6 +37,10 @@ const (
 // leftOutWords name the kinds the walk leaves out, for the log.
 var leftOutWords = map[entryKind]string{kindLink: "link", kindOther: "not a file or folder"}
 
+// badNameWords name, for the log, an entry left out because Windows can't
+// restore its name.
+const badNameWords = "name Windows can't restore"
+
 const (
 	// reparseTagNameSurrogate is the bit IsReparseTagNameSurrogate tests:
 	// the reparse point names another file or folder.

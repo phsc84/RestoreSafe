@@ -18,8 +18,11 @@ const (
 	CodeFolderNotBackedUp    Code = "FOLDER_NOT_BACKED_UP"
 	CodeBackupDirNew         Code = "BACKUP_DIR_NEW"
 	CodeNoBackups            Code = "NO_BACKUPS"
-	CodeArgon2Capped         Code = "ARGON2_CAPPED"
-	CodeConfigAdjusted       Code = "CONFIG_ADJUSTED" // a setting used with a safe value
+	CodeArgon2NotAdvised     Code = "ARGON2_BELOW_RECOMMENDED" // new keys can be created, but shouldn't
+	CodeArgon2OutOfRange     Code = "ARGON2_OUT_OF_RANGE"      // no new keys can be created
+	CodeNewKeysMemory        Code = "NEW_KEYS_MEMORY"          // new keys need more memory than usual
+	CodeMemoryInsufficient   Code = "MEMORY_INSUFFICIENT"      // this PC is too small for new keys
+	CodeConfigAdjusted       Code = "CONFIG_ADJUSTED"          // a setting used with a safe value
 	CodeYubiKeyNotConnected  Code = "YUBIKEY_NOT_CONNECTED"
 	CodeYubiKeysConnected    Code = "YUBIKEYS_CONNECTED" // more than one: no backup
 	CodeNewKeysNeeded        Code = "NEW_KEYS_NEEDED"

@@ -312,7 +312,7 @@ func TestReadHeaderRejectsOtherVersions(t *testing.T) {
 	if _, _, err := ReadHeader(bytes.NewReader(v3)); err == nil || !strings.Contains(err.Error(), "newer") {
 		t.Fatalf("expected newer-format error, got %v", err)
 	}
-	if _, _, err := ReadHeader(bytes.NewReader([]byte("NOTABACKUPFILE"))); err == nil || !strings.Contains(err.Error(), "not a RestoreSafe backup") {
+	if _, _, err := ReadHeader(bytes.NewReader([]byte("NOTABACKUPFILE"))); err == nil || !strings.Contains(err.Error(), "isn't a RestoreSafe backup") {
 		t.Fatalf("expected format error, got %v", err)
 	}
 }
@@ -367,7 +367,7 @@ func TestHeaderValidation(t *testing.T) {
 		{"chain id", func(h *Header) { h.ChainID = "abc" }, "chain or run ID"},
 		{"diff fields on full", func(h *Header) { h.DiffNumber = 1 }, "differential fields"},
 		{"diff without base", func(h *Header) { h.SetType = manifest.SetTypeDiff; h.DiffNumber = 1 }, "base date"},
-		{"directory name", func(h *Header) { h.DirectoryName = ".." }, "relative path element"},
+		{"directory name", func(h *Header) { h.DirectoryName = ".." }, "which isn't a name"},
 		{"nonce", func(h *Header) { h.SetNonce = []byte{1} }, "set nonce"},
 		{"slot type mismatch", func(h *Header) { h.KeySet.AuthMode = config.AuthModeYubiKey }, "does not match authentication mode"},
 		{"bad argon", func(h *Header) { h.KeySet.Slots[0].KDF.MemoryKiB = 1 }, "Argon2 memory"},

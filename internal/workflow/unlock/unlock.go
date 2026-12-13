@@ -51,10 +51,11 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 		}
 	}
 
+	memory := NewMemory(u)
 	slotType := container.RegularSlotType(ks.AuthMode)
 	indexes := ks.SlotIndexes(slotType)
 	if len(indexes) == 0 {
-		return nil, problem.Errorf("Backup has no key slot for authentication mode %d.", ks.AuthMode).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+		return nil, problem.Errorf("The backup can't be unlocked the way its header says (authentication mode %d).", ks.AuthMode).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 	}
 
 	var yubiSecret []byte
@@ -69,14 +70,14 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 	}
 
 	if slotType == container.SlotYubiKey {
-		master, err := ks.Unlock(slotIndex, yubiSecret)
+		master, err := memory.unlock(ks, slotIndex, yubiSecret)
 		if err != nil {
 			if errors.Is(err, cryptox.ErrWrongPassword) {
-				return nil, &YubiKeyError{Err: problem.New("YubiKey authentication failed: this YubiKey does not unlock the backup.").WithRemedy("Use a YubiKey that was registered for this backup.")}
+				return nil, &YubiKeyError{Err: problem.New("This YubiKey doesn't unlock the backup.").WithRemedy("Use a YubiKey that was registered for this backup.")}
 			}
 			return nil, err
 		}
-		log.Info("YubiKey-only authentication successful (%s).", ks.Slots[slotIndex].Label)
+		log.Info("Unlocked with the YubiKey (%s).", ks.Slots[slotIndex].Label)
 		return master, nil
 	}
 
@@ -91,11 +92,11 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 			secret = yubikey.CombinePasswordWithSecret(password, yubiSecret)
 			cryptox.ZeroBytes(password)
 		}
-		master, err := ks.Unlock(slotIndex, secret)
+		master, err := memory.unlock(ks, slotIndex, secret)
 		cryptox.ZeroBytes(secret)
 		if err == nil {
 			if yubiSecret != nil {
-				log.Info("YubiKey-2FA successful (%s).", ks.Slots[slotIndex].Label)
+				log.Info("Unlocked with password and YubiKey (%s).", ks.Slots[slotIndex].Label)
 			}
 			return master, nil
 		}
@@ -104,13 +105,21 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 		}
 		failure = errors.New(PasswordFailurePrefix(yubiSecret != nil, false))
 		if attempt < maxPasswordAttempts {
-			log.Warn("Wrong password or invalid second factor; attempt %d/%d", attempt, maxPasswordAttempts)
+			log.Warn("Wrong password or YubiKey; attempt %d/%d", attempt, maxPasswordAttempts)
 		}
 	}
 	if yubiSecret != nil {
-		return nil, fmt.Errorf("Too many failed authentication attempts.")
+		return nil, problem.New("Too many failed attempts to unlock the backup.")
 	}
-	return nil, fmt.Errorf("Too many wrong password attempts.")
+	return nil, problem.New("Too many wrong passwords.")
+}
+
+// unlock opens slot index of ks with secret once the memory for it is there.
+func (m *Memory) unlock(ks *container.KeySet, index int, secret []byte) ([]byte, error) {
+	if err := m.Ensure(ks.Slots[index].KDF.MemoryKiB); err != nil {
+		return nil, err
+	}
+	return ks.Unlock(index, secret)
 }
 
 // attemptOf describes try n of a credential question, after failure.
@@ -120,6 +129,7 @@ func attemptOf(n int, failure error) interact.Attempt {
 
 func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logger) ([]byte, error) {
 	index := ks.SlotIndexes(container.SlotRecovery)[0]
+	memory := NewMemory(u)
 	var failure error
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
 		input, err := u.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode, Action: opts.Action, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
@@ -135,7 +145,7 @@ func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, l
 		if err == nil {
 			secret := code.Secret()
 			code.Zero()
-			master, unlockErr := ks.Unlock(index, secret)
+			master, unlockErr := memory.unlock(ks, index, secret)
 			cryptox.ZeroBytes(secret)
 			if unlockErr == nil {
 				log.Info("Unlocked with the recovery code.")
@@ -151,7 +161,7 @@ func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, l
 			log.Warn("Recovery code rejected; attempt %d/%d", attempt, maxPasswordAttempts)
 		}
 	}
-	return nil, fmt.Errorf("Too many failed recovery code attempts.")
+	return nil, problem.New("Too many wrong recovery codes.")
 }
 
 // YubiKeyError is a YubiKey that didn't unlock a key set: Windows refused
@@ -206,7 +216,7 @@ func deriveYubiKeySecret(u interact.UI, slot container.Slot) ([]byte, error) {
 	}
 	secret, err := deriveYubiKeySecretFn(*slot.Challenge)
 	if err != nil {
-		return nil, &YubiKeyError{Err: fmt.Errorf("YubiKey authentication failed: %w", err)}
+		return nil, &YubiKeyError{Err: problem.Errorf("The YubiKey didn't unlock the backup: %w.", err)}
 	}
 	return secret, nil
 }
@@ -214,9 +224,9 @@ func deriveYubiKeySecret(u interact.UI, slot container.Slot) ([]byte, error) {
 func PasswordFailurePrefix(requiresYubiKey, yubiKeyOnly bool) string {
 	switch {
 	case yubiKeyOnly:
-		return "Wrong YubiKey or corrupted file."
+		return "Wrong YubiKey, or the backup is damaged."
 	case requiresYubiKey:
-		return "Wrong password or invalid YubiKey response."
+		return "Wrong password or YubiKey."
 	default:
 		return "Wrong password."
 	}

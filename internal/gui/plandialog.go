@@ -19,85 +19,45 @@ const (
 	idPlanRemoves
 )
 
-// Sizes of the Create backup window, in DIPs.
-const (
-	planWidth  = 680
-	planMargin = 18
-)
-
 const planClass = "RestoreSafePlan"
 
-// planDialog is the Create backup window (GUI spec 6.1). It opens when the backup
-// starts, with a marquee while the workflow measures the folders, shows
-// each plan the workflow sends, and stays open while the user switches
-// plans. It is modal to the main window but runs in the main message
-// loop: its answers reach the workflow through answer.
+// planDialog is the Create backup window (GUI spec 6.1), a planWindow. It
+// opens when the backup starts, with a marquee while the workflow measures
+// the folders, shows each plan the workflow sends, and stays open while the
+// user switches plans; its answers reach the workflow through answer.
 type planDialog struct {
-	a   *app
-	win *dialogWindow
+	*planWindow
 
 	plan *interact.BackupPlan
 	opts *interact.BackupStartOptions
-	// lockWait is the text of the wait for the lock, shown instead of the
-	// marquee's "Preparing" until the plan arrives.
-	lockWait string
 	// answer answers ConfirmBackupStart; nil while no question is open.
 	answer      func(interact.BackupStart, error)
 	showRemoves bool
-	view        view.BackupPlanView
-	start       win32.HWND
-	// table lists the folders, with the splitter that sets its height; it
-	// outlives the rebuilds, so the widths the user gives its columns stay.
-	table *dialogTable
-
-	// The layout of the last build: the stack and the buttons at the left
-	// and right.
-	st          *stack
-	left, right []win32.HWND
+	// stale is set while the backup is planned again because config.yaml
+	// changed: the window keeps the previous plan, with disabled buttons,
+	// until the new one arrives.
+	stale bool
+	view  view.BackupPlanView
 }
 
-// openPlanDialog opens the Create backup window in its waiting state.
+// openPlanDialog opens the Create backup window in its waiting state. One
+// that is open waits for the new plan.
 func (a *app) openPlanDialog() {
 	if a.plan != nil {
 		return
 	}
-	win, err := newDialogWindow(a.theme, a.hwnd, planClass, view.PlanTitle)
+	w, err := a.newPlanWindow(planClass, view.PlanTitle)
 	if err != nil {
 		return
 	}
-	p := &planDialog{a: a, win: win}
-	p.table = newDialogTable(win.theme, win.panel.HWND(), func() { p.layout(false) })
-	win.panel.OnNotify = func(hdr *win32.NMHdr) uintptr {
-		r, _ := p.table.notify(hdr)
-		return r
-	}
-	win.onDpi = func(widget.Scale) {
-		p.table.restyle()
-		p.build(false)
-	}
-	win.onCommand = p.command
-	win.defID = func() uint16 {
-		if p.start != 0 && win32.IsEnabled(p.start) {
-			return idPlanStart
-		}
-		return 0
-	}
+	p := &planDialog{planWindow: w}
 	a.plan = p
-	p.build(true)
-	win32.Enable(a.hwnd, false)
-	win32.ShowWindow(win.hwnd, win32.SW_SHOWNORMAL)
-	p.focus()
+	w.show(p.build, p.command, idPlanStart)
 }
 
 // setPlan shows a plan; the buttons wait for the question.
 func (p *planDialog) setPlan(plan interact.BackupPlan) {
-	p.plan, p.opts = &plan, nil
-	p.build(false)
-}
-
-// setLockWait shows that the backup waits for the lock.
-func (p *planDialog) setLockWait(text string) {
-	p.lockWait = text
+	p.plan, p.opts, p.stale, p.lockWait = &plan, nil, false, ""
 	p.build(false)
 }
 
@@ -110,29 +70,12 @@ func (p *planDialog) ask(opts interact.BackupStartOptions, answer func(interact.
 
 // build creates the controls for the current state and sizes the dialog.
 func (p *planDialog) build(place bool) {
-	a := p.a
-	t := p.win.theme
-	s := t.Scale
-	pal := t.Palette
-	panel := p.win.panel
-	panel.Clear()
-	p.start = 0
-	st := newStack(t, panel, s.Px(planWidth-2*planMargin))
-	p.st = st
-	p.table.begin(st, p.plan != nil)
+	st := p.begin(p.plan != nil)
 	if p.plan == nil {
 		p.view = view.BackupPlanView{Cancel: view.Button{Text: view.ButtonCancel, Action: view.ActionCancel, Enabled: true}}
-		text := view.PlanWaitingText(p.lockWait)
-		st.para(text, widget.TextBody, pal.Text, view.GlyphNone)
-		st.gap(8)
-		if bar, err := widget.NewProgressBar(panel.HWND()); err == nil {
-			panel.Adopt(bar.HWND())
-			win32.SetAccessibleName(bar.HWND(), text)
-			bar.Set(-1)
-			st.row(10, cell{hwnd: bar.HWND(), fill: true})
-		}
+		p.waiting(st)
 	} else {
-		p.view = view.BackupPlanOf(*p.plan, p.opts, a.opts.Config, time.Now())
+		p.view = view.BackupPlanOf(*p.plan, p.opts, p.a.opts.Config, time.Now())
 		p.content(st)
 	}
 
@@ -152,34 +95,7 @@ func (p *planDialog) build(place bool) {
 		right = append(right, p.start)
 	}
 	right = append(right, p.button(v.Cancel, idPlanCancel, false, false))
-	p.left, p.right = left, right
-	p.layout(place)
-}
-
-// layout sizes the dialog to its content, at most the height of the
-// screen, and places the controls; place centers it over the main window.
-func (p *planDialog) layout(place bool) {
-	t := p.win.theme
-	s := t.Scale
-	st := p.st
-	margin := s.Px(planMargin)
-	buttonsH := s.Px(widget.ButtonHeight)
-	w := s.Px(planWidth)
-	h := p.table.fit(margin + st.height() + margin + buttonsH + margin)
-	p.win.resize(w, h, place)
-	st.place(margin, margin, st.width)
-	left, right := p.left, p.right
-	row := widget.NewArea(s, win32.Rect{Left: margin, Top: h - margin - buttonsH, Right: w - margin, Bottom: h - margin})
-	for i := len(right) - 1; i >= 0; i-- {
-		win32.SetWindowPos(right[i], row.RightPx(buttonWidth(t, right[i])))
-		row.Right(8)
-	}
-	x := margin
-	for _, b := range left {
-		bw := buttonWidth(t, b)
-		win32.SetWindowPos(b, win32.Rect{Left: x, Top: h - margin - buttonsH, Right: x + bw, Bottom: h - margin})
-		x += bw + s.Px(8)
-	}
+	p.finish(left, right, place)
 }
 
 // content adds the plan: heading, folders, lines, issues.
@@ -189,9 +105,13 @@ func (p *planDialog) content(st *stack) {
 	v := p.view
 	panel := p.win.panel
 	st.row(stackLineHeight, cell{hwnd: panel.PathLabel(v.Heading, widget.TextStrong, pal.Text), fill: true})
-	if v.KeysNote != "" {
+	note := v.KeysNote
+	if p.stale {
+		note = view.PlanAgainText(p.lockWait)
+	}
+	if note != "" {
 		st.gap(4)
-		st.para(v.KeysNote, widget.TextSmall, pal.AccentText, view.GlyphInfo)
+		st.para(note, widget.TextSmall, pal.AccentText, view.GlyphInfo)
 	}
 	st.gap(10)
 	p.table.set(v.Table())
@@ -224,33 +144,6 @@ func (p *planDialog) content(st *stack) {
 	st.row(stackLineHeight, cell{hwnd: p.link(v.Details, idPlanDetails), dip: 120})
 }
 
-// button creates b; disabled keeps it greyed while the workflow works.
-func (p *planDialog) button(b view.Button, id uint16, primary, disabled bool) win32.HWND {
-	var h win32.HWND
-	if primary {
-		h = p.win.panel.PrimaryButton(b.Text, uintptr(id))
-	} else {
-		h = p.win.panel.Button(b.Text, uintptr(id))
-	}
-	win32.Enable(h, b.Enabled && !disabled)
-	return h
-}
-
-func (p *planDialog) link(b view.Button, id uint16) win32.HWND {
-	h := p.win.panel.Link(b.Text, uintptr(id))
-	win32.Enable(h, b.Enabled)
-	return h
-}
-
-// focus puts the focus on Start, or on Cancel while the workflow works.
-func (p *planDialog) focus() {
-	if p.start != 0 && win32.IsEnabled(p.start) {
-		win32.SetFocus(p.start)
-		return
-	}
-	win32.SetFocus(p.win.hwnd)
-}
-
 func (p *planDialog) command(id uint16) {
 	a := p.a
 	switch id {
@@ -258,10 +151,12 @@ func (p *planDialog) command(id uint16) {
 		if p.answer == nil {
 			return
 		}
-		answer := p.takeAnswer()
-		p.close()
-		a.runStarted()
-		answer(interact.BackupAsPlanned, nil)
+		p.ifCurrent(func() {
+			answer := p.takeAnswer()
+			p.close()
+			a.runStarted()
+			answer(interact.BackupAsPlanned, nil)
+		})
 	case idPlanFull:
 		if p.answer == nil {
 			return
@@ -297,6 +192,28 @@ func (p *planDialog) command(id uint16) {
 	}
 }
 
+// ifCurrent calls then when the plan follows the configuration in the file
+// (GUI spec ST-2). When the file has changed, it ends this backup, which has
+// written nothing yet, and plans it again in this window. Neither happens once the plan was
+// answered, or while a dialog is open over it: Start looks again.
+func (p *planDialog) ifCurrent(then func()) {
+	a := p.a
+	a.statConfig(func(changed bool) {
+		if a.plan != p || p.answer == nil || !win32.IsEnabled(p.win.hwnd) {
+			return
+		}
+		if !changed {
+			then()
+			return
+		}
+		a.replan = true
+		p.stale = true
+		answer := p.takeAnswer()
+		p.build(false)
+		answer(interact.BackupCancel, nil)
+	})
+}
+
 // takeAnswer returns the pending answer and forgets it, so it is given once.
 func (p *planDialog) takeAnswer() func(interact.BackupStart, error) {
 	answer := p.answer
@@ -312,7 +229,9 @@ func (p *planDialog) close() {
 		return
 	}
 	a.plan = nil
-	win32.Enable(a.hwnd, true)
-	p.win.destroy()
-	a.focusPage()
+	p.destroy()
+	if a.shellStale {
+		a.shellStale = false
+		a.refreshShell()
+	}
 }

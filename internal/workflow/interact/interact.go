@@ -71,8 +71,10 @@ type UI interface {
 	WaitingForLock(text string)
 
 	// LogStarted reports the log file the operation writes, as soon as it
-	// is open: a frontend can offer it even when the operation fails.
-	LogStarted(path string)
+	// is open: a frontend can offer it even when the operation fails. Until
+	// the run ends, its lines are in live, a file in TEMP, and are added to
+	// path only then; path may not exist yet, or hold earlier runs' lines.
+	LogStarted(path, live string)
 	// LogFailed reports a problem with the log file itself: it could not be
 	// opened, lines could not be written, or the run's lines stayed in a
 	// copy in TEMP. An operation that completes reports it before
@@ -97,6 +99,9 @@ type UI interface {
 	// YubiKeyRefused asks what to do when the YubiKey didn't unlock the keys
 	// a backup reuses: try again, create new keys, or cancel.
 	YubiKeyRefused(q YubiKeyRefusal) (YubiKeyRefusalAnswer, error)
+	// MemoryShort says that this PC is short of memory for the keys and asks
+	// whether to try again, to continue, or to cancel.
+	MemoryShort(q MemoryQuestion) (MemoryAnswer, error)
 	// Password asks for a secret (password or recovery code) without echo.
 	Password(q SecretQuestion) ([]byte, error)
 	// NewPassword asks for a new password and its confirmation. It returns

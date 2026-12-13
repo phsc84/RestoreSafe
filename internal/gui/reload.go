@@ -17,6 +17,8 @@ type reloaded struct {
 	err      error
 	updating bool
 	copyPath string
+	// stamp is the file as it was read; nil when an update failed before.
+	stamp *config.Stamp
 }
 
 // reload reads and validates the configuration file again on a worker
@@ -40,6 +42,8 @@ func (a *app) reloadWith(update bool) {
 			r.copyPath, r.err = config.Update(path, time.Now())
 		}
 		if r.err == nil {
+			stamp := config.StampOf(path)
+			r.stamp = &stamp
 			r.cfg, r.err = config.Load(path)
 		}
 		a.mu.Lock()
@@ -62,6 +66,10 @@ func (a *app) reloadDone() {
 		return
 	}
 	a.reloading = false
+	if r.stamp != nil {
+		a.configStamp = *r.stamp
+	}
+	defer a.resumeAfterReload()
 	if r.err != nil {
 		if r.updating {
 			a.refreshShell()
@@ -81,6 +89,78 @@ func (a *app) reloadDone() {
 	a.useConfig(r.cfg)
 	if r.copyPath != "" {
 		a.inform(view.ConfigUpdated(a.opts.ConfigPath, r.copyPath), win32.TD_INFORMATION_ICON)
+	}
+}
+
+// configStat is the stamp of the configuration file and what waits for it.
+type configStat struct {
+	stamp config.Stamp
+	then  func(changed bool)
+}
+
+// statConfig calls then with whether the configuration file has changed
+// since it was read. The file is looked at on a worker goroutine: it can be
+// on an unreachable network drive.
+func (a *app) statConfig(then func(changed bool)) {
+	path := a.opts.ConfigPath
+	go func() {
+		s := configStat{stamp: config.StampOf(path), then: then}
+		a.mu.Lock()
+		a.pendingStats = append(a.pendingStats, s)
+		a.mu.Unlock()
+		win32.PostMessage(a.hwnd, msgConfigStat, 0, 0) //nolint:errcheck
+	}()
+}
+
+// configStatDone continues statConfig with the stamp of the file.
+func (a *app) configStatDone() {
+	a.mu.Lock()
+	stats := a.pendingStats
+	a.pendingStats = nil
+	a.mu.Unlock()
+	for _, s := range stats {
+		s.then(s.stamp != a.configStamp)
+	}
+}
+
+// withCurrentConfig calls then once the configuration in use is the one in
+// the file (GUI spec ST-2): right away when the file is unchanged since it
+// was read, else after reading it again. ok is false when the file doesn't
+// load, and the previous configuration stays in use. While an operation
+// runs, nothing is read again.
+func (a *app) withCurrentConfig(then func(ok bool)) {
+	a.statConfig(func(changed bool) {
+		if changed && !a.reloading {
+			a.reload()
+		}
+		if a.reloading {
+			a.afterReload = append(a.afterReload, then)
+			return
+		}
+		then(a.reloadErr == nil)
+	})
+}
+
+// resumeAfterReload continues what waited for the reload. It looks at the
+// file once more, which may have changed since that reload began.
+func (a *app) resumeAfterReload() {
+	waiting := a.afterReload
+	a.afterReload = nil
+	for _, then := range waiting {
+		a.withCurrentConfig(then)
+	}
+}
+
+// followConfig reads the configuration file again when it has changed and
+// nothing uses the configuration: no operation and no Restore backup window.
+// A backup that still shows its plan is planned again.
+func (a *app) followConfig() {
+	switch {
+	case a.snapshot == nil || a.restore != nil:
+	case a.run == nil:
+		a.withCurrentConfig(func(bool) {})
+	case a.plan != nil:
+		a.plan.ifCurrent(func() {})
 	}
 }
 
@@ -111,11 +191,25 @@ func (a *app) offerConfigUpdate() {
 	}
 }
 
+// offerPostponedUpdate makes up for an offer that came while an operation
+// ran or the Restore backup window was open.
+func (a *app) offerPostponedUpdate() {
+	if a.askLater {
+		a.askLater = false
+		a.offerConfigUpdate()
+	}
+}
+
 // askConfigUpdate shows the dialog of offerConfigUpdate and updates the
-// file when the user chooses to.
+// file when the user chooses to. It never covers an open plan: an operation
+// that is being started comes first.
 func (a *app) askConfigUpdate() {
 	n := view.ConfigNoticeOf(a.opts.Config, a.opts.ConfigPath)
 	if n == nil || a.askingUpdate {
+		return
+	}
+	if a.starting || a.machine.Busy() || a.restore != nil {
+		a.askLater = true
 		return
 	}
 	a.askingUpdate = true

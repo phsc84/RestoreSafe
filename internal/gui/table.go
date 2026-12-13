@@ -22,6 +22,11 @@ type table struct {
 	// fitted is the client width the columns were fitted to: the user's
 	// widths stay until the table's width changes.
 	fitted int32
+	// onCheck is called when the user checks or clears the check box of row
+	// i, nil for a table without check boxes; filling is set while the table
+	// changes them itself.
+	onCheck func(i int, checked bool)
+	filling bool
 }
 
 // Heights of a table, in rows.
@@ -42,12 +47,25 @@ func newTable(t *widget.Theme, parent win32.HWND, id uintptr) *table {
 	return tb
 }
 
+// checkable gives each row a check box and keeps the selected row marked
+// without the focus; onCheck learns what the user checks and clears.
+func (tb *table) checkable(onCheck func(i int, checked bool)) {
+	if tb.hwnd == 0 {
+		return
+	}
+	win32.ListSetupPlain(tb.hwnd, true)
+	win32.SetStyle(tb.hwnd, win32.Style(tb.hwnd)|win32.LVS_SHOWSELALWAYS)
+	tb.onCheck = onCheck
+}
+
 // set shows v: new columns when they changed, new items when the rows
 // changed, otherwise the texts in place.
 func (tb *table) set(v view.Table) {
 	if tb.hwnd == 0 {
 		return
 	}
+	tb.filling = true
+	defer func() { tb.filling = false }()
 	s := tb.theme.Scale
 	if sig := v.Signature(); sig != tb.sig {
 		win32.ListClear(tb.hwnd)
@@ -88,6 +106,13 @@ func (tb *table) set(v view.Table) {
 			}
 		}
 	}
+	if tb.onCheck != nil {
+		for i, r := range v.Rows {
+			if win32.ListChecked(tb.hwnd, i) != r.Checked {
+				win32.ListSetChecked(tb.hwnd, i, r.Checked)
+			}
+		}
+	}
 	win32.Invalidate(tb.hwnd)
 }
 
@@ -101,12 +126,6 @@ func cellText(r view.TableRow, col int) string {
 		return c.Badge.Text
 	}
 	return c.Text
-}
-
-// height returns the height in DIPs the table needs to show its rows, at
-// most tableMaxRows; more rows scroll within it.
-func (tb *table) height() int32 {
-	return tb.heightOf(min(max(len(tb.v.Rows), 1), tableMaxRows))
 }
 
 // heightOf returns the height in DIPs of the table showing n rows.
@@ -176,8 +195,8 @@ func (tb *table) restyle() {
 	}
 }
 
-// notify handles the table's notifications: tooltips and colors. It
-// returns false for another control's.
+// notify handles the table's notifications: tooltips, colors and check
+// boxes. It returns false for another control's.
 func (tb *table) notify(hdr *win32.NMHdr) (uintptr, bool) {
 	if tb.hwnd == 0 || hdr.HwndFrom != tb.hwnd {
 		return 0, false
@@ -190,8 +209,30 @@ func (tb *table) notify(hdr *win32.NMHdr) (uintptr, bool) {
 		}
 	case win32.NM_CUSTOMDRAW:
 		return tb.customDraw(win32.ListDrawOf(hdr)), true
+	case win32.LVN_ITEMCHANGED:
+		n := win32.ListChangeOf(hdr)
+		if n.Changed&win32.LVIF_STATE != 0 && (n.NewState^n.OldState)&win32.LVIS_STATEIMAGEMASK != 0 {
+			tb.checkChanged(int(n.Item))
+		}
 	}
 	return 0, true
+}
+
+// checkChanged handles a change of the check box of list item i: a
+// disabled row stays as it is, any other reaches onCheck.
+func (tb *table) checkChanged(i int) {
+	r, ok := tb.row(i)
+	if !ok || tb.onCheck == nil || tb.filling {
+		return
+	}
+	checked := win32.ListChecked(tb.hwnd, i)
+	switch {
+	case checked == r.Checked:
+	case r.Disabled:
+		win32.ListSetChecked(tb.hwnd, i, r.Checked)
+	default:
+		tb.onCheck(i, checked)
+	}
 }
 
 // row returns the row of list item i.
@@ -221,19 +262,14 @@ func (tb *table) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		}
 		c := r.Cells[col]
 		cd.ClrText = uint32(toneColor(pal, c.Tone))
-		if c.Badge != nil && win32.ListSelected(tb.hwnd) != int(cd.ItemSpec) {
-			// The selection highlight shows the badge's text.
+		if c.Badge != nil {
 			return win32.CDRF_NOTIFYPOSTPAINT
 		}
 	case win32.CDDS_ITEMPOSTPAINT | win32.CDDS_SUBITEM:
 		if !ok || col >= len(r.Cells) || r.Cells[col].Badge == nil {
 			return win32.CDRF_DODEFAULT
 		}
-		b := r.Cells[col].Badge
-		cell := win32.ListSubItemRect(tb.hwnd, int(cd.ItemSpec), col)
-		widget.FillRect(cd.HDC, cell, pal.Surface)
-		fore, back := badgeColors(pal, b.Kind)
-		widget.DrawBadge(cd.HDC, t, cell, b.Text, fore, back)
+		drawBadgeCell(cd.HDC, t, tb.hwnd, int(cd.ItemSpec), col, *r.Cells[col].Badge)
 	}
 	return win32.CDRF_DODEFAULT
 }
@@ -246,6 +282,57 @@ func (tb *table) cell() cell {
 // tableMinRows is the fewest rows a table that the user sizes shows.
 const tableMinRows = 3
 
+// tableHeight is the height of a table whose splitter below it the user
+// drags (GUI spec OV-3, ST-3, BP-1, RW-5): as many rows as the table has,
+// up to tableMaxRows, until the user drags; then as dragged; never less
+// than its least. Heights are in DIPs, so that a drag outlives a DPI change.
+// The page cards, the plan windows and the Restore backup window keep it,
+// each with its own layout.
+type tableHeight struct {
+	theme *widget.Theme
+	// rows returns the height in DIPs of the table showing n rows, count
+	// how many rows it has.
+	rows  func(n int) int32
+	count func() int
+	// fixedLeast keeps tableMinRows rows even when the table has fewer, as
+	// the page cards do; without it the least is the table's rows, at most
+	// tableMinRows, as in the windows that fit their content.
+	fixedLeast bool
+	// dragged is the height as the user dragged it, 0 until then.
+	dragged int32
+}
+
+// least returns the least height in DIPs.
+func (h *tableHeight) least() int32 {
+	n := tableMinRows
+	if !h.fixedLeast {
+		n = min(max(h.count(), 1), tableMinRows)
+	}
+	return h.rows(n)
+}
+
+// want returns the height in DIPs: as dragged, or else as many rows as the
+// table has, up to tableMaxRows; at least least.
+func (h *tableHeight) want() int32 {
+	want := h.rows(min(max(h.count(), 1), tableMaxRows))
+	if h.dragged > 0 {
+		want = h.dragged
+	}
+	return max(want, h.least())
+}
+
+// drag sets the height the user drags the table to, px pixels.
+func (h *tableHeight) drag(px int32) { h.dragged = max(h.theme.Scale.Dip(px), 1) }
+
+// reached sets the dragged height to the px pixels the table got, so that
+// the next drag goes on from what shows.
+func (h *tableHeight) reached(px int32) { h.dragged = h.theme.Scale.Dip(px) }
+
+// heightOfTable returns the tableHeight of tb.
+func heightOfTable(tb *table, fixedLeast bool) tableHeight {
+	return tableHeight{theme: tb.theme, rows: tb.heightOf, count: func() int { return len(tb.v.Rows) }, fixedLeast: fixedLeast}
+}
+
 // tableSizer lets the user set the height of the table in a card with a
 // splitter in the gap below the card; the cards below keep their height
 // and move, and the page scrolls when they no longer fit.
@@ -255,9 +342,8 @@ type tableSizer struct {
 	card     *card
 	table    *table
 	splitter *widget.Splitter
-	// height is the table's height in DIPs as the user dragged it, 0 until
-	// then.
-	height int32
+	// height is the table's height; a card keeps tableMinRows rows.
+	height tableHeight
 }
 
 // newTableSizer creates the splitter on page; layout lays the page out
@@ -268,7 +354,7 @@ func newTableSizer(t *widget.Theme, page *widget.Panel, c *card, tb *table, layo
 		return nil, err
 	}
 	page.Adopt(sp.HWND())
-	z := &tableSizer{theme: t, page: page, card: c, table: tb, splitter: sp}
+	z := &tableSizer{theme: t, page: page, card: c, table: tb, splitter: sp, height: heightOfTable(tb, true)}
 	sp.OnMove = func(top int32) {
 		z.moved(top)
 		layout()
@@ -278,13 +364,7 @@ func newTableSizer(t *widget.Theme, page *widget.Panel, c *card, tb *table, layo
 
 // rowHeight returns the table's height in DIPs: as the user dragged it, or
 // else as many rows as it has, from tableMinRows to tableMaxRows.
-func (z *tableSizer) rowHeight() int32 {
-	least := z.table.heightOf(tableMinRows)
-	if z.height > 0 {
-		return max(z.height, least)
-	}
-	return max(z.table.height(), least)
-}
+func (z *tableSizer) rowHeight() int32 { return z.height.want() }
 
 // place puts the splitter in the middle of gap, the space below the card.
 func (z *tableSizer) place(gap win32.Rect) {
@@ -301,7 +381,7 @@ func (z *tableSizer) moved(top int32) {
 	cr := win32.WindowRect(z.card.panel.HWND())
 	tableTop := win32.ScreenToClient(z.page.HWND(), win32.Point{X: tr.Left, Y: tr.Top}).Y
 	cardBottom := top - (s.Px(widget.CardGap)-s.Px(widget.SplitterHeight))/2
-	z.height = max(s.Dip(cardBottom-(cr.Bottom-tr.Bottom)-tableTop), z.table.heightOf(tableMinRows))
+	z.height.drag(cardBottom - (cr.Bottom - tr.Bottom) - tableTop)
 	// The table is the card's second row, below the heading.
 	if len(z.card.items) > 1 {
 		z.card.items[1].height = s.Px(z.rowHeight())
@@ -318,10 +398,9 @@ type dialogTable struct {
 	theme  *widget.Theme
 	split  *widget.Splitter
 	layout func()
-	// dragged is the table's height in DIPs as the user dragged the
-	// splitter, 0 until then; top is its top in pixels.
-	dragged int32
-	top     int32
+	// height is the table's height; top is its top in pixels.
+	height tableHeight
+	top    int32
 	// st is the stack of the last build and item the index of the table's
 	// item in it, -1 when the build has no table.
 	st   *stack
@@ -332,6 +411,7 @@ type dialogTable struct {
 // the dialog out again after a drag, without a rebuild.
 func newDialogTable(t *widget.Theme, parent win32.HWND, layout func()) *dialogTable {
 	d := &dialogTable{table: newTable(t, parent, 0), theme: t, layout: layout, item: -1}
+	d.height = heightOfTable(d.table, false)
 	if sp, err := widget.NewSplitter(t, parent, t.Palette.Surface); err == nil {
 		sp.OnMove = d.moved
 		d.split = sp
@@ -353,7 +433,7 @@ func (d *dialogTable) begin(st *stack, shown bool) {
 // in the 12-DIP gap below it.
 func (d *dialogTable) add(st *stack) {
 	d.item = len(st.items)
-	st.row(d.want(), cell{fill: true, place: func(r win32.Rect) {
+	st.row(d.height.want(), cell{fill: true, place: func(r win32.Rect) {
 		d.top = r.Top
 		d.place(r)
 	}})
@@ -366,22 +446,6 @@ func (d *dialogTable) add(st *stack) {
 	st.gap(2)
 }
 
-// want returns the table's height in DIPs: as the user dragged it, or else
-// as many rows as it has, up to tableMaxRows; at least least.
-func (d *dialogTable) want() int32 {
-	want := d.table.height()
-	if d.dragged > 0 {
-		want = d.dragged
-	}
-	return max(want, d.least())
-}
-
-// least returns the least height of the table in DIPs: its rows, at most
-// tableMinRows.
-func (d *dialogTable) least() int32 {
-	return d.heightOf(min(max(len(d.v.Rows), 1), tableMinRows))
-}
-
 // fit shrinks the table so that a dialog h pixels high fits the screen and
 // returns the dialog's new height.
 func (d *dialogTable) fit(h int32) int32 {
@@ -391,7 +455,7 @@ func (d *dialogTable) fit(h int32) int32 {
 	s := d.theme.Scale
 	item := &d.st.items[d.item]
 	over := h - win32.SystemMetric(win32.SM_CYFULLSCREEN, uint32(s))*9/10
-	if cut := min(over, item.height-s.Px(d.least())); cut > 0 {
+	if cut := min(over, item.height-s.Px(d.height.least())); cut > 0 {
 		item.height -= cut
 		h -= cut
 	}
@@ -404,8 +468,8 @@ func (d *dialogTable) moved(top int32) {
 		return
 	}
 	s := d.theme.Scale
-	d.dragged = max(s.Dip(top-s.Px(2)-d.top), 1)
-	d.st.items[d.item].height = s.Px(d.want())
+	d.height.drag(top - s.Px(2) - d.top)
+	d.st.items[d.item].height = s.Px(d.height.want())
 	d.layout()
-	d.dragged = s.Dip(d.st.items[d.item].height) // as far as it got
+	d.height.reached(d.st.items[d.item].height) // as far as it got
 }

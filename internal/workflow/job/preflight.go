@@ -9,20 +9,23 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
-// ValidatePreflightItems returns a formatted error when one or more items fail
-// a caller-supplied validity check: failureTemplate (with %d for their
-// number) and what the user does about it.
-func ValidatePreflightItems[T any](items []T, hasError func(T) bool, failureTemplate, remedy string) error {
+// ValidatePreflightItems returns an error when one or more items fail a
+// caller-supplied validity check: one, or many with %d for their number, and
+// what the user does about it.
+func ValidatePreflightItems[T any](items []T, hasError func(T) bool, one, many, remedy string) error {
 	invalid := 0
 	for _, item := range items {
 		if hasError(item) {
 			invalid++
 		}
 	}
-	if invalid > 0 {
-		return problem.Errorf(failureTemplate, invalid).WithRemedy(remedy)
+	switch invalid {
+	case 0:
+		return nil
+	case 1:
+		return problem.New(one).WithRemedy(remedy)
 	}
-	return nil
+	return problem.Errorf(many, invalid).WithRemedy(remedy)
 }
 
 // AuthRows returns the preflight's Authentication field and, when a YubiKey
@@ -34,9 +37,9 @@ func AuthRows(authLabel string, requiresYubiKey bool, action string, checkYubiKe
 		return rows
 	}
 	if err := checkYubiKeyConnected(); err != nil {
-		return append(rows, interact.Item(interact.StatusWarn, fmt.Sprintf("YubiKey not connected. Remedy: Connect the YubiKey before starting %s.", action)))
+		return append(rows, interact.Item(interact.StatusWarn, fmt.Sprintf("YubiKey not connected. Connect it before you start the %s.", action)))
 	}
-	return append(rows, interact.Item(interact.StatusOK, fmt.Sprintf("YubiKey connected. Keep it connected before starting %s.", action)))
+	return append(rows, interact.Item(interact.StatusOK, fmt.Sprintf("YubiKey connected. Keep it connected for the %s.", action)))
 }
 
 // UnlockPlan describes how ks is unlocked: its regular way and whether the

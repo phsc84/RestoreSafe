@@ -4,7 +4,7 @@ What to test by hand in the window: the manual part of the GUI test plan ([SPEC-
 
 Test on a real Windows 11 machine, after `go test ./...` and the scripts in [scripts/gui-test](../scripts/gui-test/README.md) have passed. Use test configurations and directories in `sandbox\`, never your real backups; `New-TestCondition.ps1` prepares the conditions named below.
 
-CI runs `Smoke-BackupRestore.ps1` and `Check-States.ps1` on every pull request (job **gui: smoke test**, [scripts/ci/gui-smoke.ps1](../scripts/ci/gui-smoke.ps1)), at 100 % on the runner's 1024 × 768 desktop. A run at 150 % is manual.
+CI runs `Smoke-BackupRestore.ps1`, `Check-Interactions.ps1` and `Check-States.ps1` on every pull request (job **gui: smoke test**, [scripts/ci/gui-smoke.ps1](../scripts/ci/gui-smoke.ps1)), at 100 % on the runner's 1024 × 768 desktop. A run at 150 % is manual.
 
 ## 1. Status and Create backup page
 
@@ -36,13 +36,17 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | BP-1 | The splitter below the table makes it taller and shorter, not below its rows (at most three); the dialog grows and shrinks with it, up to the height of the screen | |
 | BP-2 | Space line: fits (ok), only the estimate fits (warning), doesn't fit (error, no **Start**) on a small USB stick | |
 | BP-2 | Afterwards line names the chain retention removes; after the run exactly those files are gone from the backup directory (compare in Explorer) | |
-| BP-4 | **Full backup instead**: plan switches to full for every folder and back with **Back to plan** | Scripted walk possible. |
+| BP-4 | **Full backup instead**: plan switches to full for every folder and back with **Back to plan** | `Check-Interactions.ps1` |
 | BP-4 | **New keys + full backup…**: confirmation (figure 6.2), then key setup, then full backups | |
 | CR-2 | First backup, mode 1 with recovery code: password twice, code shown on one line, can't be selected; **Copy** puts the whole code on the clipboard (one line with dashes), the button then reads Copied, and the code doesn't appear in the clipboard history (Win+V); after **Continue**, pasting in Notepad pastes nothing; copy the code, copy something else, **Continue**: that something else stays on the clipboard (`RESTORESAFE_CLIPBOARD_TEST=1 go test -run ClearSecretCopy ./internal/gui/win32` checks the same); typing a recovery code at unlock and cancelling leaves nothing for Undo; **Continue** stays disabled (and Enter does nothing) until **I have stored my recovery code** is ticked, then continues without a retype step; the title has no "Step n of N"; closing it with × or Esc ends the backup as cancelled, with nothing written | The smoke test enters the password and reads the code; Copy and the clipboard history by hand. |
 | CR-2 | Mode 2 with `recovery_code: false`: password twice, two Windows prompts to register the YubiKey (a YubiKey without a PIN is asked to create one), then the recovery code shows anyway | Needs a YubiKey. |
 | CR-2 | Mode 3 (YubiKey only): no password dialog, "Follow the Windows Security prompt" shows | Needs a YubiKey. |
-| CR-1 | Wrong password: "Wrong password. 2 attempts left." under the field; the right one continues | Scripted walk possible. |
+| CR-1 | Wrong password: "Wrong password. 2 attempts left." under the field; the right one continues | `Check-Interactions.ps1` (through a verification) |
 | CR-5 | YubiKey reset after a backup (keys from 2.0 without a recovery code, and keys with one): **Back up now…** plans a differential; Windows asks for a new PIN, then says the security key doesn't look familiar; after **Abbrechen**/**Cancel**, figure 9.4 with the note that matches the keys. **Try again** asks Windows again; **Create new keys + full backup** reopens Create backup with "New keys will be created: Your YubiKey didn't unlock the current keys" and every folder full; **Start** registers the YubiKey (the new PIN) and shows the recovery code; **Cancel** in figure 9.4 ends with the YubiKey error, nothing written | Needs a test YubiKey to reset. |
+| CR-6 | Keys with the defaults (no `argon2` block): with a browser and other programs open, unlocking takes a few seconds and needs no question; other programs stay usable | |
+| 11.8 | `argon2` block of 2.1 (`3 / 512 / 4`): the hero names `memory_mb`; a backup with the current keys starts without a question; with **New keys + full backup…**, the plan repeats the warning. `memory_mb: 99999`: the plan with new keys can't start, one with the current keys can | `New-TestCondition.ps1` (`Argon2NotAdvised`, `Argon2OutOfRange`) |
+| BP-3 | `argon2.memory_mb: 512` with keys of 4096: the plan says that the keys keep their own settings, and **Show details** lists 4096 | |
+| BP-3 | Keys of 2.1 (512 MB), `argon2` block removed: the Keys card and the plan point to **New keys + full backup…**; after it, they no longer do, and the older backups still restore with the old password | |
 | BR-1 | Progress card: step trail, folder n of N, bytes, speed appear as specified, no time left; Folders card follows; a done folder shows the size of its set (for a differential the same as on the Restore backup page) | Use about 1 GB of data to see it change. |
 | BR-5 | Taskbar button shows progress, indeterminate while unlocking, amber after warnings, red after a failure | |
 | BR-7 | Result cards: "N folders backed up", with warnings, failed (backup directory full), cancelled; "N folders restored"; with an error about other backups on Restore backup, a green card adds "Another backup has a problem…" | A small USB stick fills the backup directory. |
@@ -76,13 +80,13 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | RW-5 | Folder, Type, About and Check columns; a folder whose full backup is missing (`BaseMissing`) is disabled and named in the warning line; an unchecked folder shows "-" | |
 | RW-5 | The splitter below the table makes it taller and shorter, not below its rows (at most three) | |
 | RW-6 | Space and Unlock worded as in the Create backup window; the hints ("Choose at least one folder.", "Enter a full path…", "Checking…") replace them while there is nothing to check | |
-| RW-6a | Existing target folders show "Already exists" in red, are named once below with the remedy and disable Start; renaming them in Explorer and changing the path unblocks | |
+| RW-6a | Existing target folders show "Already exists" in red, are named once below with the remedy and disable Start; renaming them in Explorer and changing the path unblocks. The same for a "<name> (incomplete)" folder an earlier restore left, which the tooltip names | |
 | RW-6b | Start closes the window and goes straight to the password, as Verify does; cancelling it ends the restore without a result card; nothing exists in the destination before the password is entered | |
 | RW-6b | A folder created in the destination after the check: Start ends before the password and the window shows it in red | |
 | RW-9 | Progress and result show only on the card at the top of Restore backup, as for Verify; no window stays in front during the restore | |
 | RW-8 | Full and differential restore; restored files compared byte for byte with the sources, including timestamps and attributes | The smoke test compares hashes; timestamps and attributes by hand. |
 | RW-8 | Restore of a backup with skipped files: amber lines "not in this backup" and "older version" | Needs a differential made while a file was held open. |
-| RW-8 | `Damaged`: "Restore incomplete" in red, naming the folder | |
+| RW-8 | `Damaged`: "Restore incomplete" in red, naming the folder; a restore of about 1 GB cancelled halfway: "Restore cancelled", neutral (BR-7), naming the folder as partial; in both cases Explorer shows `<name> (incomplete)` and no folder under the final name; a completed restore leaves `<name>` only | |
 | CR-1 | Restore unlocked with the recovery code only | |
 
 ## 5. Cancel and close
@@ -91,7 +95,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 |---|---|---|
 | BR-6 | Cancel during a backup (1 GB or more): confirmation, "Cancelling…", no `.tmp` parts left, completed folders kept, no retention ran | |
 | BR-6 | Cancel during restore and during verify | |
-| BP-6 | Cancel in the plan, in the unlock dialog, in each key-setup step: nothing written | |
+| BP-6 | Cancel in the plan, in the unlock dialog, in each key-setup step: nothing written (a cancelled run still writes its log) | `Check-Interactions.ps1` checks Cancel in the plan; the dialogs by hand. |
 | 6.4 | Close the window during a question and during a running backup | |
 | 12.4 | Log off during a backup: Windows shows "RestoreSafe is stopping a backup" and waits | |
 | 15 | Backup directory disconnected during a backup: failed result card, red hero, the next backup removes the leftovers | |
@@ -101,8 +105,9 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ID | Check | Hints |
 |---|---|---|
 | ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) | |
-| ST-2 | Reload after a valid change: all pages update | Scripted walk possible. |
-| ST-2 | Reload after an invalid change: error on the card, previous configuration still active | Scripted walk possible. |
+| ST-2 | Reload after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
+| ST-2 | Reload after an invalid change: error on the card, previous configuration still active | `Check-Interactions.ps1` |
+| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe without Reload: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing, and the main window behind it doesn't change until it closes | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
 | ST-2 | Reload disabled while an operation runs | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |
@@ -145,6 +150,9 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 | 3.2 | Sidebar: the row under the mouse is filled, without the accent bar; the fill goes when the mouse leaves | |
 | 3.4 | Scrolling slowly (mouse wheel, scroll bar arrows, dragging the thumb) on every page that scrolls: no controls painted over each other | |
 | 15 | High contrast (Aquatic and Desert): every status still readable, icons visible, focus visible | |
+| TB-1 | Every window opens with the light gray title bar, without a flash of another color; at 100 %, 150 % and 200 % and after moving to another monitor, its text stays sharp | |
+| TB-2, TB-3 | High contrast on and off while RestoreSafe is open, with the main window and a dialog open: the title bars follow | |
+| TB-4 | With "Show accent color on title bars and window borders" on in Windows, the title bar stays light gray and the border shows the accent color | |
 
 ## 9. Keyboard and screen reader
 

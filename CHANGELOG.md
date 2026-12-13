@@ -4,6 +4,41 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-13
+
+### Security
+- New keys make guessing your password much more expensive: each guess now needs 4 GB of memory instead of 512 MB, with 2 passes instead of 3 (`argon2` in `config.yaml`). Unlocking takes 5 to 7 seconds on an ordinary PC, creating new keys up to half a minute, and both need a PC with 8 GB of memory or more. Your current keys stay as they are and all older backups still open; Create backup tells you when your keys are weaker than new ones would be, and **New keys + full backup…** creates stronger ones. Most `config.yaml` files still hold the old values (`time: 3`, `memory_mb: 512`, `threads: 4`), because they were in `config-SAMPLE.yaml`: RestoreSafe warns about them until you raise `memory_mb` to 4096, or remove the `argon2` block and let RestoreSafe add it with the new values at its next start. Backups with the new default keys can also be restored with RestoreSafe 2.0 and 2.1.
+- Before it unlocks or creates keys, RestoreSafe checks that the PC has the memory for it, and asks you to close other programs if not, instead of ending without a word.
+- A restore or verification also checks that each file in the backup data starts where the backup's encrypted file list places it, and that nothing but padding follows the end of the data. Backups written by RestoreSafe always pass; the check makes a backup changed by someone who has its keys fail instead of restoring files from the wrong place.
+
+### Changed
+- A file or folder whose name Windows can't create, such as `CON` or `aux`, a name ending with a dot or a space, or one with `|`, `?` or `*`, is no longer backed up: a restore would have stripped the dot, opened a device instead of the file, or failed. Like a link, it is named in the log and counted in Create backup and on the result card, which asks you to rename it; it doesn't stop the backup or the cleanup of old backups.
+- A restore of an older backup that holds such a name restores everything else and says which files or folders it couldn't create; their content in the backup is still checked. Before, the restore could stop there or restore the file under another name.
+- A restore writes each folder into `<name> (incomplete)` and gives it its own name only once every file has matched its checksum. A restore that fails or is cancelled leaves `<name> (incomplete)`, and a file whose content didn't match is deleted, so a folder under its own name is always a complete copy; before, a broken restore kept the final name and could hold a file with wrong content. Restore backup refuses a destination that still holds such a folder from an earlier attempt and names it. If another program blocks the rename for 30 seconds, the restore is reported as complete with a warning that says which folder to rename.
+- A `config.yaml` with more than one document (a second `---`) is rejected; before, everything after it was ignored without a word. Messages about an invalid `config.yaml` are worded differently, and the advice on backslashes in paths now also shows for paths such as `"D:\Docs"`.
+- The title bar has the color of the sidebar.
+- "Never reset your YubiKey" on Create backup is shown as information, no longer as a warning: there is nothing to fix.
+- Messages are easier to read, in the window and in the log: an error names the folder or file once, as Windows writes the path, and says in plain words what happened and what to do, for example "Docs wasn't backed up: the folder D:\Docs doesn't exist any more. If you moved or renamed it, change source_directories in config.yaml". Before, such a message repeated the path up to three times, named functions of Windows and chained "failed" several times. The log adds the number of the Windows error. Scripts that search the logs for the old wording need a change.
+- The `argon2` settings are no longer capped or refused at start. `memory_mb` can be up to 32768 and `time` can be 1; a value that new keys shouldn't have is used with a warning, and one that isn't possible stops only a backup that creates new keys, never a restore. If your file says more than 4096 for `memory_mb`, which earlier versions lowered to 4096, it now takes effect with the next new keys. Backups whose keys use more than 4096 or one pass need this version or later to restore.
+- A changed `config.yaml` is used without **Reload** or **Refresh**: RestoreSafe reads it again when you return to its window and before a backup, restore or verification. Before, **Back up now…** planned with the settings read last, so a backup could go to the previous backup directory or miss a folder you had just added. When you save a change while the Create backup window is open, the window updates its plan. While the file has an error, no backup starts, and Create backup shows the error.
+- While the Create backup window is open, the main window behind it stands still. Before, its progress bar moved as if the backup had already started.
+- When your keys have other `argon2` settings than `config.yaml`, the Create backup window says that the keys keep their own, and **Show details** lists those. Before, it listed the settings of the file, which count only for new keys.
+
+### Dependencies
+- YAML: `go.yaml.in/yaml/v4` 4.0.0 instead of `go.yaml.in/yaml/v3` 3.0.6, which gets no more bug fixes.
+
+### Fixed
+- A type badge (FULL, DIFF 1) keeps its colored background on a selected row, in Create backup, Restore backup and the Restore backup window. Before, a selected row showed it as plain text at the left of its cell, and kept doing so after the window lost the focus and the row its highlight.
+- **Show log** works while a backup, restore or verification runs. Until the run ends, its lines are in a file in the TEMP folder, and the log window looked only in the backup directory: during a backup it said the log couldn't be opened, during a restore or verification it showed the earlier runs without this one. An error about a file that can't be opened names its path once.
+- When a differential's full backup can no longer be used once the backup reaches its folder (for example because its files were deleted after the plan was shown), the folder's row on Create backup now shows FULL, the type that is written, as the log already said, instead of the plan's DIFF.
+- Resizing the window no longer leaves the YubiKey item at the bottom of the sidebar drawn twice or cut off; the other drawn parts of the window (progress bar, splitter grip, icons) are redrawn whole too.
+- In the Restore backup window, resting the mouse on a checked folder shows the full path it is restored to, or of the folder that already exists there. Before, no tooltip appeared. The Folder column, dragged wider or narrower, now keeps its width while you change the folders or the destination, as in the other tables.
+- The columns of the tables on Create backup and Settings no longer jump left and right while you resize the window across the height at which the page starts to scroll. The content of every page keeps its width; the scroll bar appears in the margin at the right, which is a little wider now.
+- When the files of a backup couldn't be written, for example because the backup drive was full, the error could say that a source file couldn't be written to the backup ("backup aborted") instead of the cause.
+- **Back up now…** stays on Create backup when there is only a warning. With `retention_keep: 1`, or when the backup directory ran out of space, **Edit config** or **Show backups** stood in its place, and no backup could be started until the warning was gone.
+- Text and data passed to Windows controls could in rare cases be read from memory that was already freed or moved.
+- A password or recovery code that contains an incomplete character, which pasting can produce, is no longer changed silently: such a character made two different passwords the same, or turned into a replacement character. The dialog now asks to type it in again, without counting an attempt. Passwords without such a character are read exactly as before.
+
 ## [2.1.3] - 2026-12-09
 
 ### Security

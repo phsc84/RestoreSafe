@@ -285,10 +285,6 @@ func (b *restorePage) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 			switch cd.SubItem {
 			case 1:
 				win32.SelectFont(cd.HDC, font)
-				if item := int(cd.ItemSpec); win32.ListSelected(b.list) == item {
-					// The selection highlight shows the badge's text.
-					return win32.CDRF_NEWFONT
-				}
 				return win32.CDRF_NEWFONT | win32.CDRF_NOTIFYPOSTPAINT
 			case 4:
 				font = t.Fonts.Get(widget.TextMono)
@@ -305,10 +301,7 @@ func (b *restorePage) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 			return win32.CDRF_DODEFAULT
 		}
 		r := b.view.Groups[ref.group].Rows[ref.row]
-		cell := win32.ListSubItemRect(b.list, int(cd.ItemSpec), 1)
-		widget.FillRect(cd.HDC, cell, pal.Surface)
-		fore, fill := badgeColors(pal, r.Badge.Kind)
-		widget.DrawBadge(cd.HDC, t, cell, r.Badge.Text, fore, fill)
+		drawBadgeCell(cd.HDC, t, b.list, int(cd.ItemSpec), 1, r.Badge)
 	}
 	return win32.CDRF_DODEFAULT
 }

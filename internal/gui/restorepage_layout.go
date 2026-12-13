@@ -6,12 +6,12 @@ import (
 )
 
 // headHeight returns the height in pixels of the title, the run card and
-// the lines above the list, with their gaps, at a page width.
+// the lines above the list, with their gaps, at a content width.
 func (b *restorePage) headHeight(width int32) int32 {
 	s := b.a.theme.Scale
 	h := s.Px(pageTitleHeight) + s.Px(8)
 	if b.run.mode != runHidden {
-		h += b.run.height(width-2*s.Px(widget.ContentPaddingX)) + s.Px(widget.CardGap)
+		h += b.run.height(width) + s.Px(widget.CardGap)
 	}
 	if win32.IsWindowVisible(b.lines.panel.HWND()) {
 		h += b.lines.height() + s.Px(widget.CardGap)
@@ -25,27 +25,11 @@ func (b *restorePage) headHeight(width int32) int32 {
 func (b *restorePage) layout() {
 	t := b.a.theme
 	s := t.Scale
-	client := win32.ClientRect(b.panel.HWND())
+	width := contentWidth(t, b.panel.HWND())
 	bar := s.Px(actionBarHeight)
-	var listH, total int32
-	// A scroll bar that comes or goes changes the width, and with it the
-	// run card's height.
-	for range 2 {
-		fixed := 2*s.Px(widget.ContentPaddingY) + b.headHeight(client.Width()) + bar
-		listH = max(client.Height()-fixed, s.Px(minListHeight))
-		total = fixed + listH
-		b.panel.SetScroll(total)
-		now := win32.ClientRect(b.panel.HWND())
-		if now.Width() == client.Width() {
-			break
-		}
-		client = now
-	}
-	page := client
-	page.Top -= b.panel.ScrollOffset()
-	page.Bottom = page.Top + max(total, client.Height())
-	area := widget.NewArea(s, page)
-	area.Inset(widget.ContentPaddingX, widget.ContentPaddingY, widget.ContentPaddingX, widget.ContentPaddingY)
+	fixed := b.headHeight(width) + bar
+	listH := max(viewHeight(t, b.panel.HWND())-fixed, s.Px(minListHeight))
+	area := scrollArea(t, b.panel, fixed+listH)
 	top := widget.NewArea(s, area.Top(pageTitleHeight))
 	f := top.Right(filterWidth)
 	f.Bottom = f.Top + s.Px(filterDropHeight)
@@ -54,7 +38,7 @@ func (b *restorePage) layout() {
 	placeTitle(t, b.title, b.refresh, top.Rest())
 	area.Top(8)
 	if b.run.mode != runHidden {
-		b.run.place(area.TopPx(b.run.height(area.Rest().Width())))
+		b.run.place(area.TopPx(b.run.height(width)))
 		area.Top(widget.CardGap)
 	}
 

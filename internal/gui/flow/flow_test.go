@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
 // fakeDialogs answers the questions as the test scripts them.
 type fakeDialogs struct {
+	memory       interact.MemoryAnswer
 	questions    []any
 	plans        []interact.BackupPlan
 	opts         []interact.BackupStartOptions
@@ -60,6 +62,10 @@ func (f *fakeDialogs) ChooseUnlockMethod(_ interact.UnlockChoice, answer func(bo
 func (f *fakeDialogs) YubiKeyRefused(q interact.YubiKeyRefusal, answer func(interact.YubiKeyRefusalAnswer, error)) {
 	f.questions = append(f.questions, q)
 	answer(f.refusal, nil)
+}
+func (f *fakeDialogs) MemoryShort(q interact.MemoryQuestion, answer func(interact.MemoryAnswer, error)) {
+	f.questions = append(f.questions, q)
+	answer(f.memory, nil)
 }
 func (f *fakeDialogs) RecoveryCode(code []byte, answer func(bool)) {
 	f.codes = append(f.codes, code)
@@ -197,7 +203,7 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	if u.Bridge().FinalResult() != nil || u.Bridge().LogPath() != "" {
 		t.Fatal("a new operation has no result and no log")
 	}
-	u.LogStarted("D:/Backups/2026-09-30_ABC123.log")
+	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", `C:\Temp\restoresafe-1-2026-09-30_ABC123.log`)
 	u.Progress(interact.Progress{Item: "Docs", Done: 7})
 	u.ShowResult(interact.Result{Warnings: 2})
 	if r := u.Bridge().FinalResult(); r == nil || r.Warnings != 2 {
@@ -205,6 +211,9 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	}
 	if u.Bridge().LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.Bridge().TakeProgress().Done != 7 {
 		t.Fatal("log path or progress lost")
+	}
+	if path, live := u.Bridge().LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
+		t.Fatalf("live log %q, %q", path, live)
 	}
 }
 
@@ -215,7 +224,7 @@ func TestUILogFailureReachesTheRun(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
 	b := u.Bridge()
-	u.LogStarted("D:/Backups/2026-09-30_ABC123.log")
+	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", "")
 	if b.LogFailure() != nil || b.RunLog() != "D:/Backups/2026-09-30_ABC123.log" {
 		t.Fatalf("before a failure: %+v, %q", b.LogFailure(), b.RunLog())
 	}
@@ -376,13 +385,14 @@ func TestMachineRecordsTheFoldersBackedUp(t *testing.T) {
 	m.Start(OpBackup)
 	m.Confirmed(now)
 	m.Progressed(interact.Progress{Phase: interact.PhaseUnlocking}, now)
-	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Docs", Done: 90, Total: 100}, now)
+	docs := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-09-30"}
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Docs", Set: docs, Done: 90, Total: 100}, now)
 	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 2, Count: 2, Item: "Pics", Done: 7}, now)
-	if f := m.Current().Finished; len(f) != 1 || f[0] != (FolderDone{"Docs", 100}) {
+	if f := m.Current().Finished; len(f) != 1 || f[0] != (FolderDone{Name: "Docs", Bytes: 100, Set: docs}) {
 		t.Fatalf("after the first folder: %+v", f)
 	}
 	m.Done(End{Result: &interact.Result{}}, now)
-	if f := m.Current().Finished; len(f) != 2 || f[1] != (FolderDone{"Pics", 7}) {
+	if f := m.Current().Finished; len(f) != 2 || f[1] != (FolderDone{Name: "Pics", Bytes: 7}) {
 		t.Fatalf("a successful run finishes its last folder: %+v", f)
 	}
 
@@ -419,6 +429,16 @@ func TestUIPasswordTypedWithTheUnlockChoice(t *testing.T) {
 	}
 	if code, _ := ur.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode}); string(code) != "CODE" || len(r.questions) != 1 {
 		t.Fatalf("the recovery code is asked: %q", code)
+	}
+}
+
+func TestUIMemoryShortAnswers(t *testing.T) {
+	t.Parallel()
+	d := &fakeDialogs{memory: interact.MemoryContinue}
+	u := newTestUI(t, d)
+	q := interact.MemoryQuestion{Need: 4 << 30, Total: 5 << 30, CanContinue: true}
+	if a, err := u.MemoryShort(q); err != nil || a != interact.MemoryContinue || len(d.questions) != 1 || d.questions[0] != q {
+		t.Fatalf("answer %v, %v, asked %+v", a, err, d.questions)
 	}
 }
 

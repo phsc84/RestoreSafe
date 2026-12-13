@@ -18,6 +18,11 @@ param(
   [Parameter(Mandatory)][string]$Password,
   [Parameter(Mandatory)][string]$RestoreTo,
   [string]$ScreenshotDir = "",
+  # numbered: 01-overview.png, ... (the order of the steps); stable: the
+  # step's name only, cropped to the visible frame, so that a step
+  # inserted later doesn't rename every shot after it (SPEC-gui-automation
+  # VC-5, VP-1).
+  [ValidateSet("numbered", "stable")][string]$ShotNames = "numbered",
   [int]$Backups = 2
 )
 . "$PSScriptRoot\GuiDriver.ps1"
@@ -28,7 +33,11 @@ function Snap($hwnd, [string]$name) {
   if ($ScreenshotDir) {
     New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
     $script:shotNo++
-    Shot $hwnd (Join-Path $ScreenshotDir ("{0:D2}-{1}.png" -f $script:shotNo, $name))
+    if ($ShotNames -eq "stable") {
+      Save-StableShot $hwnd (Join-Path $ScreenshotDir "$name.png")
+    } else {
+      Shot $hwnd (Join-Path $ScreenshotDir ("{0:D2}-{1}.png" -f $script:shotNo, $name))
+    }
   }
 }
 # Result waits for the result card in $window and returns its title.

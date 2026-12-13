@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/testutil/inventory"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
@@ -115,7 +117,7 @@ func TestRunReturnsErrorWhenBackupDirCannotBeCreated(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when target dir cannot be created, got nil")
 	}
-	if !strings.Contains(err.Error(), "Failed to create backup directory") {
+	if !strings.Contains(err.Error(), "can't be created: ") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -131,7 +133,7 @@ func TestRunReturnsErrorWhenAllSourcesFail(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error when all sources fail, got nil")
 	}
-	if !strings.Contains(err.Error(), "Backup preflight failed") {
+	if !strings.Contains(err.Error(), "One folder can't be backed up.") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -197,7 +199,7 @@ func TestRemoveLeftoverTempPartsWarnsWhenItCannotLook(t *testing.T) {
 	t.Parallel()
 	log, out := testutil.NewLog(t, "info")
 	removeLeftoverTempParts(filepath.Join(t.TempDir(), "missing"), log)
-	if !strings.Contains(out(), "Failed to look for leftovers") {
+	if !strings.Contains(out(), "can't be looked for") {
 		t.Fatalf("expected a warning for an unreadable directory, got %q", out())
 	}
 }
@@ -252,13 +254,37 @@ func (env *operationEnv) run(t *testing.T, id naming.BackupID) string {
 	return string(log)
 }
 
+// A folder that was renamed after the plan (RF-132): the message names it
+// once, in words a user knows, and says what to do.
+func TestOperationRunWordsAFolderThatIsGone(t *testing.T) {
+	env := newOperationEnv(t, "payload")
+	if err := os.Rename(env.srcDir, env.srcDir+"-renamed"); err != nil {
+		t.Fatal(err)
+	}
+	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+	op := &operation{cfg: env.cfg, log: env.logger, logPath: env.logPath, backupDir: env.backupDir, date: "2026-05-31", runID: "GONE01", keySet: ks, master: master}
+	err := op.run(context.Background(), &interacttest.Script{}, env.sources, nil)
+	env.logger.Close()
+	text, remedy := problem.Split(err)
+	if want := "source wasn't backed up: the folder " + env.srcDir + " doesn't exist any more."; text != want {
+		t.Errorf("message %q\nwant    %q", text, want)
+	}
+	if !strings.Contains(remedy, "change source_directories in config.yaml") || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("remedy %q of %v", remedy, err)
+	}
+	testutil.CheckMessage(t, err)
+	if lines := testutil.LogErrors(t, env.logPath); len(lines) != 1 || !strings.HasPrefix(lines[0], strings.TrimSuffix(text, ".")) || !strings.Contains(lines[0], "Windows error 2") || !strings.Contains(lines[0], "Remedy: If you moved") {
+		t.Errorf("the log has the same words, the error number and the remedy, got %q", lines)
+	}
+}
+
 // TestOperationRunWritesCompleteSet exercises the operation half of the
 // backup workflow directly: with the key set passed in, no password prompt or
 // stdin mocking is required.
 func TestOperationRunWritesCompleteSet(t *testing.T) {
 	env := newOperationEnv(t, "operation payload")
 	output := env.run(t, "OPS001")
-	if !strings.Contains(output, "Backup completed successfully") {
+	if !strings.Contains(output, "Backup completed\n") {
 		t.Fatalf("expected completion message in output, got: %q", output)
 	}
 	info := inventory.Find(t, env.backupDir, naming.BackupEntry{DirectoryName: "source", ChainID: "OPS001", Date: "2026-05-31"})
@@ -274,10 +300,10 @@ func TestOperationRunVerifiesAfterBackup(t *testing.T) {
 	env := newOperationEnv(t, "verify payload")
 	env.cfg.VerifyAfterBackup = true
 	output := env.run(t, "OPS002")
-	if !strings.Contains(output, "Post-backup verification successful") {
+	if !strings.Contains(output, "The new backup is verified") {
 		t.Fatalf("expected verification success message in output, got: %q", output)
 	}
-	if !strings.Contains(output, "Backup completed successfully") {
+	if !strings.Contains(output, "Backup completed\n") {
 		t.Fatalf("expected completion message in output, got: %q", output)
 	}
 }
@@ -308,7 +334,7 @@ func TestOperationRunLogsTheLinksItLeavesOut(t *testing.T) {
 		t.Fatalf("mklink /J: %v: %s", err, out)
 	}
 	output := env.run(t, "OPS006")
-	if !strings.Contains(output, "Not backed up (link): linked") || !strings.Contains(output, "1 link(s) or other entries are not backed up") {
+	if !strings.Contains(output, "Not backed up (link): linked") || !strings.Contains(output, "1 link(s) or other entries aren't backed up") {
 		t.Fatalf("the log doesn't name the link: %q", output)
 	}
 	facts, err := logging.ReadFacts(env.logPath)
@@ -317,6 +343,34 @@ func TestOperationRunLogsTheLinksItLeavesOut(t *testing.T) {
 	}
 	if f := facts.Sets[naming.BackupEntry{DirectoryName: "source", ChainID: "OPS006", Date: "2026-05-31"}.String()]; f.LeftOut != 1 || f.Result != logging.ResultOK {
 		t.Fatalf("set fact %+v, want 1 left out and no warning", f)
+	}
+}
+
+// TestOperationRunLeavesOutNamesWindowsCantRestore: a file named aux is
+// not backed up; the log names it, the set's fact counts it as a warning,
+// and, unlike an unreadable file, it doesn't hold back retention (core spec
+// 5.2.1, RF-121).
+func TestOperationRunLeavesOutNamesWindowsCantRestore(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	if err := os.WriteFile(`\\?\`+filepath.Join(env.srcDir, "aux"), []byte("int main;"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output := env.run(t, "OPS007")
+	if !strings.Contains(output, "Not backed up (name Windows can't restore): aux") || !strings.Contains(output, "1 file(s) or folder(s) aren't backed up because Windows can't restore their names") {
+		t.Fatalf("the log doesn't name the file: %q", output)
+	}
+	if !strings.Contains(output, "Backup completed\n") {
+		t.Fatalf("a name Windows can't restore must not hold back retention: %q", output)
+	}
+	facts, err := logging.ReadFacts(env.logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := facts.Sets[naming.BackupEntry{DirectoryName: "source", ChainID: "OPS007", Date: "2026-05-31"}.String()]; f.BadNames != 1 || f.Result != logging.ResultWarnings {
+		t.Fatalf("set fact %+v, want 1 bad name and a warning", f)
+	}
+	if r := env.ui.Results; len(r) != 1 || r[0].Warnings != 1 {
+		t.Fatalf("results %+v, want one warning", r)
 	}
 }
 
@@ -344,7 +398,7 @@ func TestOperationRunReportsALogLeftInTemp(t *testing.T) {
 		t.Fatalf("failure = %+v, want the copy in TEMP", f)
 	}
 	data, err := os.ReadFile(f.Kept)
-	if err != nil || !strings.Contains(string(data), "Backup completed successfully") {
+	if err != nil || !strings.Contains(string(data), "Backup completed\n") {
 		t.Fatalf("the copy in TEMP lacks the run's lines: %v", err)
 	}
 	if len(ui.Results) != 1 || ui.Results[0].Warnings != 1 {
@@ -376,5 +430,53 @@ func TestVerifyBackupAfterWriteReportsCorruptPart(t *testing.T) {
 	remaining, _ := catalog.CollectParts(fx.BackupDir, fx.Entry)
 	if len(remaining) != len(parts) {
 		t.Fatalf("expected backup files to be kept (%d), got %d", len(parts), len(remaining))
+	}
+}
+
+// recordProgress records the progress reports a Script drops.
+type recordProgress struct {
+	*interacttest.Script
+	reports *[]interact.Progress
+}
+
+func (r recordProgress) Progress(p interact.Progress) { *r.reports = append(*r.reports, p) }
+
+// A differential whose full backup is gone when the backup reaches it (the
+// owner deleted its files after the plan was shown) becomes a full backup,
+// and the progress says which set is written, so the window shows FULL, not
+// the plan's DIFF.
+func TestOperationRunReportsAFullBackupWhenTheBaseIsGone(t *testing.T) {
+	env := newOperationEnv(t, "operation payload")
+	env.run(t, "OPS010")
+	infos, err := catalog.Inventory(env.backupDir)
+	if err != nil || len(infos) != 1 {
+		t.Fatalf("inventory: %v, %d sets", err, len(infos))
+	}
+	base := infos[0]
+	for _, p := range base.Parts {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	log, out := testutil.NewLog(t, "info")
+	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+	op := &operation{cfg: env.cfg, log: log, logPath: env.logPath, backupDir: env.backupDir, date: "2026-06-01", runID: "OPS011", keySet: ks, master: master}
+	plans := map[string]*plan.Folder{env.sources[0].BackupName: {Base: &base, DiffNumber: 1, Reason: "the full backup is recent"}}
+	var reports []interact.Progress
+	if err := op.run(context.Background(), recordProgress{Script: &interacttest.Script{}, reports: &reports}, env.sources, plans); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out(), "can't be used as base") {
+		t.Fatalf("the log must say why: %q", out())
+	}
+	var written []naming.BackupEntry
+	for _, p := range reports {
+		if p.Phase == interact.PhaseBackingUp {
+			written = append(written, p.Set)
+		}
+	}
+	if len(written) == 0 || written[len(written)-1].IsDiff() || written[len(written)-1].ChainID != "OPS011" {
+		t.Fatalf("the progress must name the full backup written, got %+v", written)
 	}
 }

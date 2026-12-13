@@ -10,7 +10,7 @@ import (
 func TestErrorTextIsMessageAndRemedy(t *testing.T) {
 	t.Parallel()
 	e := Errorf("Failed to read backup header: %w.", fs.ErrNotExist).WithRemedy("Check that the backup file is complete.")
-	if got, want := e.Error(), "Failed to read backup header: file does not exist. Remedy: Check that the backup file is complete."; got != want {
+	if got, want := e.Error(), "Failed to read backup header: it doesn't exist. Remedy: Check that the backup file is complete."; got != want {
 		t.Fatalf("Error() = %q, want %q", got, want)
 	}
 	if !errors.Is(e, fs.ErrNotExist) {

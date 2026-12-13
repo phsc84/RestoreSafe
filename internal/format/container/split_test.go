@@ -67,7 +67,7 @@ func TestWriterRejectsNonPositivePartSize(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for non-positive part size, got nil")
 	}
-	if !strings.Contains(err.Error(), "Invalid split part size") {
+	if !strings.Contains(err.Error(), "is invalid: 0 bytes") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

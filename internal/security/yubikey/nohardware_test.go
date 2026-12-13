@@ -92,14 +92,14 @@ func TestRegistrationReportsWhatTheYubiKeyRefused(t *testing.T) {
 	secret := func(_, _ []byte) ([]byte, error) { return make([]byte, fido2SaltSize), nil }
 
 	stubWebAuthn(t, func() ([]byte, error) { return nil, errors.New("user cancelled") }, secret)
-	if _, _, err := CombineWithPassword([]byte("pw"), false); err == nil || !strings.Contains(err.Error(), "credential creation failed") {
+	if _, _, err := CombineWithPassword([]byte("pw"), false); err == nil || !strings.Contains(err.Error(), "can't be registered") {
 		t.Fatalf("cancelled registration: %v", err)
 	}
 
 	stubWebAuthn(t, func() ([]byte, error) { return []byte("cred"), nil }, func(_, _ []byte) ([]byte, error) {
 		return nil, errors.New("touch timed out")
 	})
-	if _, _, err := CombineWithPassword([]byte("pw"), false); err == nil || !strings.Contains(err.Error(), "hmac-secret failed") {
+	if _, _, err := CombineWithPassword([]byte("pw"), false); err == nil || !strings.Contains(err.Error(), "gave no secret") {
 		t.Fatalf("no hmac-secret: %v", err)
 	}
 }

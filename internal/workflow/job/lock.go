@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/fsx"
+	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -32,7 +32,7 @@ func Lock(ctx context.Context, u interact.UI, acquire func() (*fsx.BackupLock, e
 	if err == nil || !errors.As(err, &busy) || !busy.Orphan() {
 		return lock, err
 	}
-	u.WaitingForLock(fmt.Sprintf("The backup directory %q is locked, probably by this PC after a lost connection. A network drive releases such a lock within a few minutes; RestoreSafe tries again every %d seconds.", filepath.ToSlash(busy.Dir), lockRetrySeconds))
+	u.WaitingForLock(fmt.Sprintf("The backup directory %s is locked, probably by this PC after a lost connection. A network drive releases such a lock within a few minutes; RestoreSafe tries again every %d seconds.", problem.Path(busy.Dir), lockRetrySeconds))
 	deadline := time.Now().Add(lockWaitMax)
 	tick := time.NewTicker(lockRetry)
 	defer tick.Stop()

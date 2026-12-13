@@ -205,3 +205,10 @@ func TestParseLogFileName(t *testing.T) {
 		}
 	}
 }
+
+func TestIncompleteRestoreDir(t *testing.T) {
+	t.Parallel()
+	if got := IncompleteRestoreDir(`D:\Restore\Docs`); got != `D:\Restore\Docs (incomplete)` {
+		t.Fatalf("IncompleteRestoreDir = %q", got)
+	}
+}
