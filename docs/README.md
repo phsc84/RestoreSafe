@@ -9,7 +9,7 @@
 | [SPEC-core.md](SPEC-core.md) | Container format 2, keys, manifest, what backup, restore, verify and retention do, configuration, security | Living; the format part is frozen for 2.x |
 | [SPEC-gui.md](SPEC-gui.md) | The window: pages, dialogs, requirement IDs (`OV-1`, `BP-3`, ...), the workflow interface the window needs | Living |
 | [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check; identical copy in MountSafe | Agreed 2026-10-25, implemented for 2.2.0 |
-| [PLAN-spec-followups.md](PLAN-spec-followups.md) | What SPEC-core and SPEC-gui describe and the code doesn't do yet (SF-1 to SF-13), marked there | Proposed 2026-12-12, for after 2.2.0 |
+| [PLAN-spec-followups.md](PLAN-spec-followups.md) | What SPEC-core and SPEC-gui describe and the code doesn't do yet (SF-1 to SF-13), marked there, and the owner's wishes (SF-14 to SF-17) | Proposed 2026-12-12, for after 2.2.0 |
 | [SPEC-modernization.md](SPEC-modernization.md) | GUI review of 2026-12-04: the pointer fix of the Win32 wrappers (RF-129), the title bar color (RF-130), and why there is no WinUI 3, dark mode or Mica | Agreed 2026-12-04; Part C recorded in SPEC-gui, Parts A and B implemented (RF-129, RF-130); deleted after 2.2.0 |
 | [SPEC-gui-automation.md](SPEC-gui-automation.md) | GUI test automation: visual A/B comparison of two builds, structure snapshots, every scaling level from one monitor | Agreed 2026-12-11; P1 in progress |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |

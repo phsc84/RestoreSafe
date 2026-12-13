@@ -1,4 +1,4 @@
-# Plan: What the specifications describe and the code doesn't do yet
+# Plan: Work after 2.2.0: gaps between the specifications and the code, and new features
 
 | | |
 |---|---|
@@ -30,6 +30,12 @@
 | SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Open |
 | SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Open |
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Open |
+| SF-14 | P2 | A changed config.yaml is used without Refresh | Small | Open; recommended for 2.2.0 |
+| SF-15 | P3 | The plan shows the key settings that apply | Small | Open |
+| SF-16 | P3 | The log window follows a running operation | Small | Open |
+| SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
+
+SF-14 to SF-17 are wishes and findings of the owner from 2026-12-13, not gaps of the specs; they need their requirements in SPEC-gui first.
 
 P2: a backup or restore can be worse than the user believes. P3: rare, or only a hint.
 
@@ -87,13 +93,37 @@ Acceptance: a `gui/view` test. The character is shown, so check it against GUI 1
 **SF-13 (P3) A known-answer test for the recovery code.** Core 4.4.2. Evidence: the tests of `recovery` compute what they compare with. The alphabet, the checksum and the secret are part of the frozen format.
 Change: a test with a fixed code, its check group and its secret, worked out independently of the code.
 
+**SF-14 (P2) A changed config.yaml is used without Refresh.** Evidence: the file is read at start, by **Refresh** and by **Reload** ([reload.go](../internal/gui/reload.go)), not when a backup is planned. Tested 2026-12-13: `backup_directory` and `memory_mb` changed while RestoreSafe was open, then **Back up now…**: the plan names the old directory and the old value. A backup can so go to the wrong place, leave out a folder just added, or delete old backups by a `retention_keep` that was already raised; and a warning stays after the setting was corrected.
+Change: when the window becomes active and the file has changed since it was read (time or size), read it again, as **Refresh** does. An operation starts only once a reload that is under way has finished, and checks for a change itself, so that the plan always follows the file. A file that doesn't load shows its error as after Reload and blocks the backup until it is fixed. A reload after **Done** is then not needed: the warning is gone before the backup.
+Acceptance: a GUI script that changes `backup_directory` and clicks **Back up now…** without Refresh: the plan names the new one; a broken file: no plan, the error on Create backup.
+
+**SF-15 (P3) The plan shows the key settings that apply.** Evidence: a differential and a full backup that reuse the keys use the parameters stored in them; `argon2` in config.yaml counts only for new keys. So a backup with 512 in the file on top of keys with 4096 is as strong as before. But **Show details** lists the values of the file under "KDF (Argon2id)" even when the keys are reused ([preflight.go](../internal/workflow/backup/preflight.go)), which says the opposite.
+Change: with reused keys, show their parameters and, when the file has others, a line of information: "These keys keep their 4 GB; the argon2 settings in config.yaml count only for new keys." Not a warning: nothing is wrong.
+Acceptance: a `backup` test with keys and a file that differ, one with new keys.
+
+**SF-16 (P3) The log window follows a running operation.** Evidence: `showLiveLog` ([details.go](../internal/gui/details.go)) reads the lines once.
+Change: while the run goes on, the window adds new lines about once a second and stays at the end, as a terminal does. Once the user scrolls up, it stays where they read, until they scroll to the end again. The filter keeps working; when the run ends, the window shows the end and stops. The selection and Copy survive an update. With `log_level: info`, a large folder logs little for minutes: the window then shows how long the run has been going on, so that it doesn't look stuck.
+Acceptance: a `gui/view` test for the lines that are added; by script, an open window gets the lines of the next folder.
+
+**SF-17 (P3) Delete a backup on Restore backup.** Evidence: backups are deleted only by retention or in Explorer, where nothing says which full backup a differential needs.
+To decide first (a section in SPEC-gui and core 9):
+- **What is deleted.** A run, as it is selected, or one folder of it. A full backup takes every differential of its chain with it, also those of later runs: the window names them all, with dates and sizes.
+- **The confirmation.** A window that names what is lost, and a field to type in what it asks for. The word must come from the backup, such as its chain ID, not be the same each time, or it becomes a habit. The button stays disabled until it matches; Enter doesn't press it.
+- **The last backup.** The last complete backup of a folder needs a stronger sentence. When the newest backup goes, the next one takes its keys from an older one.
+- **Safety.** The exclusive lock, as for a backup; not while one runs. Differentials first, the full backup last (SF-10). The log of the deletion stays. The recycle bin isn't offered: a network drive has none, and the files can be too large for it.
+- It needs no password, and the window says so: whoever can write to the backup directory can delete the files anyway.
+Acceptance: follows from the decisions; at least the chain rule, the lock and an interrupted deletion as tests, and an owner test on a network drive.
+
 ## Order
+
+0. **SF-14**, at best still in 2.2.0.
 
 1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
 2. **SF-2** and **SF-10**: how sets are ranked.
 3. **SF-4** and **SF-8**: how a source is read.
 4. **SF-5**, **SF-9**: restore.
-5. **SF-6**, **SF-7**, **SF-11**, **SF-12**: what the window says.
+5. **SF-6**, **SF-7**, **SF-11**, **SF-12**, **SF-15**, **SF-16**: what the window says.
+6. **SF-17**, after SF-10, with its section in the specs first.
 
 ## Before the work starts
 

@@ -88,8 +88,9 @@ type KeysCard struct {
 	// YubiKey is whether the YubiKey is connected, "" when none is used.
 	YubiKey     string
 	YubiKeyTone Tone
-	// Warning warns not to reset the YubiKey, while one is used (YK-8).
-	Warning string
+	// Advice is to never reset the YubiKey, while one is used (YK-8):
+	// information, since there is nothing to fix.
+	Advice string
 }
 
 // CreatePage is everything the Create backup page shows.
@@ -436,7 +437,7 @@ func keysOf(s *health.Snapshot, cfg *config.Config) KeysCard {
 	k := s.Keys
 	card := KeysCard{Title: cardKeys}
 	if cfg.UseYubiKey() {
-		card.Warning = keysNeverReset
+		card.Advice = keysNeverReset
 	}
 	switch {
 	case k.YubiKeyConnected != nil && *k.YubiKeyConnected:

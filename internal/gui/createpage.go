@@ -262,25 +262,25 @@ func (o *createPage) fillKeys() {
 	if v.Note != "" {
 		c.para(v.Note, widget.TextSmall, toneColor(t.Palette, v.Tone), view.GlyphNone)
 	}
-	if v.Warning != "" {
-		o.callout(c, v.Warning)
+	if v.Advice != "" {
+		o.callout(c, v.Advice)
 	}
 }
 
-// callout adds a warning that stands out: a warning icon and small text
-// that wraps, in a box of the warning's background color.
+// callout adds a piece of advice that stands out: an information icon and
+// small text that wraps, in a box of the color of selected rows.
 func (o *createPage) callout(c *card, text string) {
 	t := o.a.theme
 	pal := t.Palette
-	box, err := widget.NewPanel(t, c.panel.HWND(), 0, widget.PanelStyle{Back: pal.WarningBack, Outer: pal.Surface, Card: true})
+	box, err := widget.NewPanel(t, c.panel.HWND(), 0, widget.PanelStyle{Back: pal.DiffBack, Outer: pal.Surface, Card: true})
 	if err != nil {
-		c.para(text, widget.TextSmall, pal.Warning, view.GlyphWarning)
+		c.para(text, widget.TextSmall, pal.Diff, view.GlyphInfo)
 		return
 	}
 	c.panel.Adopt(box.HWND())
 	pad := t.Scale.Px(calloutPadding)
 	in := newStack(t, box, c.width-2*pad)
-	in.para(text, widget.TextSmall, pal.Warning, view.GlyphWarning)
+	in.para(text, widget.TextSmall, pal.Diff, view.GlyphInfo)
 	c.add(in.height()+2*pad, func(r win32.Rect) {
 		win32.SetWindowPos(box.HWND(), r)
 		in.place(pad, pad, r.Width()-2*pad)
