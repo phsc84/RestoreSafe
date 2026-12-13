@@ -316,3 +316,12 @@ func PlanWaitingText(lockWait string) string {
 	}
 	return progressPreparing
 }
+
+// PlanAgainText is the note in the Create backup window while the backup is
+// planned again after a change of config.yaml, or the wait for the lock.
+func PlanAgainText(lockWait string) string {
+	if lockWait != "" {
+		return lockWait
+	}
+	return planAgain
+}

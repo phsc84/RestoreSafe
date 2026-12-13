@@ -196,10 +196,41 @@ func (a *app) do(action view.Action) {
 // backUp plans a backup with the configuration in the file. With a file that
 // doesn't load, the hero says so and nothing starts.
 func (a *app) backUp() {
-	a.withCurrentConfig(func(ok bool) {
+	a.startWith(func(ok bool) {
 		if ok {
 			a.startOperation(opRequest{op: flow.OpBackup})
 		}
+	})
+}
+
+// planAgain plans the backup again in its open window, with the changed
+// configuration. The window closes when the file doesn't load: the hero
+// says so.
+func (a *app) planAgain() {
+	p := a.plan
+	a.startWith(func(ok bool) {
+		if a.plan != p {
+			return // cancelled meanwhile
+		}
+		if ok {
+			a.startOperation(opRequest{op: flow.OpBackup})
+		}
+		if a.run == nil {
+			p.close()
+			a.refreshRun()
+			a.focusPage()
+		}
+	})
+}
+
+// startWith calls withCurrentConfig for a then that starts an operation. The
+// offer to update the file waits for it.
+func (a *app) startWith(then func(ok bool)) {
+	a.starting = true
+	a.withCurrentConfig(func(ok bool) {
+		a.starting = false
+		then(ok)
+		a.offerPostponedUpdate()
 	})
 }
 
@@ -209,7 +240,7 @@ func (a *app) backUp() {
 // directory does: the list is about to show other backups.
 func (a *app) withSameBackups(then func()) {
 	dir := a.backupDir
-	a.withCurrentConfig(func(bool) {
+	a.startWith(func(bool) {
 		if a.backupDir == dir {
 			then()
 		}

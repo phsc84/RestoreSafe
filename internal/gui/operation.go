@@ -177,7 +177,9 @@ func (a *app) onWorkerDone() {
 	end := <-r.doneCh
 	r.cancel()
 	a.run = nil
-	if a.plan != nil {
+	replan := a.replan && a.plan != nil // not when the user has closed it since
+	a.replan = false
+	if a.plan != nil && !replan {
 		// The plan blocked the start: the result card says why.
 		a.plan.close()
 	}
@@ -189,13 +191,12 @@ func (a *app) onWorkerDone() {
 	if cfg := a.deferredConfig; cfg != nil && !a.machine.Busy() {
 		a.useConfig(cfg)
 	}
-	// What changed in the file during the operation counts from now on.
-	if a.replan {
-		a.replan = false
-		a.backUp()
-	} else {
-		a.followConfig()
+	if replan {
+		a.planAgain()
+		return
 	}
+	// What changed in the file during the operation counts from now on.
+	a.followConfig()
 	a.offerPostponedUpdate()
 	if run := a.machine.Current(); run.Op == flow.OpRestore && a.restore != nil && a.restore.workerDone() {
 		// The restore ended before it started; the Restore backup window shows why.

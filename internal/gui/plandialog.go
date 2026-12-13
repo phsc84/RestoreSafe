@@ -33,10 +33,15 @@ type planDialog struct {
 	// answer answers ConfirmBackupStart; nil while no question is open.
 	answer      func(interact.BackupStart, error)
 	showRemoves bool
-	view        view.BackupPlanView
+	// stale is set while the backup is planned again because config.yaml
+	// changed: the window keeps the previous plan, with disabled buttons,
+	// until the new one arrives.
+	stale bool
+	view  view.BackupPlanView
 }
 
-// openPlanDialog opens the Create backup window in its waiting state.
+// openPlanDialog opens the Create backup window in its waiting state. One
+// that is open waits for the new plan.
 func (a *app) openPlanDialog() {
 	if a.plan != nil {
 		return
@@ -52,7 +57,7 @@ func (a *app) openPlanDialog() {
 
 // setPlan shows a plan; the buttons wait for the question.
 func (p *planDialog) setPlan(plan interact.BackupPlan) {
-	p.plan, p.opts = &plan, nil
+	p.plan, p.opts, p.stale, p.lockWait = &plan, nil, false, ""
 	p.build(false)
 }
 
@@ -100,9 +105,13 @@ func (p *planDialog) content(st *stack) {
 	v := p.view
 	panel := p.win.panel
 	st.row(stackLineHeight, cell{hwnd: panel.PathLabel(v.Heading, widget.TextStrong, pal.Text), fill: true})
-	if v.KeysNote != "" {
+	note := v.KeysNote
+	if p.stale {
+		note = view.PlanAgainText(p.lockWait)
+	}
+	if note != "" {
 		st.gap(4)
-		st.para(v.KeysNote, widget.TextSmall, pal.AccentText, view.GlyphInfo)
+		st.para(note, widget.TextSmall, pal.AccentText, view.GlyphInfo)
 	}
 	st.gap(10)
 	p.table.set(v.Table())
@@ -185,7 +194,7 @@ func (p *planDialog) command(id uint16) {
 
 // ifCurrent calls then when the plan follows the configuration in the file
 // (GUI spec ST-2). When the file has changed, it ends this backup, which has
-// written nothing yet, and plans it again. Neither happens once the plan was
+// written nothing yet, and plans it again in this window. Neither happens once the plan was
 // answered, or while a dialog is open over it: Start looks again.
 func (p *planDialog) ifCurrent(then func()) {
 	a := p.a
@@ -198,8 +207,9 @@ func (p *planDialog) ifCurrent(then func()) {
 			return
 		}
 		a.replan = true
+		p.stale = true
 		answer := p.takeAnswer()
-		p.close()
+		p.build(false)
 		answer(interact.BackupCancel, nil)
 	})
 }

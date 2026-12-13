@@ -97,8 +97,10 @@ type app struct {
 	configStamp config.Stamp
 	afterReload []func(ok bool)
 	// replan is set when a backup ends because the file changed while its
-	// plan was open: it is planned again.
-	replan bool
+	// plan was open: it is planned again in the same window. starting is set
+	// while an operation waits for withCurrentConfig.
+	replan   bool
+	starting bool
 
 	// taskbar shows the operation on the taskbar button once it exists;
 	// taskbarCreated is the message that says so.

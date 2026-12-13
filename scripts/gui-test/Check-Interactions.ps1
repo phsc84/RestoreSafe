@@ -187,11 +187,11 @@ try {
   Wait-Until { Find-Control $plan PlanStart -Enabled } 120 "Start" | Out-Null
   [IO.File]::WriteAllBytes($Config, $originalBytes)
   Click-Control $plan PlanStart
-  $old = $plan
-  $plan = Wait-Until { Find-Window $p.Id "RestoreSafePlan" | Where-Object { $_ -ne $old } } 60 "a new Create backup window"
-  $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" } | Select-Object -First 1 } 120 "the plan's heading"
+  # The same window shows the new plan; a closed one would have no labels.
+  $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" -and $_ -notlike "*other-backup-directory*" } | Select-Object -First 1 } 60 "the new plan in the same window"
+  Wait-Until { Find-Control $plan PlanStart -Enabled } 120 "Start in the new plan" | Out-Null
   $written = @(Get-ChildItem -Recurse -Filter *.enc $other).Count
-  Check "ST-2" ($heading -notlike "*other-backup-directory*" -and $written -eq 0) "changed while the plan is open, then Start: planned again: $heading"
+  Check "ST-2" ($heading -notlike "*other-backup-directory*" -and $written -eq 0) "changed while the plan is open, then Start: planned again in the same window: $heading"
   Click-Control $plan PlanCancel
   Wait-Until { -not (Find-Window $p.Id "RestoreSafePlan") } 20 "Create backup window closed" | Out-Null
 

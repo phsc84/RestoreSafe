@@ -208,7 +208,7 @@ func (a *app) askConfigUpdate() {
 	if n == nil || a.askingUpdate {
 		return
 	}
-	if a.machine.Busy() || a.restore != nil {
+	if a.starting || a.machine.Busy() || a.restore != nil {
 		a.askLater = true
 		return
 	}

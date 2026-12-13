@@ -111,6 +111,7 @@ const (
 	keysNewNeeded    = "Your next backup creates new keys: %s"
 	keysWeak         = "These keys use %s of memory, less than new keys would; that makes a password easier to guess. New keys + full backup… in the Create backup window creates stronger ones, and your older backups stay readable."
 	planKeysWeak     = "Your keys use %s of memory, less than new keys would; that makes a password easier to guess. New keys + full backup… creates stronger ones, and your older backups stay readable."
+	planAgain        = "config.yaml has changed. Updating the plan…"
 	planKeysKept     = "Your keys keep their own settings: %s of memory, %s, %s. The argon2 settings in config.yaml count only for new keys."
 	yubiKeyConnected = "YubiKey connected"
 	yubiKeyMissing   = "YubiKey not connected"

@@ -34,8 +34,9 @@
 | SF-15 | P3 | The plan shows the key settings that apply | Small | Done 2026-12-13, in 2.2.0 |
 | SF-16 | P3 | The log window follows a running operation | Small | Open |
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
+| SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 
-SF-14 to SF-17 are wishes and findings of the owner from 2026-12-13, not gaps of the specs; they need their requirements in SPEC-gui first.
+SF-14 to SF-18 are wishes and findings of the owner from 2026-12-13, not gaps of the specs; they need their requirements in SPEC-gui first.
 
 P2: a backup or restore can be worse than the user believes. P3: rare, or only a hint.
 
@@ -96,7 +97,7 @@ Change: a test with a fixed code, its check group and its secret, worked out ind
 **SF-14 (P2) A changed config.yaml is used without Refresh.** Evidence: the file is read at start, by **Refresh** and by **Reload** ([reload.go](../internal/gui/reload.go)), not when a backup is planned. Tested 2026-12-13: `backup_directory` and `memory_mb` changed while RestoreSafe was open, then **Back up now…**: the plan names the old directory and the old value. A backup can so go to the wrong place, leave out a folder just added, or delete old backups by a `retention_keep` that was already raised; and a warning stays after the setting was corrected.
 Change: when the window becomes active and the file has changed since it was read (time or size), read it again, as **Refresh** does. An operation starts only once a reload that is under way has finished, and checks for a change itself, so that the plan always follows the file. A file that doesn't load shows its error as after Reload and blocks the backup until it is fixed. A reload after **Done** is then not needed: the warning is gone before the backup.
 Acceptance: a GUI script that changes `backup_directory` and clicks **Back up now…** without Refresh: the plan names the new one; a broken file: no plan, the error on Create backup.
-Done 2026-12-13 as described (GUI spec ST-2, 11.6); **Restore…** and **Verify…** look at the file too, and the end of an operation does; a plan that is open when the file changes is made again (owner test of 2026-12-13: it kept the old settings until Cancel). `Check-Interactions.ps1` covers the acceptance.
+Done 2026-12-13 as described (GUI spec ST-2, 11.6); **Restore…** and **Verify…** look at the file too, and the end of an operation does; a plan that is open when the file changes is made again in its window (owner test of 2026-12-13: it kept the old settings until Cancel). `Check-Interactions.ps1` covers the acceptance.
 
 **SF-15 (P3) The plan shows the key settings that apply.** Evidence: a differential and a full backup that reuse the keys use the parameters stored in them; `argon2` in config.yaml counts only for new keys. So a backup with 512 in the file on top of keys with 4096 is as strong as before. But **Show details** lists the values of the file under "KDF (Argon2id)" even when the keys are reused ([preflight.go](../internal/workflow/backup/preflight.go)), which says the opposite.
 Change: with reused keys, show their parameters and, when the file has others, a line of information: "These keys keep their 4 GB; the argon2 settings in config.yaml count only for new keys." Not a warning: nothing is wrong.
@@ -116,6 +117,11 @@ To decide first (a section in SPEC-gui and core 9):
 - It needs no password, and the window says so: whoever can write to the backup directory can delete the files anyway.
 Acceptance: follows from the decisions; at least the chain rule, the lock and an interrupted deletion as tests, and an owner test on a network drive.
 
+**SF-18 (P3) Check on every return, without Refresh and Reload.** Evidence: since SF-14, a changed config.yaml is read without **Refresh** or **Reload**. Both are left for what changes elsewhere while RestoreSafe is open: a drive or NAS that comes back, backups deleted or copied in Explorer, a source folder renamed. The window notices these on a return only when the last check is older than 5 minutes (`recheckAfter`, [app.go](../internal/gui/app.go), OV-8). Agreed with the owner on 2026-12-13, for after 2.2.0.
+Change: check the backups each time the window is activated and no operation runs. Remove **Refresh** on Create backup and Restore backup and **Reload** on Settings. **Check again** stays on the error heroes and on the YubiKey page: a drive can come back while the user looks at the window.
+To look at first: a NAS that sleeps is woken by every return; how long a check takes there; whether a list that is rebuilt on every return keeps its selection and scroll position; how a locked or unreadable config.yaml is read again without Reload (Check again on its hero). Texts that name the buttons: "Check the drive, then click Refresh.".
+Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with its screenshots, GUIDE-gui-test, and the scripts that click **Reload**; by script, a backup deleted while another window is active is gone from the list on return.
+
 ## Order
 
 1. **SF-13**, then **SF-1** and **SF-3**: keys and recovery code, the same files.
@@ -124,6 +130,7 @@ Acceptance: follows from the decisions; at least the chain rule, the lock and an
 4. **SF-5**, **SF-9**: restore.
 5. **SF-6**, **SF-7**, **SF-11**, **SF-12**, **SF-16**: what the window says.
 6. **SF-17**, after SF-10, with its section in the specs first.
+7. **SF-18**, on its own: it changes three pages, the screenshots and the scripts.
 
 ## Before the work starts
 
