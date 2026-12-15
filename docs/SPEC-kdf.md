@@ -177,7 +177,7 @@ The format does not change: the slot's `kdf` object already carries `time`, `mem
 
 ### 5.3 Code
 
-- `cryptox`: two sets of bounds, `Enroll…` and `Read…`, replacing `MinArgon…`/`MaxArgon…`; `ValidateArgon2Params` takes which set applies. `DefaultArgon2Params` = 4 GiB, t=2, p=4.
+- `cryptox`: two sets of bounds: the read limits keep the names `MinArgon…`/`MaxArgon…`, the enrollment limits are `EnrollMinArgon…`/`EnrollMaxArgon…`; `ValidateArgon2Params` takes which set applies. `DefaultArgon2Params` = 4 GiB, t=2, p=4.
 - Package config validates the argon2 values against the read set (outside: `ARGON2_OUT_OF_RANGE`) and compares them with the enrollment set (outside: `ARGON2_BELOW_RECOMMENDED`); it neither caps nor rejects (5.1).
 - A memory check (4.4) in `fsx`, as in MountSafe (MountSafe SPEC-core, package table), called by unlock and enrollment.
 
