@@ -1,28 +1,17 @@
-# Normalise line endings: the index holds LF for every text file.
-* text=auto
+# Line endings: LF in the index and in the working tree, on every platform.
+* text=auto eol=lf
 
-# Go sources, modules and data stay LF in the working tree too, so gofmt
-# accepts them on Windows with core.autocrlf=true.
-*.go   text eol=lf
-go.mod text eol=lf
-go.sum text eol=lf
-
-# PowerShell scripts keep the Windows convention.
-*.ps1  text eol=crlf
-# Git hooks run in the sh of Git for Windows.
-.githooks/* text eol=lf
-
-*.md   text
-*.yaml text
-*.json text
-*.svg  text
+# Windows scripts keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
 
 *.png  binary
 *.ico  binary
 *.syso binary
 
+# The icons trip git's binary detection; they are text.
+*.svg  text
+
 # Format fixtures are compared byte for byte: no line-ending conversion.
 internal/format/testdata/** -text
-
-# Saved fuzz inputs are read by go test; keep them as Go wrote them.
-**/testdata/fuzz/** text eol=lf
