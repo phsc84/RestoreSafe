@@ -39,7 +39,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-16 | P3 | The log window follows a running operation | Small | Open |
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
-| SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Open |
+| SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
 | SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.

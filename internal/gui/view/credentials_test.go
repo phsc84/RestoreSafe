@@ -69,6 +69,10 @@ func TestNewKeysDialogsCountTheSteps(t *testing.T) {
 	if !strings.HasSuffix(r.Note, "The copied code is removed from the clipboard when you continue.") {
 		t.Fatalf("recovery code note %q", r.Note)
 	}
+	// SF-19: after Copy, a line says until when the code is on the clipboard.
+	if r.Copied != "The code is on the clipboard until you click Continue. Paste it into your password manager first." {
+		t.Fatalf("recovery code copied line %q", r.Copied)
+	}
 	checkWriting(t, r)
 
 	only := interact.KeyPlan{New: true, Password: true}

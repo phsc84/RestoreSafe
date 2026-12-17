@@ -527,6 +527,10 @@ The dialogs keep the behavior and secret handling of 12.3 and 13. This section o
 │                                                    │
 │ Keep it in a safe place, never next to your        │
 │ backups or unencrypted on this computer.           │
+│                                                    │
+│ ⓘ The code is on the clipboard until you click     │
+│   Continue. Paste it into your password manager    │
+│   first.                       (after Copy)        │
 ├────────────────────────────────────────────────────┤
 │ [ Copy ]                              [ Continue ] │
 └────────────────────────────────────────────────────┘
@@ -958,7 +962,7 @@ As 13.1 for both fields. The dialog returns both entries; `guiUI.NewPassword` ch
 ### 13.3 Recovery code
 
 - Shown once in its own dialog (figure 9.3), in large bold Consolas on one line (one code, so one line; the font is one and a half times the message font, so all six groups fit). The code is a static control, so it cannot be selected; there is no Print or Save button. A task dialog is never used, because task dialogs copy their text to the clipboard on `Ctrl+C` without the protection below.
-- **Copy** puts the whole code on the clipboard as one line with dashes, e.g. for a password manager, and then reads **Copied**. The clipboard data carries the formats `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0, so Windows keeps it out of the clipboard history and the cloud clipboard. When the dialog closes, the clipboard is emptied if it still holds the code (its `GetClipboardSequenceNumber` is still the one after **Copy**), so the code doesn't stay readable by every program; something the user copied since is left alone. The dialog's note says so: "The copied code is removed from the clipboard when you continue."
+- **Copy** puts the whole code on the clipboard as one line with dashes, e.g. for a password manager, and then reads **Copied**. The clipboard data carries the formats `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0, so Windows keeps it out of the clipboard history and the cloud clipboard. When the dialog closes, the clipboard is emptied if it still holds the code (its `GetClipboardSequenceNumber` is still the one after **Copy**), so the code doesn't stay readable by every program; something the user copied since is left alone. The dialog's note says so: "The copied code is removed from the clipboard when you continue." After **Copy**, a line in the Information color (ⓘ) above the buttons adds: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Its place is kept from the start, so the dialog doesn't change its size. There is no time limit, so no countdown, and the code isn't left on the clipboard after **Continue** for longer: a code lost this way can't be shown again, so the line asks to paste it first.
 - Under the code, the checkbox **I have stored my recovery code** is unticked, and has the focus, when the dialog opens. **Continue** is disabled, and Enter does nothing, until it is ticked, so a habitual click on the blue button doesn't lose the code. **Continue** (or closing the dialog) overwrites the displayed code and closes the dialog; the backup continues. There is no retype step: like the recovery codes of other services, the user is trusted to store it. The code reaches the GUI as a `[]byte` (`ShowRecoveryCode`), is converted to the static control's UTF-16 text in a buffer the GUI zeroes, and the `[]byte` is zeroed when the dialog closes; as for passwords (13.1), no Go string holds it.
 
 ### 13.4 YubiKey and Windows Security dialogs

@@ -51,8 +51,10 @@ type credentialDialog struct {
 	okButton, cancel, copyButton, check win32.HWND
 	// copied is the clipboard's sequence number after Copy put the code
 	// on it, 0 while it didn't.
-	copied   uint32
-	ok, open bool
+	copied uint32
+	// copiedLine is the text and icon of v.Copied, hidden until Copy.
+	copiedLine []win32.HWND
+	ok, open   bool
 	// linked is set when the user chose the link.
 	linked bool
 	// invalid is set when OK found a field that isn't valid UTF-16.
@@ -141,6 +143,9 @@ func (d *credentialDialog) command(id uint16) {
 		if seq, err := win32.CopySecret(d.win.hwnd, d.v.Code); err == nil {
 			d.copied = seq
 			win32.SetText(d.copyButton, view.ButtonCopied)
+			for _, h := range d.copiedLine {
+				win32.SetVisible(h, true)
+			}
 		}
 	}
 }
@@ -179,6 +184,19 @@ func (d *credentialDialog) build() {
 	if v.Note != "" {
 		st.gap(10)
 		st.para(v.Note, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
+	}
+	if v.Code != nil && v.Copied != "" {
+		// Its place is kept from the start, so that the dialog doesn't
+		// change its size when Copy shows it.
+		st.gap(10)
+		color := toneColor(pal, view.ToneInfo)
+		c := st.text(v.Copied, widget.TextSmall, color)
+		c.icon = st.icon(view.GlyphInfo, color)
+		d.copiedLine = []win32.HWND{c.hwnd, c.icon}
+		for _, h := range d.copiedLine {
+			win32.SetVisible(h, false)
+		}
+		st.row(stackLineHeight, c)
 	}
 
 	d.okButton = panel.PrimaryButton(v.OK, idCredentialOK)

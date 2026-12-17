@@ -31,8 +31,11 @@ type CredentialDialog struct {
 	// button; nil for none. It is a secret: bytes, so that the caller can
 	// zero it after the dialog closed.
 	Code []byte
-	Note string
-	OK   string
+	// Copied is shown as information above the buttons once Copy put Code
+	// on the clipboard (GUI spec 13.3).
+	Copied string
+	Note   string
+	OK     string
 	// Cancel is "" when the dialog cannot be cancelled.
 	Cancel string
 	// Link is an alternative answer, e.g. "Use your recovery code instead";
@@ -137,12 +140,13 @@ func NewPasswordDialogOf(q interact.NewPasswordQuestion, keys interact.KeyPlan) 
 // ticked, so a habitual click on the blue button does not lose the code.
 func RecoveryCodeDialogOf(code []byte, _ interact.KeyPlan) CredentialDialog {
 	return CredentialDialog{
-		Title: recoveryTitle,
-		Intro: recoveryIntro,
-		Code:  code,
-		Note:  recoveryNote,
-		Check: recoveryStored,
-		OK:    buttonContinue,
+		Title:  recoveryTitle,
+		Intro:  recoveryIntro,
+		Code:   code,
+		Copied: recoveryCopied,
+		Note:   recoveryNote,
+		Check:  recoveryStored,
+		OK:     buttonContinue,
 	}
 }
 

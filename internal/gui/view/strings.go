@@ -342,6 +342,7 @@ const (
 	recoveryIntro        = "Store this code in your password manager or write it down now. It's shown only once and opens your backups on its own."
 	recoveryNote         = "Keep it in a safe place, never next to your backups or unencrypted on this computer. The copied code is removed from the clipboard when you continue."
 	recoveryStored       = "I have stored my recovery code"
+	recoveryCopied       = "The code is on the clipboard until you click Continue. Paste it into your password manager first."
 	attemptsLeft         = "%d attempts left."
 	attemptLeftOne       = "1 attempt left."
 	fieldInvalidText     = "What you entered contains an incomplete character, perhaps from pasting. Type it in again."

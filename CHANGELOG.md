@@ -10,6 +10,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Before a backup reuses your keys, it checks them against the backup they were read from, with the keys it has just unlocked, and stops before it writes anything if that backup's header was changed. Before, someone who could write to the backup directory, without knowing your password, could damage the recovery code in the newest backup, and every later backup copied it: you would have learned of it only when you needed the code. The check needs no further password, YubiKey touch or time. If a backup stops this way, remove the backup it names or choose **New keys + full backup**.
 - New keys check the recovery code from the text you are shown, read as you would type it in, instead of from the code in memory. A fault between the two would otherwise show only when you need the code; now the backup stops before it writes anything and asks you to throw that code away.
 
+### Changed
+- After **Copy**, the recovery code dialog says that the code stays on the clipboard only until you click **Continue**, and asks you to paste it into your password manager first. Before, only the last line of the note said so, in the same words before and after the click, and a code lost this way can't be shown again.
+
 ### Dependencies
 - `golang.org/x/crypto` 0.62.0 (was 0.61.0).
 
