@@ -2,6 +2,7 @@ package plan
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"time"
 
@@ -156,9 +157,17 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 
 	var out []catalog.SetInfo
 	kept := ordered
+	removedChains := make(map[naming.BackupID]bool)
 	if retentionKeep > 0 && len(ordered) > retentionKeep {
 		for _, ch := range ordered[retentionKeep:] {
-			out = append(out, ch.sets...)
+			removedChains[ch.id] = true
+			sets := slices.Clone(ch.sets)
+			for _, info := range incomplete {
+				if info.Entry.ChainID == ch.id {
+					sets = append(sets, info)
+				}
+			}
+			out = append(out, deletionOrder(sets)...)
 		}
 		kept = ordered[:retentionKeep]
 	}
@@ -168,11 +177,23 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 		}
 	}
 	for _, info := range incomplete {
-		if !newestComplete.IsZero() && newestPartModTime(info.Parts).Before(newestComplete) {
+		if !removedChains[info.Entry.ChainID] && !newestComplete.IsZero() && newestPartModTime(info.Parts).Before(newestComplete) {
 			out = append(out, info)
 		}
 	}
 	return out
+}
+
+// deletionOrder sorts the sets of a chain in the order they are deleted
+// (core spec 9): the differentials first, the highest number first, the full
+// backup last. The numbers decide, not the dates: after a clock was set back,
+// a differential can be dated before its full backup, and an interrupted
+// cleanup must never leave differentials without it.
+func deletionOrder(sets []catalog.SetInfo) []catalog.SetInfo {
+	slices.SortStableFunc(sets, func(a, b catalog.SetInfo) int {
+		return b.Entry.DiffNumber - a.Entry.DiffNumber
+	})
+	return sets
 }
 
 // surplusDifferentials returns the differentials of ch beyond the newest keep

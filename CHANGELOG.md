@@ -14,6 +14,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A backup dated more than a day in the future, written while the clock of a PC was wrong, is no longer taken as the newest: new backups don't take their keys from it or build differentials on it, and the cleanup of old backups keeps it and doesn't count it among the newest. Before, such a backup ranked first until its date came, and the cleanup could delete good backups because of it. Create backup and Restore backup name it with its date and ask you to check the clock of the PC that made it.
 - After **Copy**, the recovery code dialog says that the code stays on the clipboard only until you click **Continue**, and asks you to paste it into your password manager first. Before, only the last line of the note said so, in the same words before and after the click, and a code lost this way can't be shown again.
 
+### Fixed
+- The cleanup of old backups deletes an old chain from its newest differential down to its full backup, also when a clock that was set back dated a differential before its full backup. Before, it could delete the full backup first, and a cleanup that was interrupted then left differentials that can't be restored. Unfinished differentials of that chain are deleted with it, before its full backup.
+
 ### Dependencies
 - `golang.org/x/crypto` 0.62.0 (was 0.61.0).
 

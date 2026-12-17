@@ -135,3 +135,30 @@ func TestRetentionPreviewIsEmptyWithoutRetentionOrWithAnUnreadableSet(t *testing
 		t.Fatalf("unreadable set: removed %v", names(got))
 	}
 }
+
+// Core spec 9 (SF-10): a chain is deleted from its highest differential down
+// to its full backup, whatever the dates say.
+func TestRetentionDeletesAChainsFullBackupLast(t *testing.T) {
+	t.Parallel()
+
+	created := planNow.Add(-40 * 24 * time.Hour)
+	full := planInfo("OLD000", 0, created, 1000, "current")
+	// The clock was set back: both differentials are dated before their full
+	// backup, so the inventory lists them after it.
+	diff1 := planInfo("OLD000", 1, created.Add(-2*time.Hour), 100, "current")
+	diff2 := planInfo("OLD000", 2, created.Add(-time.Hour), 100, "current")
+	unfinished := catalog.SetInfo{Entry: naming.BackupEntry{DirectoryName: "Docs", ChainID: "OLD000", Date: diff2.Entry.Date, DiffNumber: 3}, Err: &container.ErrIncomplete{}}
+	infos := append(chainsOf(2, 0), full, diff2, diff1, unfinished)
+
+	removed, err := Retention(docs, infos, 2, 0, planNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, info := range removed["Docs"] {
+		got = append(got, info.Entry.TypeLabel())
+	}
+	if want := []string{"DIFF003", "DIFF002", "DIFF001", "FULL"}; !slices.Equal(got, want) {
+		t.Fatalf("deletion order %v, want %v", got, want)
+	}
+}
