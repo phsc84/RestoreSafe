@@ -67,6 +67,12 @@ func Generate() (Code, error) {
 		return Code{}, err
 	}
 	defer cryptox.ZeroBytes(raw)
+	return fromRandom(raw), nil
+}
+
+// fromRandom turns 16 random bytes into a code: their first 125 bits, 5 per
+// character, most significant first (core spec 4.4.2).
+func fromRandom(raw []byte) Code {
 	data := make([]byte, 0, recoveryDataChars)
 	var acc uint64
 	bits := 0
@@ -78,7 +84,7 @@ func Generate() (Code, error) {
 			data = append(data, recoveryAlphabet[(acc>>uint(bits))&0x1F])
 		}
 	}
-	return Code{data: data, check: recoveryChecksum(data)}, nil
+	return Code{data: data, check: recoveryChecksum(data)}
 }
 
 // Parse normalizes user input (case-insensitive; spaces and

@@ -120,3 +120,44 @@ func TestZeroClearsTheCode(t *testing.T) {
 		t.Fatal("Secret must return a copy")
 	}
 }
+
+// The alphabet, the order of the bits, the checksum and the secret are part of
+// the frozen backup format (core spec 4.4.2): a code written down for a backup
+// of 2.0 must unlock it with every later version. The expected values were
+// worked out apart from this package, in PowerShell with .NET's SHA-256:
+// the 128 bits of raw as a string of 0 and 1, its first 25 groups of 5 looked
+// up in the alphabet; the first 25 bits of
+// SHA-256("RestoreSafe recovery code|" || those 25 characters) the same way.
+func TestRecoveryCodeKnownAnswer(t *testing.T) {
+	t.Parallel()
+
+	raw := []byte{0x7b, 0x2d, 0x91, 0xe4, 0x5c, 0x08, 0xaf, 0x36, 0xd2, 0x6e, 0x13, 0xf7, 0x88, 0x4a, 0xc5, 0x01}
+	const (
+		display = "FCPS3-S2W12-QKDMK-E2FVR-GJP50-MHRX7"
+		secret  = "FCPS3S2W12QKDMKE2FVRGJP50"
+		check   = "MHRX7"
+	)
+	code := fromRandom(raw)
+	if got := string(code.Display()); got != display {
+		t.Fatalf("Display() = %s, want %s", got, display)
+	}
+	if got := string(code.Secret()); got != secret {
+		t.Fatalf("Secret() = %s, want %s", got, secret)
+	}
+	if code.Check() != check {
+		t.Fatalf("Check() = %s, want %s", code.Check(), check)
+	}
+	// The last 3 bits of the 16 bytes are not used.
+	raw[15] ^= 0x07
+	if got := string(fromRandom(raw).Display()); got != display {
+		t.Fatalf("the unused bits changed the code to %s", got)
+	}
+	// The input rules read the code as it is written down, in any spelling.
+	parsed, err := Parse([]byte("fcps3 s2wi2 qkdmk e2fvr gjp5o mhrx7"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(parsed.Secret()) != secret || parsed.Check() != check {
+		t.Fatalf("Parse read %s-%s", parsed.Secret(), parsed.Check())
+	}
+}
