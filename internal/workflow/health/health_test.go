@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -333,16 +334,16 @@ func TestInspectNoAliasCollisionForEncodedSpecialCharacters(t *testing.T) {
 // it; BlocksBackup and
 // BlocksRestoreOrVerify decide what its findings block.
 func check(cfg *config.Config, exeDir, configPath string) Result {
-	return buildResult(inspect(cfg, exeDir, configPath).items)
+	return buildResult(inspect(cfg, exeDir, configPath, time.Now()).items)
 }
 
 // collectStartupHealthItemsWithConfigPath returns the findings of the startup
 // health check.
 func collectStartupHealthItemsWithConfigPath(cfg *config.Config, exeDir, configPath string) []healthItem {
-	return inspect(cfg, exeDir, configPath).items
+	return inspect(cfg, exeDir, configPath, time.Now()).items
 }
 
 // checkBackupInventoryHealth returns the findings about the backup directory.
 func checkBackupInventoryHealth(cfg *config.Config, backupDir string) []healthItem {
-	return inventoryItems(cfg, scanInventory(backupDir))
+	return inventoryItems(cfg, scanInventory(backupDir), time.Now())
 }

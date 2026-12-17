@@ -30,10 +30,12 @@ func (e *UnreadableSetError) Error() string {
 // on it. Within each kept chain, only the newest keepDiffs differentials are
 // kept (0 keeps all; the newest differential is always kept). Incomplete
 // sets older than the newest complete set of their directory are removed
-// too. Only the directories of sources without an error take part. With keep
-// and keepDiffs both 0, nothing is removed. A set of these directories whose
+// too. A chain that holds a set dated in the future (relative to now, core
+// spec 6.1.1) is kept whole and doesn't take part in the ranking. Only the
+// directories of sources without an error take part. With keep and keepDiffs
+// both 0, nothing is removed. A set of these directories whose
 // metadata cannot be read stops retention with an *UnreadableSetError.
-func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int) (map[string][]catalog.SetInfo, error) {
+func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int, now time.Time) (map[string][]catalog.SetInfo, error) {
 	if keep <= 0 && keepDiffs <= 0 {
 		return nil, nil
 	}
@@ -50,7 +52,7 @@ func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int) (
 	}
 	removed := make(map[string][]catalog.SetInfo)
 	for directory := range directories {
-		if sets := retentionCandidates(directory, infos, keep, keepDiffs); len(sets) > 0 {
+		if sets := retentionCandidates(directory, infos, keep, keepDiffs, now); len(sets) > 0 {
 			removed[directory] = sets
 		}
 	}
@@ -79,7 +81,7 @@ func RetentionPreview(cfg *config.Config, infos []catalog.SetInfo, sources []Sou
 	}
 	planned = append(planned, infos...)
 
-	removed, err := Retention(sources, planned, cfg.RetentionKeep, cfg.Differential.RetentionKeepDifferentials)
+	removed, err := Retention(sources, planned, cfg.RetentionKeep, cfg.Differential.RetentionKeepDifferentials, now)
 	if err != nil {
 		return nil
 	}
@@ -104,8 +106,11 @@ type chain struct {
 }
 
 // retentionCandidates returns the sets of directory that retention removes.
-func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKeep, keepDifferentials int) []catalog.SetInfo {
+func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKeep, keepDifferentials int, now time.Time) []catalog.SetInfo {
 	chains := make(map[naming.BackupID]*chain)
+	// future holds the chains with a set dated in the future: kept whole,
+	// outside the ranking.
+	future := make(map[naming.BackupID]bool)
 	var incomplete []catalog.SetInfo
 	var newestComplete time.Time
 	for _, info := range infos {
@@ -116,7 +121,9 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 			incomplete = append(incomplete, info)
 			continue
 		}
-		if c := info.Created(); c.After(newestComplete) {
+		if info.InFuture(now) {
+			future[info.Entry.ChainID] = true
+		} else if c := info.Created(); c.After(newestComplete) {
 			newestComplete = c
 		}
 		ch := chains[info.Entry.ChainID]
@@ -133,9 +140,10 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 
 	// Only chains with a complete full backup take part in retention; a chain
 	// whose full backup is missing is reported by the health check instead.
+	// A chain with a set dated in the future is kept in addition.
 	ordered := make([]*chain, 0, len(chains))
 	for _, ch := range chains {
-		if ch.hasFull {
+		if ch.hasFull && !future[ch.id] {
 			ordered = append(ordered, ch)
 		}
 	}

@@ -30,7 +30,7 @@ const (
 // the plan with new keys first, giving that reason.
 func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []plan.Source, infos []catalog.SetInfo, newKeysReason string) (plan.Keys, map[string]*plan.Folder, bool, error) {
 	now := time.Now()
-	current := plan.KeysFor(cfg, infos)
+	current := plan.KeysFor(cfg, infos, now)
 	automatic := plan.Folders(cfg, infos, sources, current, false, now)
 	sizes := measureSources(cfg, backupDir, sources, automatic)
 	partErr := validateBackupPartCount(cfg, sources)
@@ -60,6 +60,9 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 			if blockErr == nil {
 				blockErr = keyErr
 			}
+		}
+		for _, info := range plan.FutureDated(infos, now) {
+			issues = append(issues, interact.IssueOf(interact.StatusWarn, interact.CodeSetFutureDate, plan.FutureDatedError(info)))
 		}
 		details.Issues = issues
 		removes := plan.RetentionPreview(cfg, infos, sources, folders, now)

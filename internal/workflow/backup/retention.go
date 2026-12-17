@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -33,7 +34,7 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 	if err != nil {
 		return err
 	}
-	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials)
+	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials, time.Now())
 	var unreadable *plan.UnreadableSetError
 	if errors.As(err, &unreadable) {
 		log.Warn("No old backups were deleted: %v", err)

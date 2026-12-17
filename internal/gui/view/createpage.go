@@ -182,7 +182,7 @@ func backupProblems(problems []health.Problem) []health.Problem {
 	var out []health.Problem
 	for _, p := range problems {
 		switch p.Code {
-		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest:
+		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest, interact.CodeSetFutureDate:
 			continue
 		}
 		out = append(out, p)
@@ -267,6 +267,8 @@ func problemHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now t
 		return Hero{Title: title, Line: fmt.Sprintf(heroSkippedLine, p.Folder), Primary: backUp}
 	case interact.CodeIncompleteNewest:
 		return Hero{Title: fmt.Sprintf(heroIncomplete, p.Folder), Line: heroIncompleteLine, Primary: showBackups}
+	case interact.CodeSetFutureDate:
+		return futureSetHero(p, now, showBackups)
 	case interact.CodeSpaceLow:
 		return Hero{Title: heroSpaceLow, Line: fmt.Sprintf(heroSpaceLowLine, Size(p.Bytes), Size(s.Storage.FreeBytes)), Primary: showBackups}
 	case interact.CodeArgon2OutOfRange:
@@ -297,6 +299,17 @@ func setProblemHero(p health.Problem, now time.Time, primary Button) Hero {
 		line = fmt.Sprintf(heroSetDiffLine, p.Set.DiffNumber, day, p.Set.ChainID, faultWords(p), remedy)
 	}
 	return Hero{Title: fmt.Sprintf(title, p.Folder), Line: line, Primary: primary}
+}
+
+// futureSetHero names the set of p, dated in the future (SET_FUTURE_DATE),
+// and what that means.
+func futureSetHero(p health.Problem, now time.Time, primary Button) Hero {
+	day := baseDay(p.Set, now)
+	line := fmt.Sprintf(heroSetFullLine, day, p.Set.ChainID, faultFuture, remedyClock)
+	if p.Set.IsDiff() {
+		line = fmt.Sprintf(heroSetDiffLine, p.Set.DiffNumber, day, p.Set.ChainID, faultFuture, remedyClock)
+	}
+	return Hero{Title: fmt.Sprintf(heroSetFuture, p.Folder), Line: line, Primary: primary}
 }
 
 // faultWords says why the set of p can't be used ("is missing part 001").

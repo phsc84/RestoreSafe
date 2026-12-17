@@ -147,7 +147,7 @@ type Params struct {
 // directory and returns the snapshot. It may block on an unreachable drive
 // or share; Checker limits how long a caller waits.
 func TakeSnapshot(p Params) Snapshot {
-	in := inspect(p.Config, p.ExeDir, p.ConfigPath)
+	in := inspect(p.Config, p.ExeDir, p.ConfigPath, p.Now)
 	s := Snapshot{
 		BackupDir: in.backupDir,
 		Sets:      in.inventory.infos,
@@ -157,11 +157,11 @@ func TakeSnapshot(p Params) Snapshot {
 	}
 	s.readFacts()
 
-	keys := plan.KeysFor(p.Config, s.Sets)
+	keys := plan.KeysFor(p.Config, s.Sets, p.Now)
 	next := plan.Folders(p.Config, s.Sets, in.sources, keys, false, p.Now)
 	s.Folders = folderStatuses(in.sources, s.Sets, next)
 	s.Storage = storage(in.backupDir, s.Sets, s.Folders)
-	s.Keys = keysSummary(p.Config, s.Sets, keys, in.yubiKeyConnected)
+	s.Keys = keysSummary(p.Config, s.Sets, keys, in.yubiKeyConnected, p.Now)
 	s.Retention = plan.RetentionPreview(p.Config, s.Sets, in.sources, next, p.Now)
 
 	s.Problems, s.Notes = problems(p, in, &s)
@@ -309,7 +309,7 @@ func storage(backupDir string, infos []catalog.SetInfo, folders []FolderStatus) 
 	return st
 }
 
-func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, connected *bool) KeysSummary {
+func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, connected *bool, now time.Time) KeysSummary {
 	k := KeysSummary{YubiKeyConnected: connected}
 	for _, info := range infos {
 		if info.Header != nil && info.Header.KeySet.AuthMode.UsesYubiKey() {
@@ -317,7 +317,7 @@ func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, co
 			break
 		}
 	}
-	ks := catalog.CurrentKeySet(infos)
+	ks := catalog.CurrentKeySet(infos, now)
 	if ks == nil {
 		return k
 	}

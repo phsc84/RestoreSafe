@@ -10,6 +10,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/job"
+	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
 // problems returns the errors and warnings of the snapshot, the most urgent
@@ -66,6 +67,9 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 		}
 	}
 	problems = append(problems, incompleteNewest(s.Folders, s.Sets)...)
+	for _, info := range plan.FutureDated(s.Sets, p.Now) {
+		problems = append(problems, Problem{Code: interact.CodeSetFutureDate, Status: interact.StatusWarn, Folder: info.Entry.DirectoryName, Set: info.Entry, Detail: problem.Format("%v", plan.FutureDatedError(info))})
+	}
 	if st := s.Storage; st.Known && st.FullEstimate > st.FreeBytes {
 		problems = append(problems, Problem{Code: interact.CodeSpaceLow, Status: interact.StatusWarn, Path: in.backupDir, Bytes: st.FullEstimate})
 	}

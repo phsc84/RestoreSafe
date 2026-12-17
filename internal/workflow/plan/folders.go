@@ -63,11 +63,12 @@ func planFolder(cfg *config.Config, infos []catalog.SetInfo, directory string, k
 		return full("differential backups disabled in config.yaml")
 	}
 
-	// infos are sorted newest first, so the first complete full is the base.
+	// infos are sorted newest first, so the first complete full is the base;
+	// one dated in the future is passed over (core spec 6.1.1).
 	var base *catalog.SetInfo
 	for i := range infos {
 		info := &infos[i]
-		if info.Entry.DirectoryName == directory && !info.Entry.IsDiff() && info.Complete() {
+		if info.Entry.DirectoryName == directory && !info.Entry.IsDiff() && info.Complete() && !info.InFuture(now) {
 			base = info
 			break
 		}

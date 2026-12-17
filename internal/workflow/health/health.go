@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -110,7 +111,7 @@ type inventory struct {
 	legacy, temps []string
 }
 
-func inspect(cfg *config.Config, exeDir, configPath string) inspection {
+func inspect(cfg *config.Config, exeDir, configPath string, now time.Time) inspection {
 	in := inspection{
 		configPath: problem.Path(configPath),
 		backupDir:  fsx.ResolveDir(cfg.BackupDirectory, exeDir),
@@ -127,7 +128,7 @@ func inspect(cfg *config.Config, exeDir, configPath string) inspection {
 	in.yubiKeyConnected = connected
 
 	in.inventory = scanInventory(in.backupDir)
-	in.items = append(in.items, inventoryItems(cfg, in.inventory)...)
+	in.items = append(in.items, inventoryItems(cfg, in.inventory, now)...)
 	return in
 }
 
@@ -346,7 +347,7 @@ func scanInventory(backupDir string) inventory {
 	return inv
 }
 
-func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
+func inventoryItems(cfg *config.Config, inv inventory, now time.Time) []healthItem {
 	if inv.err != nil {
 		if errors.Is(inv.err, os.ErrNotExist) {
 			return []healthItem{{
@@ -374,7 +375,7 @@ func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
 			Scope:    healthScopeBackupInventory,
 			Detail:   "No backup sets found. Check backup directory or create a new backup run.",
 		})
-		return append(items, checkKeyHealth(cfg, inv.infos)...)
+		return append(items, checkKeyHealth(cfg, inv.infos, now)...)
 	}
 
 	items = append(items, healthItem{
@@ -383,7 +384,7 @@ func inventoryItems(cfg *config.Config, inv inventory) []healthItem {
 		Detail:   fmt.Sprintf("Found %d backup set(s)", len(inv.infos)),
 	})
 	items = append(items, buildBackupInventoryIssueItems(inv.infos)...)
-	return append(items, checkKeyHealth(cfg, inv.infos)...)
+	return append(items, checkKeyHealth(cfg, inv.infos, now)...)
 }
 
 // legacyAndTempItems warn about RestoreSafe 1.x backups (which 2.0 cannot
@@ -466,8 +467,8 @@ func baseMissingDetail(info catalog.SetInfo) string {
 
 // checkKeyHealth summarizes the current keys and whether the configuration
 // requires new keys at the next backup.
-func checkKeyHealth(cfg *config.Config, infos []catalog.SetInfo) []healthItem {
-	ks := catalog.CurrentKeySet(infos)
+func checkKeyHealth(cfg *config.Config, infos []catalog.SetInfo, now time.Time) []healthItem {
+	ks := catalog.CurrentKeySet(infos, now)
 	if ks == nil {
 		return []healthItem{{
 			Severity: healthOK,

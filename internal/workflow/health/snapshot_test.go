@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -148,7 +149,7 @@ func TestKeysSummaryFindsYubiKeysAlsoInOlderBackups(t *testing.T) {
 		{"only an incomplete YubiKey set", []catalog.SetInfo{set(config.AuthModeYubiKey, false)}, false, false, true},
 		{"no backups", nil, false, false, false},
 	} {
-		k := keysSummary(&config.Config{}, tc.infos, plan.Keys{}, nil)
+		k := keysSummary(&config.Config{}, tc.infos, plan.Keys{}, nil, time.Now())
 		if k.Exists != tc.exists || k.YubiKey != tc.yubiKey || k.YubiKeyInBackups != tc.inBackup {
 			t.Errorf("%s: %+v", tc.name, k)
 		}
@@ -237,7 +238,7 @@ func TestEveryWarningAndErrorItemHasACode(t *testing.T) {
 		t.Run(string(c), func(t *testing.T) {
 			t.Parallel()
 			sc := scenario.Build(t, c)
-			for _, item := range inspect(sc.Config, "", sc.ConfigPath).items {
+			for _, item := range inspect(sc.Config, "", sc.ConfigPath, time.Now()).items {
 				if item.Severity != healthOK && item.Code == "" {
 					t.Fatalf("a finding without a code: %+v", item)
 				}
@@ -348,4 +349,37 @@ func TestBaseMissingNextBackupIsFull(t *testing.T) {
 		}
 	}
 	t.Fatalf("no folder Docs in %+v", s.Folders)
+}
+
+// Core spec 6.1.1 (SF-2): backups dated more than a day after the clock are
+// reported, give no keys and no base; 23 hours count as usual.
+func TestSnapshotReportsBackupsDatedInTheFuture(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+
+	sc.Now = time.Now().Add(-48 * time.Hour)
+	s := snapshotOf(t, sc)
+	var future []Problem
+	for _, p := range s.Problems {
+		if p.Code == interact.CodeSetFutureDate {
+			future = append(future, p)
+		}
+	}
+	if len(future) != 2 || future[0].Status != interact.StatusWarn || future[0].Set == (naming.BackupEntry{}) || !strings.Contains(future[0].Detail, "in the future") {
+		t.Fatalf("expected SET_FUTURE_DATE for both sets, got %+v", s.Problems)
+	}
+	if s.Keys.Exists {
+		t.Fatalf("a set in the future gives no keys: %+v", s.Keys)
+	}
+	for _, f := range s.Folders {
+		if f.Next == nil || f.Next.IsDiff() {
+			t.Fatalf("%s: a full in the future is no base: %+v", f.BackupName, f.Next)
+		}
+	}
+
+	sc.Now = time.Now().Add(-23 * time.Hour)
+	s = snapshotOf(t, sc)
+	if slices.Contains(codes(s.Problems), interact.CodeSetFutureDate) || !s.Keys.Exists {
+		t.Fatalf("23 hours ahead counts as usual: %v, %+v", codes(s.Problems), s.Keys)
+	}
 }

@@ -197,7 +197,7 @@ func problemLines(s *health.Snapshot, cfg *config.Config, now time.Time) []InfoL
 	openDir := &Button{Text: buttonOpenBackupDir, Action: ActionOpenBackupDir, Enabled: true}
 	for _, p := range s.Problems {
 		switch p.Code {
-		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest, interact.CodeVerifyFailed:
+		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest, interact.CodeVerifyFailed, interact.CodeSetFutureDate:
 			h := problemHero(p, s, cfg, now, Button{})
 			line := InfoLine{Text: h.Title + ". " + h.Line, Tone: ToneWarning, Glyph: GlyphWarning}
 			if p.Status == interact.StatusError {

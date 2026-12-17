@@ -358,8 +358,6 @@ After the credentials are entered, the base is opened and its manifest is decryp
 
 #### 6.1.1 Sets dated in the future
 
-**Not built yet: SF-2.**
-
 `created_utc` is plaintext (4.6) and the clock that wrote it may have been wrong. A set whose `created_utc` lies more than 24 hours after the current time:
 
 - is not used as the source of the current key set, nor as a base;

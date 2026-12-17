@@ -110,7 +110,7 @@ func (a *app) testYubiKey() {
 	}
 	var ks *container.KeySet
 	if a.snapshot != nil {
-		ks = catalog.CurrentKeySet(a.snapshot.Sets)
+		ks = catalog.CurrentKeySet(a.snapshot.Sets, time.Now())
 	}
 	a.yk.testing = true
 	a.refreshShell()

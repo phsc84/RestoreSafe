@@ -36,6 +36,7 @@ const (
 	CodeIncompleteNewest     Code = "INCOMPLETE_NEWEST"
 	CodeBaseMissing          Code = "BASE_MISSING"
 	CodeSetIncomplete        Code = "SET_INCOMPLETE"
+	CodeSetFutureDate        Code = "SET_FUTURE_DATE" // dated more than a day after the clock
 	CodeSpaceInsufficient    Code = "SPACE_INSUFFICIENT"
 	CodeSpaceEstimateOnly    Code = "SPACE_ESTIMATE_ONLY"
 	CodePartLimit            Code = "PART_LIMIT"

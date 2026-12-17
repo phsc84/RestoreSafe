@@ -74,6 +74,18 @@ type SetInfo struct {
 // Complete reports whether the set passed every structural check.
 func (s SetInfo) Complete() bool { return s.Err == nil && s.Header != nil }
 
+// FutureMargin is how far a set may be dated after the current time before
+// it counts as dated in the future (core spec 6.1.1): it absorbs time zones
+// and small clock errors.
+const FutureMargin = 24 * time.Hour
+
+// InFuture reports whether the set is dated more than FutureMargin after now:
+// the clock that wrote it was wrong. Such a set is neither the source of the
+// keys nor a base, and retention neither ranks nor deletes it.
+func (s SetInfo) InFuture(now time.Time) bool {
+	return s.Header != nil && s.Created().After(now.Add(FutureMargin))
+}
+
 // Created returns the creation time from the header, or the zero time.
 func (s SetInfo) Created() time.Time {
 	if s.Header == nil {
@@ -189,11 +201,12 @@ func KeySetMismatch(cfg *config.Config, ks *container.KeySet) string {
 	return ""
 }
 
-// CurrentKeySet returns the key set of the newest complete set, or nil when
-// the backup directory holds no complete RestoreSafe 2 backup. infos must be
-// sorted newest first (as returned by Inventory).
-func CurrentKeySet(infos []SetInfo) *container.KeySet {
-	if src := KeySource(infos); src != nil {
+// CurrentKeySet returns the key set of the newest complete set that isn't
+// dated in the future, or nil when the backup directory holds no such
+// RestoreSafe 2 backup. infos must be sorted newest first (as returned by
+// Inventory).
+func CurrentKeySet(infos []SetInfo, now time.Time) *container.KeySet {
+	if src := KeySource(infos, now); src != nil {
 		ks := src.Header.KeySet
 		return &ks
 	}
@@ -201,9 +214,9 @@ func CurrentKeySet(infos []SetInfo) *container.KeySet {
 }
 
 // KeySource returns the set CurrentKeySet reads the key set from, or nil.
-func KeySource(infos []SetInfo) *SetInfo {
+func KeySource(infos []SetInfo, now time.Time) *SetInfo {
 	for i := range infos {
-		if infos[i].Complete() {
+		if infos[i].Complete() && !infos[i].InFuture(now) {
 			return &infos[i]
 		}
 	}

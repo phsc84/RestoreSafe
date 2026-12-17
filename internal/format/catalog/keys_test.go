@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/container"
@@ -50,10 +51,10 @@ func TestCurrentKeySetIsTheNewestCompleteSet(t *testing.T) {
 		{Err: errors.New("damaged")},
 		{Header: older},
 	}
-	if ks := CurrentKeySet(infos); ks == nil || ks.ID != "older" {
+	if ks := CurrentKeySet(infos, time.Now()); ks == nil || ks.ID != "older" {
 		t.Fatalf("expected the newest complete set's keys, got %+v", ks)
 	}
-	if CurrentKeySet(infos[:1]) != nil {
+	if CurrentKeySet(infos[:1], time.Now()) != nil {
 		t.Fatal("no complete set: no current keys")
 	}
 }
@@ -87,5 +88,30 @@ func TestCollectPartsReportsAnUnreadableDirectory(t *testing.T) {
 	}
 	if parts, err := CollectParts(t.TempDir(), entry); err != nil || len(parts) != 0 {
 		t.Fatalf("an empty directory: %v, %v", parts, err)
+	}
+}
+
+// Core spec 6.1.1 (SF-2).
+func TestCurrentKeySetPassesOverASetDatedInTheFuture(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+	at := func(id string, created time.Time) SetInfo {
+		return SetInfo{Header: &container.Header{CreatedUTC: created.Format(time.RFC3339Nano), KeySet: container.KeySet{ID: id}}}
+	}
+	ahead := at("ahead", now.Add(48*time.Hour))
+	soon := at("soon", now.Add(23*time.Hour))
+	older := at("older", now.Add(-time.Hour))
+	if !ahead.InFuture(now) || soon.InFuture(now) || older.InFuture(now) || (SetInfo{}).InFuture(now) {
+		t.Fatal("only a set more than 24 hours ahead is in the future")
+	}
+	if ks := CurrentKeySet([]SetInfo{ahead, older}, now); ks == nil || ks.ID != "older" {
+		t.Fatalf("got %+v, want the keys of the older set", ks)
+	}
+	if src := KeySource([]SetInfo{soon, older}, now); src == nil || src.Header.KeySet.ID != "soon" {
+		t.Fatalf("a set 23 hours ahead must count as usual, got %+v", src)
+	}
+	if CurrentKeySet([]SetInfo{ahead}, now) != nil {
+		t.Fatal("only a set in the future: no current keys")
 	}
 }
