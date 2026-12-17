@@ -360,8 +360,12 @@ func (b *tarBuilder) skipFile(rel string, err error, headerWritten bool) {
 // (not "newer than") makes the check immune to clock changes; the NTFS change
 // time is updated on every write and attribute change and cannot be reset by
 // ordinary programs, so a tool that restores the last-write time is caught.
+// FAT and exFAT have no change time (0): there, the creation time and the
+// attributes catch what it would, such as a file that only became hidden or
+// read-only (core spec D6).
 func unchanged(base *manifest.Entry, size int64, meta basicInfo) bool {
-	return base.Size == size && base.ModTime == meta.ModTime && base.ChangeTime == meta.ChangeTime
+	return base.Size == size && base.ModTime == meta.ModTime && base.ChangeTime == meta.ChangeTime &&
+		base.CreationTime == meta.CreationTime && base.Attributes == meta.Attributes
 }
 
 // fromBase returns a differential entry that refers to the full backup's

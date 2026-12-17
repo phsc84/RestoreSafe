@@ -30,7 +30,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-5 | P2 | A restore checks the destination's file system | Medium | Open |
 | SF-6 | P2 | A verification result belongs to one set, not to a name | Small | Open |
 | SF-7 | P3 | Folders that overlap | Small | Open |
-| SF-8 | P3 | Creation time and attributes count as a change | Small | Open |
+| SF-8 | P3 | Creation time and attributes count as a change | Small | Done |
 | SF-9 | P3 | A differential restore checks its references first | Small | Open |
 | SF-10 | P3 | Retention deletes a chain's full backup last, whatever the clock said | Small | Done |
 | SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Open |

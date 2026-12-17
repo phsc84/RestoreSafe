@@ -131,3 +131,26 @@ func TestDifferentialKeepsOlderVersionOfLockedChangedFile(t *testing.T) {
 		t.Fatalf("unexpected report: stale=%v stats=%+v footer=%+v", stale, stats, m.Footer)
 	}
 }
+
+// Core spec D6 (SF-8): on FAT and exFAT, without a change time (0), a file
+// whose creation time or attributes changed is stored again.
+func TestUnchangedComparesCreationTimeAndAttributes(t *testing.T) {
+	t.Parallel()
+
+	base := &manifest.Entry{Size: 10, ModTime: 1000, ChangeTime: 0, CreationTime: 500, Attributes: 0}
+	same := basicInfo{ModTime: 1000, ChangeTime: 0, CreationTime: 500, Attributes: 0}
+	if !unchanged(base, 10, same) {
+		t.Fatal("equal metadata must count as unchanged")
+	}
+	hidden := same
+	hidden.Attributes = manifest.AttrHidden
+	readOnly := same
+	readOnly.Attributes = manifest.AttrReadOnly
+	created := same
+	created.CreationTime = 600
+	for name, meta := range map[string]basicInfo{"hidden": hidden, "read-only": readOnly, "creation time": created} {
+		if unchanged(base, 10, meta) {
+			t.Errorf("%s changed: must be stored again", name)
+		}
+	}
+}
