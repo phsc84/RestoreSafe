@@ -447,7 +447,7 @@ Every entry that is not recorded is counted per kind, and its path is written to
 
 A file is unreadable when it cannot be opened (e.g. locked by another process, access denied), a read fails, or it changes while it is being copied. A directory is unreadable when it cannot be listed.
 
-"Changes while it is being copied": the size, last-write time and change time are read from the open handle (`GetFileInformationByHandleEx`) before the first byte is copied and again after the last; any difference makes the file unreadable. The manifest records the values read **before** the copy, so if a change slips between the two reads unnoticed (a write within the time resolution), the next differential still sees new metadata and stores the file again. **(not built yet: SF-4)**
+"Changes while it is being copied": the size, last-write time and change time are read from the open handle (`GetFileInformationByHandleEx`) before the first byte is copied and again after the last; any difference makes the file unreadable. The manifest records the values read **before** the copy, so if a change slips between the two reads unnoticed (a write within the time resolution), the next differential still sees new metadata and stores the file again.
 
 A file or directory deleted while the backup is running is not unreadable: it is simply not part of the backup, like a file deleted before the backup started. The count is logged per directory; this applies to both settings, so temporary files vanishing mid-run never abort a backup.
 

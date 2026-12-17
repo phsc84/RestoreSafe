@@ -465,6 +465,11 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 	if n, _ := f.Read(probe[:]); n > 0 {
 		return manifest.Entry{}, newUnreadable(path, errors.New("it grew while it was backed up"), true)
 	}
+	// A program that rewrites the file in place while it is copied leaves a
+	// mixture of old and new content of the same size (core spec 6.5).
+	if err := checkUnchangedWhileCopied(f, size, meta); err != nil {
+		return manifest.Entry{}, newUnreadable(path, err, true)
+	}
 
 	return manifest.Entry{
 		Path:         rel,
@@ -478,6 +483,28 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 		Origin:       b.origin,
 		Offset:       &offset,
 	}, nil
+}
+
+// errChangedWhileCopied is why a file that changed during its copy isn't
+// backed up.
+var errChangedWhileCopied = errors.New("it changed while it was backed up")
+
+// checkUnchangedWhileCopied reads the size, the last-write time and the
+// change time of the open file f again and compares them with size and
+// before, read before the first byte was copied.
+func checkUnchangedWhileCopied(f *os.File, size int64, before basicInfo) error {
+	after, err := basicInfoFromHandle(windows.Handle(f.Fd()))
+	if err != nil {
+		return err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if fi.Size() != size || after.ModTime != before.ModTime || after.ChangeTime != before.ChangeTime {
+		return errChangedWhileCopied
+	}
+	return nil
 }
 
 type zeroReader struct{}

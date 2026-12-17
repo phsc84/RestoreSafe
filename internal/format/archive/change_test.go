@@ -3,10 +3,12 @@ package archive
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 )
@@ -129,5 +131,75 @@ func TestBuildTarCountsAFolderThatVanishes(t *testing.T) {
 	})
 	if stats.Vanished != 1 || stats.Skipped != 0 || entryOf(m, "b/c.txt") != nil || entryOf(m, "a.txt") == nil {
 		t.Fatalf("the vanished folder: stats %+v, entries %+v", stats, m.Entries)
+	}
+}
+
+// rewriteInPlace writes new content of the same size into path, as a program
+// that saves a file in place does. It waits for the clock to tick first:
+// Windows stamps file times with the time of the last tick, and the times
+// read before the copy must be older.
+func rewriteInPlace(t *testing.T) func(path string) {
+	return func(path string) {
+		time.Sleep(50 * time.Millisecond)
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteAt([]byte(strings.Repeat("y", 4096)), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Core spec 6.5 (SF-4): a file rewritten in place, at the same size, while
+// it is copied is unreadable: listed with on_unreadable_file: skip.
+func TestBuildTarFileRewrittenWhileRead(t *testing.T) {
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "db.bin"), []byte(strings.Repeat("x", 4096)))
+	mustWrite(t, filepath.Join(src, "z-after.txt"), []byte("after"))
+	m, stats, dest := buildWithHook(t, src, "db.bin", &testHookCopy, rewriteInPlace(t))
+
+	e := entryOf(m, "db.bin")
+	if e == nil || e.Type != manifest.TypeSkipped || !e.Void || !strings.Contains(e.Reason, "changed while it was backed up") || stats.Skipped != 1 {
+		t.Fatalf("a file rewritten during the copy is skipped with a void TAR entry: %+v, stats %+v", e, stats)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dest, "z-after.txt")); string(data) != "after" {
+		t.Fatalf("the file after the void entry restored as %q", data)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "db.bin")); !os.IsNotExist(err) {
+		t.Fatal("the skipped file must not be restored")
+	}
+}
+
+// ... and refused with on_unreadable_file: fail.
+func TestBuildTarRefusesAFileRewrittenWhileRead(t *testing.T) {
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "db.bin"), []byte(strings.Repeat("x", 4096)))
+	rewrite := rewriteInPlace(t)
+	testHookCopy = func(path string) { rewrite(path) }
+	t.Cleanup(func() { testHookCopy = nil })
+
+	mb := manifest.NewBuilder(manifest.Header{SetType: manifest.SetTypeFull, ChainID: "ABC123", DirectoryName: "src", SourcePath: src})
+	err := BuildTar(context.Background(), io.Discard, BuildOptions{SourceDir: src}, mb)
+	if err == nil || !strings.Contains(err.Error(), "changed while it was backed up") || !strings.Contains(err.Error(), "db.bin") {
+		t.Fatalf("expected the backup to stop, got %v", err)
+	}
+}
+
+// A file that only is read keeps its times: it is backed up as usual.
+func TestBuildTarKeepsAFileReadByAnotherProgram(t *testing.T) {
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "doc.txt"), []byte("content"))
+	m, _, dest := buildWithHook(t, src, "doc.txt", &testHookCopy, func(path string) {
+		if _, err := os.ReadFile(path); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if e := entryOf(m, "doc.txt"); e == nil || e.Type != manifest.TypeFile {
+		t.Fatalf("a file only read is backed up: %+v", e)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dest, "doc.txt")); string(data) != "content" {
+		t.Fatalf("restored as %q", data)
 	}
 }
