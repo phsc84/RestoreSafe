@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Dependencies
+- `golang.org/x/crypto` 0.62.0 (was 0.61.0).
+
 ## [2.2.0] - 2026-12-13
 
 ### Security

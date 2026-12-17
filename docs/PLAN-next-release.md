@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; nothing started |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17 |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -40,7 +40,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Open |
-| SF-20 | P2 | Every dependency and tool up to date | Small | Open |
+| SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
 
