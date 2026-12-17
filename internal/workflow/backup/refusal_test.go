@@ -116,7 +116,7 @@ func TestAskAfterYubiKeyRefusal(t *testing.T) {
 	var log *logging.Logger
 	ask := func(keys plan.Keys, err error) (*interacttest.Script, interact.YubiKeyRefusalAnswer) {
 		ui := &interacttest.Script{Refusals: []interact.YubiKeyRefusalAnswer{interact.RefusalNewKeys}}
-		return ui, askAfterYubiKeyRefusal(ui, keys, err, log)
+		return ui, askAfterYubiKeyRefusal(ui, keys, err, 1, log)
 	}
 
 	if ui, a := ask(plan.Keys{Existing: ks}, errors.New("disk full")); a != interact.RefusalCancel || len(refusals(ui)) != 0 {
@@ -135,5 +135,21 @@ func TestAskAfterYubiKeyRefusal(t *testing.T) {
 	}
 	if ui, _ := ask(plan.Keys{Existing: ks}, errRefused); len(refusals(ui)) != 1 || !refusals(ui)[0].RecoveryCode {
 		t.Fatalf("refusals=%+v, want the recovery code", refusals(ui))
+	}
+}
+
+// GUI spec CR-5 (SF-11): the question counts the refusals in a row.
+func TestRunCountsTheRefusalsInARow(t *testing.T) {
+	env := newPreviewEnv(t, 0, 0)
+	env.writeLargeFull(t, "AAA001", "2026-09-01")
+	stubUnlock(t, env.master, errRefused, errRefused)
+
+	ui, err := runWithAnswers(t, env, []interact.BackupStart{interact.BackupAsPlanned}, interact.RefusalRetry, interact.RefusalRetry)
+	if err != nil {
+		t.Fatalf("backup after trying twice: %v", err)
+	}
+	qs := refusals(ui)
+	if len(qs) != 2 || qs[0].Refusals != 1 || qs[1].Refusals != 2 {
+		t.Fatalf("refusal questions %+v, want counts 1 and 2", qs)
 	}
 }

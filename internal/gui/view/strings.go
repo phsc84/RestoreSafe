@@ -321,6 +321,7 @@ const (
 	refusedHint          = "If you cancelled the Windows Security prompt, try again. If Windows said the security key doesn't look familiar, this YubiKey was reset or is a different one: it can never unlock these keys again. Create new keys, and every folder gets a full backup."
 	refusedRecovery      = "Your older backups keep opening with your recovery code."
 	refusedNoRecovery    = "These keys have no recovery code: if this YubiKey was reset, your older backups can't be opened any more."
+	refusedPINs          = "Each wrong PIN counts. After 8 the YubiKey locks its PIN, and only a reset unlocks it, which makes these keys unusable."
 	memoryShortTitle     = "Not enough memory to open the keys"
 	memoryShort          = "Opening these keys needs %s of memory, but Windows can provide only %s right now (memory and page file). Close other programs and try again."
 	memorySlowTitle      = "Opening the keys can take very long"

@@ -129,3 +129,18 @@ func TestYubiKeyRefusalDialog(t *testing.T) {
 	}
 	checkWriting(t, d)
 }
+
+// GUI spec CR-5 (SF-11): from the second refusal in a row on, the dialog
+// warns that wrong PINs lock the YubiKey.
+func TestYubiKeyRefusalDialogWarnsAboutWrongPINs(t *testing.T) {
+	t.Parallel()
+	const warning = "Each wrong PIN counts. After 8 the YubiKey locks its PIN, and only a reset unlocks it, which makes these keys unusable."
+	if d := YubiKeyRefusalDialogOf(interact.YubiKeyRefusal{Refusals: 1}); d.Error != "" {
+		t.Fatalf("the first refusal: %q", d.Error)
+	}
+	for _, n := range []int{2, 3} {
+		if d := YubiKeyRefusalDialogOf(interact.YubiKeyRefusal{Refusals: n}); d.Error != warning {
+			t.Fatalf("refusal %d: %q", n, d.Error)
+		}
+	}
+}

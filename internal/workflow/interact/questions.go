@@ -71,6 +71,10 @@ type YubiKeyRefusal struct {
 	// RecoveryCode is set when the keys have a recovery code: it keeps
 	// opening the backups made with them.
 	RecoveryCode bool
+	// Refusals counts the refusals in a row, this one included: 1 the first
+	// time. From the second on, the question warns that wrong PINs lock the
+	// YubiKey (GUI spec CR-5).
+	Refusals int
 }
 
 // YubiKeyRefusalAnswer is the answer to a YubiKeyRefusal.

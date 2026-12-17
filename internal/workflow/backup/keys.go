@@ -87,14 +87,15 @@ const yubiKeyRefusedReason = "Your YubiKey didn't unlock the current keys"
 // failed with err. Only a YubiKey that didn't unlock them is asked about: a
 // YubiKey that was reset or is another one can never unlock them again, and
 // new keys are the way on. Any other failure, or a cancelled question,
-// answers RefusalCancel, and the backup ends with err.
-func askAfterYubiKeyRefusal(u interact.UI, keys plan.Keys, err error, log *logging.Logger) interact.YubiKeyRefusalAnswer {
+// answers RefusalCancel, and the backup ends with err. refusals counts the
+// refusals in a row, this one included.
+func askAfterYubiKeyRefusal(u interact.UI, keys plan.Keys, err error, refusals int, log *logging.Logger) interact.YubiKeyRefusalAnswer {
 	var yk *unlock.YubiKeyError
 	if keys.Existing == nil || !errors.As(err, &yk) {
 		return interact.RefusalCancel
 	}
 	log.Warn("%v", err)
-	answer, qerr := u.YubiKeyRefused(interact.YubiKeyRefusal{RecoveryCode: keys.Existing.HasSlotType(container.SlotRecovery)})
+	answer, qerr := u.YubiKeyRefused(interact.YubiKeyRefusal{RecoveryCode: keys.Existing.HasSlotType(container.SlotRecovery), Refusals: refusals})
 	if qerr != nil {
 		return interact.RefusalCancel
 	}

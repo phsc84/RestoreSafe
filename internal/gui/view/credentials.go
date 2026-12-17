@@ -102,6 +102,11 @@ func YubiKeyRefusalDialogOf(q interact.YubiKeyRefusal) CredentialDialog {
 	if q.RecoveryCode {
 		d.Note = refusedRecovery
 	}
+	// RestoreSafe can't tell a wrong PIN from a cancel (YK-7): it warns from
+	// the second refusal in a row on, instead of counting PINs (CR-5).
+	if q.Refusals >= 2 {
+		d.Error = refusedPINs
+	}
 	return d
 }
 

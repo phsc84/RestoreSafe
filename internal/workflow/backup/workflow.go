@@ -85,6 +85,8 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	var keySet *container.KeySet
 	var master []byte
+	// refusals counts the YubiKey refusals in a row (GUI spec CR-5).
+	refusals := 0
 	for {
 		if !start {
 			log.Info("Backup cancelled by user before start")
@@ -95,11 +97,13 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 		if err == nil {
 			break
 		}
-		answer := askAfterYubiKeyRefusal(u, keys, err, log)
+		refusals++
+		answer := askAfterYubiKeyRefusal(u, keys, err, refusals, log)
 		switch answer {
 		case interact.RefusalRetry:
 			continue
 		case interact.RefusalNewKeys:
+			refusals = 0
 			keys, plans, start, err = choosePlan(u, cfg, backupDir, sources, infos, yubiKeyRefusedReason)
 			if err != nil {
 				return err
