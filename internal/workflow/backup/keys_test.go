@@ -148,7 +148,9 @@ func TestEnrollKeySetRequiresConnectedYubiKey(t *testing.T) {
 }
 
 func TestObtainKeysReusesExistingKeySet(t *testing.T) {
-	ks, master := testutil.NewPasswordKeySet(t, []byte("pw"))
+	env := newRetentionEnv(t)
+	source := env.writeFull(t, "Docs", "AAA001", "2026-09-01")
+	ks, master := env.ks, env.master
 	prev := unlockKeySetFn
 	t.Cleanup(func() { unlockKeySetFn = prev })
 	unlockKeySetFn = func(_ interact.UI, got *container.KeySet, opts unlock.Options, _ *logging.Logger) ([]byte, error) {
@@ -158,7 +160,7 @@ func TestObtainKeysReusesExistingKeySet(t *testing.T) {
 		return append([]byte(nil), master...), nil
 	}
 
-	gotKS, gotMaster, err := obtainKeys(&interacttest.Script{}, &config.Config{}, plan.Keys{Existing: ks}, nil)
+	gotKS, gotMaster, err := obtainKeys(&interacttest.Script{}, &config.Config{}, env.dir, plan.Keys{Existing: ks, Source: source}, nil)
 	if err != nil || gotKS.ID != ks.ID || !bytes.Equal(gotMaster, master) {
 		t.Fatalf("existing keys not reused: %v", err)
 	}

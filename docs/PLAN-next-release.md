@@ -23,7 +23,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 
 | Item | P | What | Size | Status |
 |---|---|---|---|---|
-| SF-1 | P2 | A backup proves the key set before it reuses it | Small | Open |
+| SF-1 | P2 | A backup proves the key set before it reuses it | Small | Done |
 | SF-2 | P2 | Backup sets dated in the future | Medium | Open |
 | SF-3 | P2 | A recovery code is checked as it is displayed | Small | Open |
 | SF-4 | P2 | A file that changes while it is copied | Small | Open |

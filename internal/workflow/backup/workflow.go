@@ -91,7 +91,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 			return nil
 		}
 		job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-		keySet, master, err = obtainKeys(u, cfg, keys, log)
+		keySet, master, err = obtainKeys(u, cfg, backupDir, keys, log)
 		if err == nil {
 			break
 		}

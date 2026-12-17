@@ -7,7 +7,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
@@ -33,10 +35,14 @@ const maxEnrollAttempts = 3
 
 // obtainKeys unlocks the planned key set or runs enrollment. The caller must
 // zero the returned master key.
-func obtainKeys(u interact.UI, cfg *config.Config, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
+func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
 	if keys.Existing != nil {
 		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{Action: "backup"}, log)
 		if err != nil {
+			return nil, nil, err
+		}
+		if err := proveKeySet(backupDir, keys.Source, master); err != nil {
+			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 		log.Info("Existing keys unlocked (%s).", keys.Existing.Summary())
@@ -44,6 +50,33 @@ func obtainKeys(u interact.UI, cfg *config.Config, keys plan.Keys, log *logging.
 	}
 	return enrollKeySet(u, cfg, log)
 }
+
+// proveKeySet authenticates the set the key set was read from with the
+// unlocked master key, before the key set is copied into a new set (core spec
+// 4.4.1, 6.3). The header is plaintext: someone who can write to the backup
+// directory could change a slot that the unlocked one doesn't prove, such as
+// the recovery slot, and every later backup would copy it.
+func proveKeySet(backupDir string, source naming.BackupEntry, master []byte) error {
+	set, err := catalog.OpenSet(backupDir, source)
+	if err != nil {
+		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
+	}
+	defer set.Close()
+	keys, err := set.SectionKeys(master)
+	if err != nil {
+		return err
+	}
+	defer keys.Zero()
+	if err := set.ProveKeySet(keys); err != nil {
+		if errors.Is(err, cryptox.ErrCorrupted) {
+			return problem.Errorf("The keys of the backup %s can't be used: its header was changed or doesn't belong to these keys. No backup was written.", source).WithRemedy(keySetRemedy)
+		}
+		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
+	}
+	return nil
+}
+
+const keySetRemedy = "Remove that backup from the backup directory, or choose New keys + full backup."
 
 // yubiKeyRefusedReason is why the plan after a YubiKey refusal creates new
 // keys.

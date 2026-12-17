@@ -193,10 +193,18 @@ func KeySetMismatch(cfg *config.Config, ks *container.KeySet) string {
 // the backup directory holds no complete RestoreSafe 2 backup. infos must be
 // sorted newest first (as returned by Inventory).
 func CurrentKeySet(infos []SetInfo) *container.KeySet {
-	for _, info := range infos {
-		if info.Complete() {
-			ks := info.Header.KeySet
-			return &ks
+	if src := KeySource(infos); src != nil {
+		ks := src.Header.KeySet
+		return &ks
+	}
+	return nil
+}
+
+// KeySource returns the set CurrentKeySet reads the key set from, or nil.
+func KeySource(infos []SetInfo) *SetInfo {
+	for i := range infos {
+		if infos[i].Complete() {
+			return &infos[i]
 		}
 	}
 	return nil
