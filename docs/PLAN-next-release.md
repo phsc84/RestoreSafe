@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17 |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are SF-17, SF-18, SF-21 and the owner tests; Part B not started |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -41,6 +41,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
 | SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
+| SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Open |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
 
@@ -135,6 +136,10 @@ Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with it
 **SF-19 (P2) Say how long a copied recovery code stays on the clipboard.** Evidence (owner, 2026-12-13): the code was gone when the owner wanted to paste it into the password manager. There is no time limit: it stays until the dialog closes, and **Continue** removes it ([dialogs.go](../internal/gui/dialogs.go), GUI 13.3). The note says so, but in the last line, in the same words before and after **Copy**. A code lost this way can't be shown again.
 Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Decided by the owner, 2026-12-13: only this line. No countdown, which would name a limit that doesn't exist, and no extra time after **Continue**, which would leave the code readable for other programs longer.
 Acceptance: a `gui/view` test for the text; GUI figure 9.3 and 13.3 and checklist row CR-2. **Owner:** copy, read, paste, **Continue**.
+
+**SF-21 (P3) A restore to a share that keeps no times or attributes.** Core 7.2. Evidence (found 2026-12-17, comparing the specs with the code as A.3 asks): `restoreFile` and `Finish` ([restore.go](../internal/format/archive/restore.go)) return the error of `setTimes` and `setAttributes`, so a destination that refuses them, such as some network shares, fails the restore; core 7.2 makes it a warning per file.
+Change: a failure to set times or attributes is logged as a warning per file (with a count in the result), not a failed restore; the content is still checked.
+Acceptance: a test with a faked failure of `setTimes`: the restore completes with a warning naming the file. **Owner:** a restore to the NAS.
 
 **SF-20 (P2) Every dependency and tool up to date.** Evidence (`go list -m -u all`, 2026-12-13): `golang.org/x/vuln` (govulncheck) 1.10.0, 1.11.0 is out; `golang.org/x/tools` (deadcode) 0.53.0, 0.54.0 is out; with them `x/exp/typeparams` and `x/telemetry`. Current: Go 1.27.5, `yaml/v4`, `x/crypto`, `x/sys`, staticcheck, goversioninfo, and the major versions of the GitHub actions.
 Change: `go get -u ./...`, `go get tool`, `go mod tidy` (GUIDE-development section 9), and fix what the new tools report. Once more right before the release, with the Go version and the GitHub actions, since more updates will be out by then.
