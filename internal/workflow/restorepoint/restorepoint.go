@@ -80,6 +80,9 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 		if err := checkBaseLink(set.Header, base.Header, baseSum); err != nil {
 			return nil, err
 		}
+		if err := archive.CheckBaseReferences(m, baseManifest); err != nil {
+			return nil, err
+		}
 	}
 
 	r := archive.NewRestorer(m, destDir, rd.verifyOnly)

@@ -343,6 +343,28 @@ func StaleFiles(m *manifest.Manifest) []string {
 	return out
 }
 
+// CheckBaseReferences checks, before anything is written, that every file
+// the differential's target takes from the full backup (origin "F", stale
+// ones included) is there with the same size and checksum, with content in
+// the full backup's data and not void (core spec 7.5 step 1). Otherwise
+// Finish would find it missing only after the full backup's data was read.
+func CheckBaseReferences(target, base *manifest.Manifest) error {
+	byPath := make(map[string]*manifest.Entry, len(base.Entries))
+	for i := range base.Entries {
+		byPath[base.Entries[i].Path] = &base.Entries[i]
+	}
+	for _, e := range target.Entries {
+		if e.Type != manifest.TypeFile || e.Origin != manifest.OriginFull {
+			continue
+		}
+		b, ok := byPath[e.Path]
+		if !ok || b.Type != manifest.TypeFile || b.Size != e.Size || b.Hash != e.Hash || !b.HasContentInSet() || b.Void {
+			return problem.Errorf("The differential takes %s from its full backup, which doesn't hold it as it should.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
+		}
+	}
+	return nil
+}
+
 // DecideFromBase returns the Decide function for the full backup's data
 // section when restoring a differential: only files the target takes from the
 // full backup (origin "F", including stale files) are extracted and checked

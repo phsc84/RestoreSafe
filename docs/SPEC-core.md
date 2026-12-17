@@ -528,7 +528,7 @@ Binding of TAR entries to the manifest (7.4 and 7.5): a TAR entry is accepted on
 ### 7.5 Restoring a differential
 
 1. Decrypt the differential's manifest (target state). Decrypt the base's manifest; check `SHA-256(base manifest) == base_manifest_sha256`, that `chain_id`, `directory_name`, and `base_date` match the base header, and that both use the same key set. One unlock (7.3) opens both sets.
-   Before anything is written, every target entry with `o = "F"` (stale ones included) must have a base entry with the same path, `t:"f"`, the same `s` and `h`, content in the base's data section and no `v:1`. Any entry without one is a hard error naming it, so a broken pair fails in seconds instead of after the base's data section has been read. **(not built yet: SF-9)**
+   Before anything is written, every target entry with `o = "F"` (stale ones included) must have a base entry with the same path, `t:"f"`, the same `s` and `h`, content in the base's data section and no `v:1`. Any entry without one is a hard error naming it, so a broken pair fails in seconds instead of after the base's data section has been read.
 2. Create all directories listed in the target manifest.
 3. Stream the base's data section: extract only files whose target entry has `o = "F"`; skip everything else (superseded or deleted files are never written). For each extracted file, the hash must equal the target entry's `h`.
 4. Stream the differential's data section: extract every file with a target entry `o = "D"` and a matching hash; skip TAR entries marked `v:1`. Any other TAR entry is a hard error.

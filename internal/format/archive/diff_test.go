@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,5 +153,45 @@ func TestUnchangedComparesCreationTimeAndAttributes(t *testing.T) {
 		if unchanged(base, 10, meta) {
 			t.Errorf("%s changed: must be stored again", name)
 		}
+	}
+}
+
+// Core spec 7.5 step 1 (SF-9): every file a differential takes from its
+// full backup must be there, as it is in the target, before anything is
+// written.
+func TestCheckBaseReferencesFindsABrokenReference(t *testing.T) {
+	t.Parallel()
+
+	off := int64(0)
+	baseFile := manifest.Entry{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa", Offset: &off}
+	base := &manifest.Manifest{Entries: []manifest.Entry{{Path: "dir", Type: manifest.TypeDir}, baseFile}}
+	ref := manifest.Entry{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa", Origin: manifest.OriginFull}
+	own := manifest.Entry{Path: "b.txt", Type: manifest.TypeFile, Size: 1, Hash: "bb", Origin: manifest.OriginDiff, Offset: &off}
+	stale := ref
+	stale.Stale = true
+
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{ref, own}}, base); err != nil {
+		t.Fatalf("a sound reference: %v", err)
+	}
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{stale}}, base); err != nil {
+		t.Fatalf("a stale file refers to the full backup too: %v", err)
+	}
+	for name, mutate := range map[string]func(e *manifest.Entry){
+		"missing":        func(e *manifest.Entry) { e.Path = "other.txt" },
+		"another size":   func(e *manifest.Entry) { e.Size = 4 },
+		"another hash":   func(e *manifest.Entry) { e.Hash = "ab" },
+		"a folder there": func(e *manifest.Entry) { e.Path = "dir" },
+	} {
+		target := ref
+		mutate(&target)
+		err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{target}}, base)
+		if err == nil || !strings.Contains(err.Error(), target.Path) {
+			t.Errorf("%s: expected an error naming %s, got %v", name, target.Path, err)
+		}
+	}
+	noContent := *base
+	noContent.Entries = []manifest.Entry{{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa"}}
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{ref}}, &noContent); err == nil {
+		t.Error("a base entry without content in the full backup's data must be refused")
 	}
 }
