@@ -144,3 +144,18 @@ func TestYubiKeyRefusalDialogWarnsAboutWrongPINs(t *testing.T) {
 		}
 	}
 }
+
+// Core spec 6.6 (SF-12): the new password dialog has a hint for characters
+// that not every keyboard has; it names none, as the password is never shown
+// (GUI spec 13.1).
+func TestNewPasswordDialogHasTheKeyboardHint(t *testing.T) {
+	t.Parallel()
+	d := NewPasswordDialogOf(interact.NewPasswordQuestion{MinLength: 12, Attempt: interact.Attempt{N: 1, Left: 3}}, interact.KeyPlan{New: true, Password: true})
+	if d.NonASCII != "Your password has a character that not every keyboard has. Make sure you can type it on the PC you'll restore on." {
+		t.Fatalf("hint %q", d.NonASCII)
+	}
+	checkWriting(t, d)
+	if u := UnlockDialogOf(interact.SecretQuestion{}); u.NonASCII != "" {
+		t.Fatalf("the unlock dialog has no such hint: %q", u.NonASCII)
+	}
+}

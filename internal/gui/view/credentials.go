@@ -31,6 +31,9 @@ type CredentialDialog struct {
 	// button; nil for none. It is a secret: bytes, so that the caller can
 	// zero it after the dialog closed.
 	Code []byte
+	// NonASCII is shown as information under the fields while one of them
+	// holds a character outside printable ASCII (core spec 6.6); "" for none.
+	NonASCII string
 	// Copied is shown as information above the buttons once Copy put Code
 	// on the clipboard (GUI spec 13.3).
 	Copied string
@@ -123,14 +126,15 @@ func otherKeysNotice(k *interact.OtherKeys, a interact.Attempt) string {
 // NewPasswordDialogOf words the first step of creating keys (figure 9.2).
 func NewPasswordDialogOf(q interact.NewPasswordQuestion, keys interact.KeyPlan) CredentialDialog {
 	d := CredentialDialog{
-		Title:  createKeysTitle,
-		Intro:  newPasswordIntro,
-		Hint:   newPasswordHint,
-		Fields: []Field{{Label: fieldPassword, Masked: true}, {Label: fieldConfirmPassword, Masked: true}},
-		Error:  retryError(q.Attempt),
-		Note:   stepsLine(keys),
-		OK:     buttonNext,
-		Cancel: buttonCancel,
+		Title:    createKeysTitle,
+		Intro:    newPasswordIntro,
+		Hint:     newPasswordHint,
+		Fields:   []Field{{Label: fieldPassword, Masked: true}, {Label: fieldConfirmPassword, Masked: true}},
+		Error:    retryError(q.Attempt),
+		NonASCII: newPasswordNonASCII,
+		Note:     stepsLine(keys),
+		OK:       buttonNext,
+		Cancel:   buttonCancel,
 	}
 	if q.MinLength > 0 {
 		d.Hint = fmt.Sprintf(newPasswordHintN, q.MinLength)

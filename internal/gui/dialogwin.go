@@ -22,7 +22,9 @@ type dialogWindow struct {
 	// onCommand receives the clicks of the panel's buttons and links and
 	// IDCANCEL; defID returns the ID of the default button, 0 for none.
 	onCommand func(id uint16)
-	defID     func() uint16
+	// onEditChange receives EN_CHANGE of the panel's edit controls.
+	onEditChange func(id uint16)
+	defID        func() uint16
 	// onMessage sees the window's other messages first; handled stops
 	// the default handling.
 	onMessage func(msg uint32, wparam, lparam uintptr) (result uintptr, handled bool)
@@ -50,8 +52,11 @@ func newDialogWindow(t *widget.Theme, owner win32.HWND, class, title string) (*d
 	}
 	d.panel = panel
 	panel.OnCommand = func(id, code uint16) {
-		if code == win32.BN_CLICKED || code == 0 {
+		switch {
+		case code == win32.BN_CLICKED || code == 0:
 			d.command(id)
+		case code == win32.EN_CHANGE && d.onEditChange != nil:
+			d.onEditChange(id)
 		}
 	}
 	addWindow(hwnd, d)

@@ -163,3 +163,26 @@ func TestListViewStructSizes(t *testing.T) {
 		}
 	}
 }
+
+// Core spec 6.6 (SF-12): a character outside printable ASCII is found and
+// the field keeps its text.
+func TestHasNonASCII(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	edit, err := CreateWindow(0, "EDIT", "", ES_PASSWORD|ES_AUTOHSCROLL, 0, 0, 200, 24, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer DestroyWindow(edit)
+
+	for text, want := range map[string]bool{"": false, "plain ASCII ~!": false, "café": true, "tab\there": true, "😀": true} {
+		SetText(edit, text)
+		if got := HasNonASCII(edit); got != want {
+			t.Errorf("HasNonASCII(%q) = %v, want %v", text, got, want)
+		}
+		if Text(edit) != text {
+			t.Errorf("the field must keep %q", text)
+		}
+	}
+}

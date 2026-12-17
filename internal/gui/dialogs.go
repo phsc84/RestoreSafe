@@ -32,6 +32,8 @@ const (
 	idCredentialLink   = 471
 	idCredentialCopy   = 472
 	idCredentialCheck  = 473
+	// idCredentialField is the ID of the first field; the others follow.
+	idCredentialField = 480
 )
 
 // credentialDialog is the open credential dialog (GUI spec 9); the GUI shows
@@ -54,7 +56,10 @@ type credentialDialog struct {
 	copied uint32
 	// copiedLine is the text and icon of v.Copied, hidden until Copy.
 	copiedLine []win32.HWND
-	ok, open   bool
+	// nonASCIILine is the text and icon of v.NonASCII, shown while a field
+	// holds a character outside printable ASCII.
+	nonASCIILine []win32.HWND
+	ok, open     bool
 	// linked is set when the user chose the link.
 	linked bool
 	// invalid is set when OK found a field that isn't valid UTF-16.
@@ -101,6 +106,7 @@ func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswe
 	d := &credentialDialog{win: win, v: v, fields: v.Fields, open: true}
 	a.credential = d
 	win.onCommand = d.command
+	win.onEditChange = d.fieldChanged
 	win.defID = func() uint16 {
 		if d.checked() {
 			return idCredentialOK
@@ -143,9 +149,7 @@ func (d *credentialDialog) command(id uint16) {
 		if seq, err := win32.CopySecret(d.win.hwnd, d.v.Code); err == nil {
 			d.copied = seq
 			win32.SetText(d.copyButton, view.ButtonCopied)
-			for _, h := range d.copiedLine {
-				win32.SetVisible(h, true)
-			}
+			setVisible(d.copiedLine, true)
 		}
 	}
 }
@@ -172,6 +176,13 @@ func (d *credentialDialog) build() {
 		st.row(checkLineHeight, cell{hwnd: d.check, fill: true})
 	}
 	d.buildFields()
+	if v.NonASCII != "" {
+		// Its place is kept, so the dialog doesn't change its size while
+		// the user types (core spec 6.6). It names no character: the
+		// password is never shown (GUI spec 13.1).
+		st.gap(8)
+		d.nonASCIILine = d.hiddenInfoLine(v.NonASCII)
+	}
 	if v.Error != "" {
 		st.gap(8)
 		st.para(v.Error, widget.TextSmall, pal.Error, view.GlyphError)
@@ -189,14 +200,7 @@ func (d *credentialDialog) build() {
 		// Its place is kept from the start, so that the dialog doesn't
 		// change its size when Copy shows it.
 		st.gap(10)
-		color := toneColor(pal, view.ToneInfo)
-		c := st.text(v.Copied, widget.TextSmall, color)
-		c.icon = st.icon(view.GlyphInfo, color)
-		d.copiedLine = []win32.HWND{c.hwnd, c.icon}
-		for _, h := range d.copiedLine {
-			win32.SetVisible(h, false)
-		}
-		st.row(stackLineHeight, c)
+		d.copiedLine = d.hiddenInfoLine(v.Copied)
 	}
 
 	d.okButton = panel.PrimaryButton(v.OK, idCredentialOK)
@@ -207,6 +211,45 @@ func (d *credentialDialog) build() {
 	if v.Code != nil {
 		d.copyButton = panel.Button(view.ButtonCopy, idCredentialCopy)
 	}
+}
+
+// hiddenInfoLine adds a line of information that keeps its place while it is
+// hidden, and returns its text and icon to show it with setVisible.
+func (d *credentialDialog) hiddenInfoLine(text string) []win32.HWND {
+	st := d.st
+	color := toneColor(d.win.theme.Palette, view.ToneInfo)
+	c := st.text(text, widget.TextSmall, color)
+	c.icon = st.icon(view.GlyphInfo, color)
+	st.row(stackLineHeight, c)
+	line := []win32.HWND{c.hwnd, c.icon}
+	setVisible(line, false)
+	return line
+}
+
+// setVisible shows or hides the controls of a line.
+func setVisible(line []win32.HWND, visible bool) {
+	for _, h := range line {
+		if h != 0 {
+			win32.SetVisible(h, visible)
+		}
+	}
+}
+
+// fieldChanged shows the line about characters that not every keyboard has
+// while a field holds one (core spec 6.6). The fields are read into buffers
+// that are zeroed (win32.HasNonASCII), as on OK.
+func (d *credentialDialog) fieldChanged(id uint16) {
+	if d.nonASCIILine == nil || id < idCredentialField || int(id-idCredentialField) >= len(d.edits) {
+		return
+	}
+	found := false
+	for _, e := range d.edits {
+		if win32.HasNonASCII(e) {
+			found = true
+			break
+		}
+	}
+	setVisible(d.nonASCIILine, found)
 }
 
 // buildCode adds the code to store on one line.
@@ -235,14 +278,14 @@ func (d *credentialDialog) buildCode() {
 // recovery code not. Both are read as secrets (close).
 func (d *credentialDialog) buildFields() {
 	st, t, panel := d.st, d.win.theme, d.win.panel
-	for _, f := range d.v.Fields {
+	for i, f := range d.v.Fields {
 		st.gap(10)
 		st.row(fieldLabelHeight, cell{hwnd: panel.Label(f.Label, widget.TextSmall, t.Palette.Text), fill: true})
 		style := uint32(win32.WS_TABSTOP | win32.WS_BORDER | win32.ES_AUTOHSCROLL)
 		if f.Masked {
 			style |= win32.ES_PASSWORD
 		}
-		e, _ := win32.CreateWindow(0, "EDIT", "", win32.WS_CHILD|win32.WS_VISIBLE|style, 0, 0, 0, 0, panel.HWND(), 0)
+		e, _ := win32.CreateWindow(0, "EDIT", "", win32.WS_CHILD|win32.WS_VISIBLE|style, 0, 0, 0, 0, panel.HWND(), uintptr(idCredentialField+i))
 		panel.Adopt(e)
 		win32.SetFont(e, t.Fonts.Get(widget.TextBody))
 		win32.SetAccessibleName(e, f.Label)
