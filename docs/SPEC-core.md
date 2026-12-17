@@ -396,7 +396,7 @@ The preflight shows, per directory, the planned type with its base or the reason
 1. Modes 1/2: new password + confirmation; minimum length enforced (6.6).
 2. Modes 2/3: register the YubiKey and derive its secret (two Windows prompts, as in 1.x). A YubiKey without a FIDO2 PIN gets one in the first prompt: Windows asks for a new PIN.
 3. If `recovery_code: true`, and always in modes 2/3: show the code with the warning of 4.4.2; the user stores it (copy button or paper) before the backup starts. There is no retype step.
-4. Generate V, create all slots, and check each slot unwraps with the in-memory KEK before anything is written. For the recovery slot, the check starts from the **displayed** text: it is parsed with the input rules of 4.4.2, its KEK derived again, and the slot must unwrap to V. A code that would not work when typed in is never shown as valid. **(not built yet: SF-3)**
+4. Generate V, create all slots, and check each slot unwraps with the in-memory KEK before anything is written. For the recovery slot, the check starts from the **displayed** text: it is parsed with the input rules of 4.4.2, its KEK derived again, and the slot must unwrap to V. A code that would not work when typed in is never shown as valid.
 
 The preflight states exactly which prompts will appear (password, YubiKey, recovery code).
 

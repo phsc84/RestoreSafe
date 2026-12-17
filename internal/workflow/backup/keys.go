@@ -26,6 +26,7 @@ var (
 	countYubiKeysFn         = yubikey.CountConnected
 	combineWithPasswordFn   = yubikey.CombineWithPassword
 	generateRecoveryCodeFn  = recovery.Generate
+	displayRecoveryCodeFn   = recovery.Code.Display
 	unlockKeySetFn          = unlock.KeySet
 )
 
@@ -113,6 +114,9 @@ type newSlot struct {
 	secret    []byte
 	challenge *yubikey.ChallengeData
 	check     string
+	// shown is the recovery code as the user saw it, which proves the
+	// recovery slot (core spec 6.3 step 4).
+	shown []byte
 }
 
 // enrollKeySet creates a new key set: a new password (unless YubiKey-only),
@@ -136,6 +140,7 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	defer func() {
 		for _, s := range slots {
 			cryptox.ZeroBytes(s.secret)
+			cryptox.ZeroBytes(s.shown)
 		}
 	}()
 
@@ -160,11 +165,11 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	}
 
 	if cfg.CreatesRecoveryCode() {
-		code, err := createRecoveryCode(u)
+		code, shown, err := createRecoveryCode(u)
 		if err != nil {
 			return nil, nil, err
 		}
-		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check()})
+		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check(), shown: shown})
 		code.Zero()
 	}
 
@@ -189,9 +194,18 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
-		check, err := ks.Unlock(i, s.secret)
+		secret, err := secretToProve(s)
+		if err != nil {
+			cryptox.ZeroBytes(master)
+			return nil, nil, err
+		}
+		check, err := ks.Unlock(i, secret)
+		cryptox.ZeroBytes(secret)
 		if err != nil || !bytes.Equal(check, master) {
 			cryptox.ZeroBytes(master)
+			if s.shown != nil {
+				return nil, nil, errShownCodeDoesntUnlock
+			}
 			return nil, nil, fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
 		}
 		cryptox.ZeroBytes(check)
@@ -255,18 +269,41 @@ func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newS
 	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &cd}, nil
 }
 
-// createRecoveryCode creates a new recovery code and shows it once.
-func createRecoveryCode(u interact.UI) (recovery.Code, error) {
+// errShownCodeDoesntUnlock stops an enrollment whose recovery code, read as
+// the user saw it, doesn't unlock the new keys.
+var errShownCodeDoesntUnlock = problem.New("Internal error: the recovery code as it was shown doesn't unlock the new keys. No backup was written.").WithRemedy("Throw that recovery code away and start the backup again; it creates a new one.")
+
+// secretToProve returns a copy of the secret that proves slot s: for the
+// recovery slot, the code read from the text the user saw with the input
+// rules of core spec 4.4.2; for any other slot, the secret it was created
+// with. The caller zeroes it.
+func secretToProve(s newSlot) ([]byte, error) {
+	if s.shown == nil {
+		return bytes.Clone(s.secret), nil
+	}
+	code, err := recovery.Parse(s.shown)
+	if err != nil {
+		return nil, errShownCodeDoesntUnlock
+	}
+	defer code.Zero()
+	if code.Check() != s.check {
+		return nil, errShownCodeDoesntUnlock
+	}
+	return code.Secret(), nil
+}
+
+// createRecoveryCode creates a new recovery code and shows it once. It
+// returns the code and the text that was shown, which the caller zeroes.
+func createRecoveryCode(u interact.UI) (recovery.Code, []byte, error) {
 	code, err := generateRecoveryCodeFn()
 	if err != nil {
-		return recovery.Code{}, err
+		return recovery.Code{}, nil, err
 	}
-	display := code.Display()
-	err = u.ShowRecoveryCode(display)
-	cryptox.ZeroBytes(display)
-	if err != nil {
+	display := displayRecoveryCodeFn(code)
+	if err := u.ShowRecoveryCode(display); err != nil {
+		cryptox.ZeroBytes(display)
 		code.Zero()
-		return recovery.Code{}, err
+		return recovery.Code{}, nil, err
 	}
-	return code, nil
+	return code, display, nil
 }
