@@ -137,11 +137,11 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 		missing, err := o.verifyEntry(ctx, job.Stamp(rep, interact.PhaseVerifying, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			if ctx.Err() == nil {
-				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Error: err.Error()})
+				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Nonce: info.Header.FactNonce(), Error: err.Error()})
 			}
 			return problem.Errorf("The verification of %s stopped: %w.", info.Entry.DirectoryName, err)
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String()})
+		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String(), Nonce: info.Header.FactNonce()})
 		skipped += missing
 		return nil
 	})

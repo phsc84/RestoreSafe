@@ -383,3 +383,38 @@ func TestSnapshotReportsBackupsDatedInTheFuture(t *testing.T) {
 		t.Fatalf("23 hours ahead counts as usual: %v, %+v", codes(s.Problems), s.Keys)
 	}
 }
+
+// GUI spec 11.4 (SF-6): a verify fact with a nonce belongs to the set with
+// that nonce only; one without (logs of 2.0 to 2.2) by the set's name.
+func TestVerifiedFactsBelongToTheSetOfTheirNonce(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+	s := snapshotOf(t, sc)
+	set := s.Sets[0]
+	name := set.Entry.String()
+
+	writeFact := func(runID string, fact logging.Fact) {
+		t.Helper()
+		log, err := logging.NewLogger(naming.LogFileName(sc.BackupDir, set.Entry.Date, naming.BackupID(runID)), "info")
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Fact(fact)
+		log.Close()
+	}
+	// A set that was deleted by hand verified fine under this name.
+	writeFact("OLD001", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: name, Nonce: "0123456789abcdef"})
+	if _, ok := snapshotOf(t, sc).Verified[name]; ok {
+		t.Fatal("a fact of another set with the same name must not count")
+	}
+	writeFact("OWN002", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: name, Nonce: set.Header.FactNonce()})
+	if f, ok := snapshotOf(t, sc).Verified[name]; !ok || f.Nonce != set.Header.FactNonce() {
+		t.Fatalf("the set's own fact must count, got %+v", f)
+	}
+
+	other := s.Sets[1]
+	writeFact("LEG003", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: other.Entry.String()})
+	if _, ok := snapshotOf(t, sc).Verified[other.Entry.String()]; !ok {
+		t.Fatal("a fact without a nonce counts by name, as in 2.2")
+	}
+}

@@ -237,7 +237,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			warningCount++
 			setResult = logging.ResultWarnings
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, BadNames: stats.BadNames, Bytes: stats.Bytes})
+		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Nonce: stats.Nonce, Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, BadNames: stats.BadNames, Bytes: stats.Bytes})
 		written = append(written, entry)
 	}
 
@@ -325,6 +325,7 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
 			continue
 		}
+		nonce := set.Header.FactNonce()
 		// A differential's own data is checked; its full backup was
 		// verified when it was written.
 		var done atomic.Int64
@@ -339,11 +340,11 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		if err != nil {
 			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
-			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
+			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Nonce: nonce, Error: err.Error()})
 			continue
 		}
 		log.Info("  Verified: %d part file(s), %d file(s) - [%s] verified", parts, m.Footer.Files, entry.DirectoryName)
-		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String()})
+		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String(), Nonce: nonce})
 	}
 
 	if failures == 0 {
@@ -468,7 +469,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 		progress.Done, progress.Written = done.Load(), size
 		rep.Progress(progress)
 	}
-	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size}, nil
+	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size, Nonce: res.Header.FactNonce()}, nil
 }
 
 // secondsSince returns the seconds since start, rounded up, so that a run
@@ -491,6 +492,8 @@ type setStats struct {
 	BadNames int
 	// Bytes is the size of the set's part files.
 	Bytes int64
+	// Nonce is the set's FactNonce.
+	Nonce string
 }
 
 // partsSize returns the total size of the part files; a part that cannot be

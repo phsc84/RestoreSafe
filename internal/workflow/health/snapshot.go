@@ -222,6 +222,12 @@ func (s *Snapshot) readFacts() {
 	s.Facts = make(map[naming.BackupID]logging.RunFacts)
 	s.SetFacts = make(map[string]logging.Fact)
 	s.Verified = make(map[string]logging.Fact)
+	nonces := make(map[string]string)
+	for _, info := range s.Sets {
+		if info.Header != nil {
+			nonces[info.Entry.String()] = info.Header.FactNonce()
+		}
+	}
 	s.Logs = nil
 	entries, err := os.ReadDir(s.BackupDir)
 	if err != nil {
@@ -244,15 +250,34 @@ func (s *Snapshot) readFacts() {
 		}
 		s.Facts[runID] = facts
 		for set, fact := range facts.Sets {
-			s.SetFacts[set] = fact
+			if belongs(fact, nonces) {
+				s.SetFacts[set] = fact
+			}
 		}
 		for set, fact := range facts.Verify {
+			if !belongs(fact, nonces) {
+				continue
+			}
 			if known, ok := s.Verified[set]; !ok || fact.Time.After(known.Time) {
 				s.Verified[set] = fact
 			}
 		}
 	}
 	slices.SortFunc(s.Logs, func(a, b RunLog) int { return b.Modified.Compare(a.Modified) })
+}
+
+// belongs reports whether fact is about the set of its name that is in the
+// backup directory now (GUI spec 11.4): a fact with a nonce only if the set
+// has that nonce, so a differential deleted by hand doesn't lend its result
+// to the next one, which gets its number; a fact without one (logs of 2.2
+// and earlier) by its name. nonces maps the names of the sets to their
+// FactNonce.
+func belongs(fact logging.Fact, nonces map[string]string) bool {
+	if fact.Nonce == "" {
+		return true
+	}
+	nonce, ok := nonces[fact.Set]
+	return !ok || nonce == fact.Nonce
 }
 
 // LogOf returns the log of the run runID, or nil.

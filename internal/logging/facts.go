@@ -17,6 +17,10 @@ type Fact struct {
 	Result string `json:"result"`
 	// Set is the backup set a set, verify or restore fact is about.
 	Set string `json:"set,omitempty"`
+	// Nonce is the first 16 hex digits of the set nonce of Set (set and
+	// verify facts since 2.3): a set that a later one replaced under the same
+	// name keeps its facts to itself. Logs of 2.2 and earlier have none.
+	Nonce string `json:"nonce,omitempty"`
 	// Warnings counts the warnings of a backup run.
 	Warnings int `json:"warnings,omitempty"`
 	// Skipped counts the files a backup set misses because they could not

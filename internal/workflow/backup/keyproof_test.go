@@ -9,6 +9,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
+	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/testutil"
 )
@@ -107,5 +108,30 @@ func TestBackupReusesKeysThatProveThemselves(t *testing.T) {
 	infos, _ := catalog.Inventory(env.dir)
 	if len(infos) != 2 || infos[0].Header.KeySet.ID != env.ks.ID {
 		t.Fatalf("expected a second set with the same keys, got %d sets", len(infos))
+	}
+}
+
+// GUI spec 11.4 (SF-6): the set and verify facts of a backup carry the
+// nonce of the set they are about.
+func TestBackupFactsCarryTheSetNonce(t *testing.T) {
+	env := newPreviewEnv(t, 0, 0)
+	env.cfg.VerifyAfterBackup = true
+	env.writeLargeFull(t, "AAA001", "2026-09-01")
+	stubUnlock(t, env.master)
+	if _, err := runWithAnswers(t, env, startAnswers("y")); err != nil {
+		t.Fatal(err)
+	}
+	infos, _ := catalog.Inventory(env.dir)
+	logs, _ := filepath.Glob(filepath.Join(env.dir, "*.log"))
+	if len(infos) != 2 || !infos[0].Entry.IsDiff() || len(logs) != 1 {
+		t.Fatalf("expected a differential and one log, got %d sets and %v", len(infos), logs)
+	}
+	facts, err := logging.ReadFacts(logs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, nonce := infos[0].Entry.String(), infos[0].Header.FactNonce()
+	if facts.Sets[name].Nonce != nonce || facts.Verify[name].Nonce != nonce || len(nonce) != 16 {
+		t.Fatalf("facts %+v / %+v, want nonce %s", facts.Sets[name], facts.Verify[name], nonce)
 	}
 }
