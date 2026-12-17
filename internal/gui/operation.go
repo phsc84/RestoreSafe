@@ -248,10 +248,20 @@ func (a *app) runLogPath() string {
 func (a *app) showRunLog() {
 	if a.run != nil && a.run.b.LogFailure() == nil {
 		path, live := a.run.b.LiveLog()
-		a.showLiveLog(a.hwnd, path, live, "")
+		a.showLiveLog(a.hwnd, path, live, "", a.runGoesOn)
 		return
 	}
 	a.showLog(a.hwnd, a.runLogPath(), "")
+}
+
+// runGoesOn reports whether an operation runs, and since when, for the log
+// window that follows it (GUI spec BR-7).
+func (a *app) runGoesOn() (bool, time.Time) {
+	r := a.machine.Current()
+	if a.run == nil || r == nil {
+		return false, time.Time{}
+	}
+	return true, r.Started
 }
 
 // showResultDetails shows the workflow's message of the result card: the

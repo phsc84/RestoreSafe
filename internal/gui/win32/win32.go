@@ -165,15 +165,20 @@ const (
 	TRANSPARENT = 1
 
 	// Rich edit.
-	MSFTEDIT_CLASS   = "RICHEDIT50W"
-	EM_SETBKGNDCOLOR = 0x0443
-	EM_SETTEXTEX     = 0x0461
-	EM_SETZOOM       = 0x04E1
-	EM_SETMARGINS    = 0x00D3
-	EC_LEFTMARGIN    = 0x1
-	EC_RIGHTMARGIN   = 0x2
-	ST_DEFAULT       = 0
-	CP_UTF8          = 65001
+	MSFTEDIT_CLASS         = "RICHEDIT50W"
+	EM_SETBKGNDCOLOR       = 0x0443
+	EM_SETTEXTEX           = 0x0461
+	EM_SETZOOM             = 0x04E1
+	EM_SETMARGINS          = 0x00D3
+	EC_LEFTMARGIN          = 0x1
+	EC_RIGHTMARGIN         = 0x2
+	ST_DEFAULT             = 0
+	ST_SELECTION           = 2
+	EM_EXGETSEL            = 0x0434
+	EM_EXSETSEL            = 0x0437
+	EM_LINESCROLL          = 0x00B6
+	EM_GETFIRSTVISIBLELINE = 0x00CE
+	CP_UTF8                = 65001
 )
 
 var (

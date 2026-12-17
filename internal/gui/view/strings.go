@@ -429,6 +429,7 @@ const (
 	verifyHidden        = "The folder filter on Restore backup hides %d other folders of this backup. Choose All folders to verify them too."
 	logTitleFile        = "Log (%s)"
 	logTitleOf          = "Log of %s (%s)"
+	logTitleRunning     = "%s · running for %s"
 	linkRunLog          = "Show log"
 	logFilterAll        = "&All"
 	logFilterWarnings   = "&Warnings and errors"

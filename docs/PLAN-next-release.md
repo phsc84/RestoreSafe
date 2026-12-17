@@ -36,7 +36,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Done |
 | SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Done, without the character (GUI 13.1) |
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Done |
-| SF-16 | P3 | The log window follows a running operation | Small | Open |
+| SF-16 | P3 | The log window follows a running operation | Small | Done; the script check of its acceptance is open |
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
