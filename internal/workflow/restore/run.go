@@ -18,6 +18,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
@@ -75,6 +76,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	defer masters.Zero()
 
 	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	op.fat32 = strings.EqualFold(destinationFileSystem(restorePath), "FAT32")
 	return op.run(ctx, u, sel.Warnings)
 }
 
@@ -91,6 +93,9 @@ type operation struct {
 	logPath     string
 	masters     unlock.MasterKeys
 	log         *logging.Logger
+	// fat32 is set when the destination is a FAT32 drive, which can't
+	// store a file of 4 GiB or more (checkFAT32Sizes).
+	fat32 bool
 }
 
 // run restores the selected sets; u receives the progress and the summary.
@@ -186,8 +191,22 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 
 	var done atomic.Int64
 	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Restoring", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
-	m, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, restorepoint.Output{Log: o.log, Done: &done})
+	out := restorepoint.Output{Log: o.log, Done: &done}
+	refused := false
+	if o.fat32 {
+		out.Check = func(m *manifest.Manifest) error {
+			err := checkFAT32Sizes(m)
+			refused = err != nil
+			return err
+		}
+	}
+	m, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
 	stopReport()
+	if refused {
+		// Nothing was written into it.
+		os.Remove(workDir) //nolint:errcheck
+		return 0, err
+	}
 	if err != nil {
 		// A cancel is the user's choice, not a failure.
 		incomplete := o.log.Error

@@ -27,7 +27,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-2 | P2 | Backup sets dated in the future | Medium | Done |
 | SF-3 | P2 | A recovery code is checked as it is displayed | Small | Done |
 | SF-4 | P2 | A file that changes while it is copied | Small | Done |
-| SF-5 | P2 | A restore checks the destination's file system | Medium | Open |
+| SF-5 | P2 | A restore checks the destination's file system | Medium | Done; owner test open |
 | SF-6 | P2 | A verification result belongs to one set, not to a name | Small | Open |
 | SF-7 | P3 | Folders that overlap | Small | Open |
 | SF-8 | P3 | Creation time and attributes count as a change | Small | Done |

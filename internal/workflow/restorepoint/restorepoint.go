@@ -21,6 +21,9 @@ import (
 type Output struct {
 	Log  *logging.Logger
 	Done *atomic.Int64
+	// Check, when set, sees the target file list before anything is
+	// written; an error stops the restore there.
+	Check func(*manifest.Manifest) error
 }
 
 // reading is one pass over the data sections of a restore point.
@@ -81,6 +84,12 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 			return nil, err
 		}
 		if err := archive.CheckBaseReferences(m, baseManifest); err != nil {
+			return nil, err
+		}
+	}
+
+	if rd.out.Check != nil {
+		if err := rd.out.Check(m); err != nil {
 			return nil, err
 		}
 	}

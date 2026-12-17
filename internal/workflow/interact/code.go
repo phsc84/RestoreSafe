@@ -43,4 +43,6 @@ const (
 	CodeFreeSpaceUnknown     Code = "FREE_SPACE_UNKNOWN"
 	CodeRestoreTargetExists  Code = "RESTORE_TARGET_EXISTS"
 	CodeRestoreTargetInvalid Code = "RESTORE_TARGET_INVALID"
+	CodeRestoreTimesRounded  Code = "RESTORE_TIMES_ROUNDED"  // FAT32 or exFAT destination
+	CodeRestoreFileTooLarge  Code = "RESTORE_FILE_TOO_LARGE" // 4 GiB or more for FAT32
 )

@@ -499,9 +499,9 @@ Restore points are listed per backup run, newest run first; every complete set i
 
 Lists every set required (for a differential: `→ with full backup <name> (parts: N)` below the differential) with part count and completeness status. The space estimate adds the full backup's size for a differential, because both are read. Each set is restored into a new folder `<destination>\<backup name>`, which must not exist yet, and neither may `<destination>\<backup name> (incomplete)` (7.7); existing files are never overwritten.
 
-The preflight also checks the destination's file system (`GetVolumeInformation`): **(not built yet: SF-5)**
+The preflight also checks the destination's file system (`GetVolumeInformation` of its nearest folder that exists):
 
-- FAT32: a file of 4 GiB or more in the restore point (from the manifest's sizes once unlocked; before that, from the set's data length as an upper bound) is an error before anything is written.
+- FAT32: a file of 4 GiB or more in the restore point (from the manifest's sizes once unlocked; before that, from the size of the restore point as an upper bound, a warning) is an error before anything is written: not even the `(incomplete)` folder stays.
 - FAT32 and exFAT: a warning that timestamps are rounded (FAT32: 2 seconds) and that the restored files can't be compared by change time; the restore still checks every hash.
 - A file system that doesn't report persistent ACLs or is a network share: no check; 7.6 applies as far as the target keeps times and attributes, and a failure to set them is a warning per file, not a failed restore.
 

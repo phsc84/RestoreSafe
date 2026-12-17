@@ -1,12 +1,14 @@
 package restore
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -95,6 +97,8 @@ func restorePreflightReport(
 		}
 	}
 
+	issues = append(issues, destinationIssues(restorePath, items)...)
+
 	rows = append(rows, interact.Heading("Restored directory(s)"))
 	for _, item := range items {
 		status := interact.StatusOK
@@ -160,22 +164,85 @@ func estimateRestoreBytes(items []restorePreflightItem) int64 {
 }
 
 func queryRestoreTargetFreeBytes(restorePath string) (uint64, error) {
-	probe := filepath.Clean(restorePath)
+	return fsx.QueryFreeSpaceBytes(existingAncestor(restorePath))
+}
+
+// existingAncestor returns the nearest folder of path that exists: path
+// itself, or the folder it will be created in; path when none exists.
+func existingAncestor(path string) string {
+	probe := filepath.Clean(path)
 	for {
 		info, err := os.Stat(probe)
-		if err == nil {
-			if info.IsDir() {
-				return fsx.QueryFreeSpaceBytes(probe)
-			}
-			probe = filepath.Dir(probe)
-		} else {
-			parent := filepath.Dir(probe)
-			if parent == probe {
-				break
-			}
-			probe = parent
+		if err == nil && info.IsDir() {
+			return probe
+		}
+		parent := filepath.Dir(probe)
+		if parent == probe {
+			return path
+		}
+		probe = parent
+	}
+}
+
+// fileSystemFn reads the file system of the destination; tests fake it.
+var fileSystemFn = fsx.FileSystemName
+
+// fat32Limit is the size from which FAT32 can't store a file: 4 GiB. Tests
+// lower it.
+var fat32Limit int64 = 4 << 30
+
+// destinationFileSystem returns the file system of the destination, read at
+// its nearest folder that exists; "" when it can't be read.
+func destinationFileSystem(restorePath string) string {
+	name, err := fileSystemFn(existingAncestor(restorePath))
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+// destinationIssues checks the file system of the destination (core spec
+// 7.2): FAT32 and exFAT round the times, and FAT32 can't store a file of 4
+// GiB or more. Before the keys are unlocked, only the size of a restore
+// point tells whether it can hold such a file; the restore checks the
+// file list before it writes (checkFAT32Sizes).
+func destinationIssues(restorePath string, items []restorePreflightItem) []interact.Issue {
+	fs := destinationFileSystem(restorePath)
+	if !strings.EqualFold(fs, "FAT32") && !strings.EqualFold(fs, "exFAT") {
+		return nil
+	}
+	rounding := "10 milliseconds"
+	if strings.EqualFold(fs, "FAT32") {
+		rounding = "2 seconds"
+	}
+	issues := []interact.Issue{{
+		Status: interact.StatusWarn, Code: interact.CodeRestoreTimesRounded,
+		Text:   fmt.Sprintf("The destination is a %s drive: it keeps the times of the restored files only to %s and has no change time.", fs, rounding),
+		Remedy: "The restore still checks every file's checksum. Restore to an NTFS drive to keep the times exactly.",
+	}}
+	if !strings.EqualFold(fs, "FAT32") {
+		return issues
+	}
+	for _, item := range items {
+		if item.Err == nil && item.TotalSizeBytes >= fat32Limit {
+			issues = append(issues, interact.Issue{
+				Status: interact.StatusWarn, Code: interact.CodeRestoreFileTooLarge,
+				Text:   fmt.Sprintf("%s may hold a file of 4 GiB or more, which a FAT32 drive can't store.", item.Entry.DirectoryName),
+				Remedy: "Once the keys are unlocked, the restore checks this before it writes. Restore to an NTFS or exFAT drive to be sure.",
+			})
 		}
 	}
+	return issues
+}
 
-	return fsx.QueryFreeSpaceBytes(restorePath)
+// checkFAT32Sizes refuses a restore point with a file of 4 GiB or more,
+// which a FAT32 destination can't store: it would fail in the middle of the
+// restore.
+func checkFAT32Sizes(m *manifest.Manifest) error {
+	for _, e := range m.Entries {
+		if e.Type == manifest.TypeFile && e.Size >= fat32Limit {
+			return problem.Errorf("%s is %s, too large for the FAT32 drive of the destination, which stores files smaller than 4 GiB only.", problem.Path(e.Path), fsx.FormatBytesBinary(uint64(e.Size))).WithRemedy("Restore to an NTFS or exFAT drive.")
+		}
+	}
+	return nil
 }
