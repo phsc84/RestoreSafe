@@ -22,23 +22,38 @@ type Source struct {
 	Warning string
 	// Skip is set for an identical duplicate; it is not backed up again.
 	Skip bool
+	// Note says how the folder overlaps another one (core spec 6.4.2): the
+	// backup directory inside it is left out, or it lies inside another
+	// source and is backed up there too. Information, not a problem.
+	Note string
+	// Nested is set when it lies inside another source (SOURCE_NESTED).
+	Nested bool
 	// Err is set when the directory cannot be backed up.
 	Err error
 }
 
 // ResolveSources resolves the configured source directories (relative paths
-// against exeDir), checks them, marks identical duplicates, and assigns the
-// backup names.
-func ResolveSources(sourceDirectories []string, exeDir string) []Source {
+// against exeDir), checks them, marks identical duplicates, notes how they
+// overlap each other and backupDir, and assigns the backup names. Paths are
+// compared as Windows resolves them, through junctions and without regard to
+// case (core spec 6.4.2); backupDir "" skips its checks.
+func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Source {
 	result := make([]Source, 0, len(sourceDirectories))
+	final := make([]string, 0, len(sourceDirectories))
 	for _, src := range sourceDirectories {
 		resolved := fsx.ResolveDir(src, exeDir)
-		status := Source{Resolved: resolved, normalizedPath: fsx.NormalizePathKey(resolved)}
-
+		status := Source{Resolved: resolved}
 		status.Err = fsx.ValidateSourceDirectory(resolved)
+		f := resolved
+		if status.Err == nil {
+			f = fsx.FinalPath(resolved)
+		}
+		status.normalizedPath = fsx.NormalizePathKey(f)
 		result = append(result, status)
+		final = append(final, f)
 	}
 	markIdenticalSourceDuplicates(result)
+	noteOverlaps(result, final, backupDir)
 	assignSourceBackupNames(result)
 	return result
 }
@@ -60,6 +75,55 @@ func markIdenticalSourceDuplicates(sources []Source) {
 		seenByPath[pathKey] = i
 	}
 }
+
+// noteOverlaps checks the sources that can be backed up against the backup
+// directory and each other (core spec 6.4.2): a source inside the backup
+// directory would back up the backups and is refused; the backup directory
+// inside a source is left out of it; a source inside another is backed up
+// twice. final are the final paths of sources.
+func noteOverlaps(sources []Source, final []string, backupDir string) {
+	backupFinal := ""
+	if backupDir != "" {
+		backupFinal = fsx.FinalPath(backupDir)
+	}
+	for i := range sources {
+		s := &sources[i]
+		if s.Err != nil || s.Skip {
+			continue
+		}
+		if backupFinal != "" && fsx.IsWithin(final[i], backupFinal) {
+			s.Err = problem.Errorf("The folder lies inside the backup directory %s: its backup would hold the backups.", problem.Path(backupDir)).WithRemedy("Remove it from source_directories in config.yaml, or choose another backup_directory.")
+			continue
+		}
+		if backupFinal != "" && fsx.IsWithin(backupFinal, final[i]) {
+			s.Note = fmt.Sprintf(backupDirInsideNote, problem.Path(backupDir))
+		}
+	}
+	for i := range sources {
+		s := &sources[i]
+		if s.Err != nil || s.Skip {
+			continue
+		}
+		for j, outer := range sources {
+			if j == i || outer.Err != nil || outer.Skip || s.normalizedPath == outer.normalizedPath || !fsx.IsWithin(final[i], final[j]) {
+				continue
+			}
+			s.Nested = true
+			note := fmt.Sprintf(nestedNote, problem.Path(outer.Resolved))
+			if s.Note != "" {
+				note = s.Note + "; " + note
+			}
+			s.Note = note
+			break
+		}
+	}
+}
+
+// The notes of noteOverlaps.
+const (
+	backupDirInsideNote = "the backup directory %s inside it is left out"
+	nestedNote          = "it lies inside %s and is backed up there too"
+)
 
 func assignSourceBackupNames(sources []Source) {
 	grouped := groupSourcesByBasename(sources)

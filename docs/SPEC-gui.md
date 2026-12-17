@@ -823,7 +823,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `BACKUP_DIR_UNREACHABLE` | Error | The backup directory isn't reachable | Check the drive or network connection. Actions: Check again, Edit config. |
 | `BACKUP_DIR_NOT_WRITABLE` | Error | RestoreSafe can't write to the backup directory | Check the permissions. Action: Open in Explorer. |
 | `SOURCE_MISSING` | Error | A folder to back up can't be found | Connect the drive, or remove the folder from config.yaml. Actions: Check again, Edit config. |
-| `SOURCE_INVALID` | Error | A folder to back up can't be used | It isn't a folder, can't be read, or its backup name collides with another folder's. The detail says which. |
+| `SOURCE_INVALID` | Error | A folder to back up can't be used | It isn't a folder, can't be read, lies inside the backup directory, or its backup name collides with another folder's. The detail says which. |
 | `BASE_MISSING` | Error | Backups of a folder can't be restored | Their full backup (chain X) is missing, or is there and says why it can't be used (as for `SET_INCOMPLETE`: "is incomplete", "is missing part 003"). Restore its FULL files from your copy, or delete the DIFF files of that chain. Action: Open backup folder. |
 | `SET_INCOMPLETE` | Error | A backup of <folder> can't be used (can't be read, when unreadable) | Names the set ("The full backup of 5 Oct (chain X)", "Differential 2 of 5 Oct (chain X)") and why, with its remedy: "is missing part 003" or "is missing 34 parts (001 to 034)", "is damaged": Restore its files from your copy, or delete them. "has renamed files": Restore the original file names. "can't be read": Check the drive, then click Refresh. Not shown for a full backup that a `BASE_MISSING` line names. |
 | `LAST_BACKUP_FAILED` | Error (session) | Your last backup failed | The reason from the workflow. Action: Back up now. |
@@ -844,6 +844,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `LEGACY_1X` | Info | RestoreSafe 1.x backups found | Keep RestoreSafe 1.0.2 to restore them. |
 | `LEFTOVER_TMP` | Info | Leftovers of an interrupted backup | Removed by the next backup. |
 | `SOURCE_DUPLICATE` | Info | A folder is listed twice | It is backed up once. Remove the duplicate from config.yaml. |
+| `SOURCE_NESTED` | Info | A folder lies inside another one | It is backed up twice, once in each (core spec 6.4.2). Remove it from config.yaml, or exclude it on purpose. |
 | `FOLDER_NOT_BACKED_UP` | Warning | <folder> has no backup yet | Action: Back up now. |
 | `BACKUP_DIR_NEW`, `NO_BACKUPS` | (health check only) | The backup directory is new or empty | The snapshot shows this as the Empty state, not as a problem. |
 | `BASE_MISSING`, `SET_INCOMPLETE` | Error (preflight) | This backup can't be used | Its full backup is missing, or the set is incomplete. |

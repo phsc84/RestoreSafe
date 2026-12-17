@@ -480,7 +480,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 		bp.FreeBytes = int64(free)
 	}
 	for _, src := range p.sources {
-		fp := interact.FolderPlan{Name: src.BackupName, Path: src.Resolved, Skipped: src.Skip, Warning: src.Warning}
+		fp := interact.FolderPlan{Name: src.BackupName, Path: src.Resolved, Skipped: src.Skip, Warning: src.Warning, Note: src.Note}
 		if src.Err != nil {
 			fp.Problem, fp.Remedy = problem.Split(src.Err)
 		} else if folder := p.folders[src.BackupName]; folder != nil && !src.Skip {

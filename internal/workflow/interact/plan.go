@@ -65,6 +65,8 @@ type FolderPlan struct {
 	// not backed up again.
 	Skipped bool
 	Warning string
+	// Note says how the folder overlaps another one (core spec 6.4.2).
+	Note string
 	// Problem is set when the folder cannot be backed up; Remedy says what
 	// the user does about it.
 	Problem string

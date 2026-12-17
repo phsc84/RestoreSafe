@@ -30,7 +30,7 @@ func TestThroughputBenchmarkBackup(t *testing.T) {
 
 	cfg := &config.Config{SplitSizeMB: config.DefaultSplitSizeMB, Argon2: testutil.FastArgon2Config}
 	ks, master := testutil.NewPasswordKeySet(t, []byte("bench-pw"))
-	sources := plan.ResolveSources([]string{srcDir}, "")
+	sources := plan.ResolveSources([]string{srcDir}, "", "")
 
 	// The first run warms up caches and is not counted.
 	var times []time.Duration

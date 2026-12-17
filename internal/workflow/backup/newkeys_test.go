@@ -66,7 +66,7 @@ func TestArgon2OutOfRangeBlocksOnlyNewKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := plan.ResolveSources(cfg.SourceDirectories, "")
+	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 
 	ui := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupAsPlanned}}
 	if _, _, start, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil || !start {

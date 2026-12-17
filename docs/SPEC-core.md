@@ -434,12 +434,10 @@ Every entry that is not recorded is counted per kind, and its path is written to
 
 #### 6.4.2 Overlapping folders
 
-**Built so far: the backup directory inside a source is left out. The rest is not built yet: SF-7.**
-
-- The backup directory, when it lies inside a source, is left out of that source with its whole subtree, like an exclude pattern, and the preflight says so.
+- The backup directory, when it lies inside a source, is left out of that source with its whole subtree, like an exclude pattern, and the preflight says so in the folder's row.
 - A source that lies inside the backup directory, or equals it, is rejected (`SOURCE_INVALID`): its backup would contain the backup sets.
-- A source that lies inside another source is backed up twice, once in each; the health check reports it as information, so the user can exclude it on purpose.
-- The comparison uses the resolved final paths (6.4.1), case-insensitive.
+- A source that lies inside another source is backed up twice, once in each; the health check reports it as information (`SOURCE_NESTED`) and the preflight says so in its row, so the user can exclude it on purpose.
+- The comparison uses the resolved final paths (6.4.1), case-insensitive. Two entries whose final paths are equal, through a junction too, are the same folder (`SOURCE_DUPLICATE`).
 
 ### 6.5 Unreadable files
 

@@ -115,8 +115,8 @@ func inspect(cfg *config.Config, exeDir, configPath string, now time.Time) inspe
 	in := inspection{
 		configPath: problem.Path(configPath),
 		backupDir:  fsx.ResolveDir(cfg.BackupDirectory, exeDir),
-		sources:    plan.ResolveSources(cfg.SourceDirectories, exeDir),
 	}
+	in.sources = plan.ResolveSources(cfg.SourceDirectories, exeDir, in.backupDir)
 	in.items = append(in.items, checkConfigFileHealth(in.configPath)...)
 	in.items = append(in.items, checkArgon2Health(cfg)...)
 	in.items = append(in.items, checkAdjustedSettings(cfg)...)
@@ -142,6 +142,13 @@ func sourceItems(sources []plan.Source) []healthItem {
 				Code:     job.SourceProblemCode(src.Err),
 				Scope:    healthScopeSourceDirectory,
 				Detail:   problem.Format("%s → %v", src.Resolved, src.Err),
+			})
+		case src.Nested:
+			items = append(items, healthItem{
+				Severity: healthWarn,
+				Code:     interact.CodeSourceNested,
+				Scope:    healthScopeSourceDirectory,
+				Detail:   fmt.Sprintf("%s → %s", src.Resolved, src.Note),
 			})
 		case src.Warning != "":
 			items = append(items, healthItem{

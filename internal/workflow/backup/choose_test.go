@@ -18,7 +18,7 @@ func TestChoosePlanShowsEveryPlanBeforeItStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := plan.ResolveSources(cfg.SourceDirectories, "")
+	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 
 	cases := []struct {
 		name       string
@@ -68,7 +68,7 @@ func TestBackupPlanDescribesTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := plan.ResolveSources(cfg.SourceDirectories, "")
+	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 	ui := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupFull, interact.BackupCancel}}
 	if _, _, _, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil {
 		t.Fatal(err)

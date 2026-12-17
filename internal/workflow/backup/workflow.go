@@ -49,7 +49,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer lock.Release()
 
-	sources := plan.ResolveSources(cfg.SourceDirectories, exeDir)
+	sources := plan.ResolveSources(cfg.SourceDirectories, exeDir, backupDir)
 
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {

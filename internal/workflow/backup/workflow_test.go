@@ -226,7 +226,7 @@ func newOperationEnv(t *testing.T, payload string) *operationEnv {
 	if err := os.MkdirAll(env.backupDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	env.sources = plan.ResolveSources([]string{env.srcDir}, "")
+	env.sources = plan.ResolveSources([]string{env.srcDir}, "", "")
 	env.logPath = filepath.Join(env.backupDir, "operation.log")
 	logger, err := logging.NewLogger(env.logPath, "info")
 	if err != nil {

@@ -15,6 +15,7 @@ const (
 	CodeSourceMissing        Code = "SOURCE_MISSING"
 	CodeSourceInvalid        Code = "SOURCE_INVALID"
 	CodeSourceDuplicate      Code = "SOURCE_DUPLICATE"
+	CodeSourceNested         Code = "SOURCE_NESTED" // inside another source: backed up twice
 	CodeFolderNotBackedUp    Code = "FOLDER_NOT_BACKED_UP"
 	CodeBackupDirNew         Code = "BACKUP_DIR_NEW"
 	CodeNoBackups            Code = "NO_BACKUPS"

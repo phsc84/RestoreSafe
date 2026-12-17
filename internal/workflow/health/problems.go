@@ -80,7 +80,7 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 		}
 	}
 
-	notes = fromItems(interact.StatusInfo, interact.CodeSourceDuplicate, interact.CodeYubiKeyNotConnected, interact.CodeNewKeysNeeded)
+	notes = fromItems(interact.StatusInfo, interact.CodeSourceDuplicate, interact.CodeSourceNested, interact.CodeYubiKeyNotConnected, interact.CodeNewKeysNeeded)
 	if n := len(in.inventory.legacy); n > 0 {
 		notes = append(notes, Problem{Code: interact.CodeLegacyBackups, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: itemDetail(in.items, interact.CodeLegacyBackups)})
 	}

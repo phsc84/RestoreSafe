@@ -29,7 +29,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-4 | P2 | A file that changes while it is copied | Small | Done |
 | SF-5 | P2 | A restore checks the destination's file system | Medium | Done; owner test open |
 | SF-6 | P2 | A verification result belongs to one set, not to a name | Small | Done |
-| SF-7 | P3 | Folders that overlap | Small | Open |
+| SF-7 | P3 | Folders that overlap | Small | Done |
 | SF-8 | P3 | Creation time and attributes count as a change | Small | Done |
 | SF-9 | P3 | A differential restore checks its references first | Small | Done |
 | SF-10 | P3 | Retention deletes a chain's full backup last, whatever the clock said | Small | Done |
