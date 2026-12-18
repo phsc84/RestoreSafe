@@ -2,10 +2,12 @@ package restorepoint
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/phsc84/restoresafe/internal/format/archive"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
@@ -178,5 +180,27 @@ func TestSectionSizeAddsTheFullBackup(t *testing.T) {
 	}
 	if got := SectionSize(set, base); got != 1300 {
 		t.Fatalf("with base: %d", got)
+	}
+}
+
+// A destination that refuses times or attributes doesn't fail the restore;
+// the log names each file and folder with the reason (core spec 7.2, SF-21).
+func TestReportMetadataFailuresNamesEachFile(t *testing.T) {
+	t.Parallel()
+
+	refused := errors.New("the share refuses it")
+	log, out := testutil.NewLog(t, "info")
+	failures := []archive.MetadataFailure{{Path: "Mail/a.txt", Err: refused}, {Path: "Mail", Err: refused}}
+	if n := ReportMetadataFailures(failures, "Docs", log); n != 2 {
+		t.Fatalf("ReportMetadataFailures = %d, want 2", n)
+	}
+	for _, want := range []string{"[Docs] 2 file(s) or folder(s) are restored and checked, but without their times or attributes", "Mail\\a.txt: the share refuses it"} {
+		if !strings.Contains(out(), want) {
+			t.Fatalf("expected %q in %q", want, out())
+		}
+	}
+	log, quiet := testutil.NewLog(t, "info")
+	if ReportMetadataFailures(nil, "Docs", log) != 0 || strings.Contains(quiet(), "Docs") {
+		t.Fatalf("no failures report nothing, got %q", quiet())
 	}
 }

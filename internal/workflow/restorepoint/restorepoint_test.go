@@ -45,7 +45,7 @@ func TestRestorePointRestoresAndVerifies(t *testing.T) {
 		t.Fatalf("verify: %v", err)
 	}
 	dest := newDest(t)
-	m, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{})
+	m, _, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{})
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestRestorePointRestoresDifferential(t *testing.T) {
 	base := openSet(t, fx.BackupDir, fx.Entry)
 	dest := newDest(t)
 
-	m, err := Restore(context.Background(), set, base, fx.Master, dest, Output{})
+	m, _, err := Restore(context.Background(), set, base, fx.Master, dest, Output{})
 	if err != nil {
 		t.Fatalf("restore differential: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestRestorePointRestoresDifferential(t *testing.T) {
 
 	// The full backup alone still restores the original state.
 	fullDest := newDest(t)
-	if _, err := Restore(context.Background(), base, nil, fx.Master, fullDest, Output{}); err != nil {
+	if _, _, err := Restore(context.Background(), base, nil, fx.Master, fullDest, Output{}); err != nil {
 		t.Fatalf("restore full: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(fullDest, "nested", "small.txt")); string(got) != "hello restoresafe" {
@@ -188,7 +188,7 @@ func TestRestorePointCheckStopsBeforeWriting(t *testing.T) {
 		seen = len(m.Entries)
 		return refused
 	}
-	if _, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{Check: check}); !errors.Is(err, refused) {
+	if _, _, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{Check: check}); !errors.Is(err, refused) {
 		t.Fatalf("expected the check's error, got %v", err)
 	}
 	if entries, _ := os.ReadDir(dest); seen == 0 || len(entries) != 0 {

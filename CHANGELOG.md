@@ -25,6 +25,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 - A differential that replaced one you deleted by hand, and got its number, no longer shows "Verified" on Restore backup without having been verified. The logs now name each backup by its nonce too, and a result counts only for the backup it is about; logs of earlier versions are read as before.
 - The cleanup of old backups deletes an old chain from its newest differential down to its full backup, also when a clock that was set back dated a differential before its full backup. Before, it could delete the full backup first, and a cleanup that was interrupted then left differentials that can't be restored. Unfinished differentials of that chain are deleted with it, before its full backup.
+- A restore to a network share that doesn't take the times or attributes of files no longer fails. The files are restored and checked as before; the result names the folders whose files keep the time of the restore instead, and the log names the files. Before, the first such file stopped the restore.
 
 ### Dependencies
 - `golang.org/x/crypto` 0.62.0 (was 0.61.0).

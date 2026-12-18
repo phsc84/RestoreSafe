@@ -479,6 +479,8 @@ const (
 	restoreStale         = "%s: %s files are restored in an older version from %s. They couldn't be read when the backup was made; the log names them."
 	restoreBadNameOne    = "%s: 1 file or folder wasn't restored because Windows doesn't allow its name. Its content in the backup is intact; the log names it."
 	restoreBadNames      = "%s: %s files or folders weren't restored because Windows doesn't allow their names. Their content in the backup is intact; the log names them."
+	restoreNoMetaOne     = "%s: 1 file or folder is restored and matched its checksum, but without its times or attributes, which the destination didn't take; the log names it."
+	restoreNoMeta        = "%s: %s files or folders are restored and matched their checksums, but without their times or attributes, which the destination didn't take; the log names them."
 	resultIncomplete     = "Restore incomplete"
 	restoreIncompleteDir = "%s holds only part of the backup; don't use it as a full copy."
 	restoreNotRenamed    = "%s is restored and every file matched, but its folder couldn't be renamed; the log says why. Rename %s to %s."

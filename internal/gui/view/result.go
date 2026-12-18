@@ -465,6 +465,12 @@ func restoreFinished(c *ResultCard, r *flow.Run) {
 			case f.BadNames > 1:
 				unread = append(unread, fmt.Sprintf(restoreBadNames, folder, Count(f.BadNames)))
 			}
+			switch {
+			case f.NoMetadata == 1:
+				unread = append(unread, fmt.Sprintf(restoreNoMetaOne, folder))
+			case f.NoMetadata > 1:
+				unread = append(unread, fmt.Sprintf(restoreNoMeta, folder, Count(f.NoMetadata)))
+			}
 			if f.Kept != "" {
 				unread = append(unread, fmt.Sprintf(restoreNotRenamed, folder, Path(f.Kept), folder))
 			}

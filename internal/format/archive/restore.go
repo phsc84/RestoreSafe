@@ -43,8 +43,24 @@ type Restorer struct {
 	target     *manifest.Manifest
 	done       map[string]bool
 	failures   []string
+	// noMetadata are the files and folders whose times or attributes the
+	// destination refused (core spec 7.2), with the reason.
+	noMetadata []MetadataFailure
 	buf        []byte
 }
+
+// MetadataFailure is a file or folder that was restored and checked, but
+// whose times or attributes the destination didn't take, as some network
+// shares refuse them.
+type MetadataFailure struct {
+	Path string // relative to the restore point, as in the manifest
+	Err  error
+}
+
+// testHookSetMetadata, nil outside tests, runs before the times of a
+// restored file or folder are set; an error it returns stands for the
+// destination refusing them.
+var testHookSetMetadata func(path string) error
 
 // ExpectOwnContentOnly makes Finish require only the files whose content is
 // in this set, e.g. to verify a differential's own data without its base.
@@ -232,10 +248,28 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		}
 		return err
 	}
-	if err := setTimes(p, e.CreationTime, e.ModTime); err != nil {
-		return err
+	r.setMetadata(p, e)
+	return nil
+}
+
+// setMetadata sets the times, then the attributes of the restored file or
+// folder p (core spec 7.6). A destination that refuses them doesn't fail
+// the restore: the content was checked already, and the failure is
+// recorded for a warning per file (core spec 7.2).
+func (r *Restorer) setMetadata(p string, e *manifest.Entry) {
+	var err error
+	if testHookSetMetadata != nil {
+		err = testHookSetMetadata(p)
 	}
-	return setAttributes(p, e.Attributes)
+	if err == nil {
+		err = setTimes(p, e.CreationTime, e.ModTime)
+	}
+	if attrErr := setAttributes(p, e.Attributes); err == nil {
+		err = attrErr
+	}
+	if err != nil {
+		r.noMetadata = append(r.noMetadata, MetadataFailure{Path: e.Path, Err: err})
+	}
 }
 
 func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
@@ -284,18 +318,18 @@ func (r *Restorer) Finish() error {
 		if err != nil {
 			return err
 		}
-		if err := setTimes(p, d.CreationTime, d.ModTime); err != nil {
-			return err
-		}
-		if err := setAttributes(p, d.Attributes); err != nil {
-			return err
-		}
+		r.setMetadata(p, &d)
 	}
 	return nil
 }
 
 // MissingFiles returns the files Finish reported as missing.
 func (r *Restorer) MissingFiles() []string { return r.failures }
+
+// MetadataFailures returns the files and folders that were restored, but
+// whose times or attributes the destination refused, in the order they were
+// restored.
+func (r *Restorer) MetadataFailures() []MetadataFailure { return r.noMetadata }
 
 // UnrestorableNames returns the files and folders of the restore point that
 // a restore doesn't create because Windows can't create them under their

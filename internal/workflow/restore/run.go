@@ -200,7 +200,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 			return err
 		}
 	}
-	m, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
+	m, noMetadata, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
 	stopReport()
 	if refused {
 		// Nothing was written into it.
@@ -225,12 +225,13 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	stale := restorepoint.ReportStaleFiles(m, entry.DirectoryName, o.log)
 	skipped := restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log)
 	badNames := restorepoint.ReportUnrestorableNames(m, entry.DirectoryName, o.log)
-	warnings := skipped + stale + badNames
+	metadata := restorepoint.ReportMetadataFailures(noMetadata, entry.DirectoryName, o.log)
+	warnings := skipped + stale + badNames + metadata
 	if kept != "" {
 		warnings++
 	}
 	if warnings > 0 {
-		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, Kept: kept})
+		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, NoMetadata: metadata, Kept: kept})
 	}
 	return warnings, nil
 }

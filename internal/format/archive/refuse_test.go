@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/testutil/filelock"
@@ -393,5 +394,55 @@ func TestBuildTarCountsProgressAndStopsWhenCancelled(t *testing.T) {
 	mb = manifest.NewBuilder(manifest.Header{SetType: manifest.SetTypeFull, ChainID: "ABC123", DirectoryName: "src", SourcePath: src})
 	if err := BuildTar(ctx, &bytes.Buffer{}, BuildOptions{SourceDir: src}, mb); !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+// TestRestoreGoesOnWhenTheDestinationRefusesTimes: a destination that
+// refuses times or attributes, as some network shares do, doesn't fail the
+// restore; the file and folder are named for a warning each, the other
+// files keep their times (core spec 7.2, SF-21).
+func TestRestoreGoesOnWhenTheDestinationRefusesTimes(t *testing.T) {
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "a.txt"), []byte("alpha"))
+	mustWrite(t, filepath.Join(src, "nested", "b.txt"), []byte("beta"))
+	old := time.Date(2020, 5, 6, 7, 8, 9, 0, time.UTC)
+	setFileTimes(t, filepath.Join(src, "a.txt"), old, old)
+	m, tarData := build(t, src)
+
+	refused := errors.New("the share refuses it")
+	testHookSetMetadata = func(path string) error {
+		if strings.HasSuffix(path, "b.txt") || strings.HasSuffix(path, "nested") {
+			return refused
+		}
+		return nil
+	}
+	t.Cleanup(func() { testHookSetMetadata = nil })
+
+	dest := t.TempDir()
+	r := NewRestorer(m, dest, false)
+	if err := r.CreateDirectories(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ExtractSection(bytes.NewReader(tarData), DecideOwn(m)); err != nil {
+		t.Fatalf("a refused time must not fail the restore: %v", err)
+	}
+	if err := r.Finish(); err != nil {
+		t.Fatalf("a refused time must not fail the restore: %v", err)
+	}
+	var got []string
+	for _, f := range r.MetadataFailures() {
+		if !errors.Is(f.Err, refused) {
+			t.Errorf("%s: expected the refusal as reason, got %v", f.Path, f.Err)
+		}
+		got = append(got, f.Path)
+	}
+	if strings.Join(got, "|") != "nested/b.txt|nested" {
+		t.Fatalf("expected b.txt, then its folder, got %q", got)
+	}
+	if content, err := os.ReadFile(filepath.Join(dest, "nested", "b.txt")); err != nil || string(content) != "beta" {
+		t.Fatalf("b.txt must be restored with its content: %q, %v", content, err)
+	}
+	if fi, err := os.Stat(filepath.Join(dest, "a.txt")); err != nil || !fi.ModTime().Equal(old) {
+		t.Fatalf("a.txt must keep its time: %v, %v", fi, err)
 	}
 }
