@@ -236,6 +236,7 @@ func (b *restorePage) contextMenu() {
 	switch win32.ShowMenu(b.a.hwnd, screen, []win32.MenuItem{
 		{ID: menuRestore, Text: m.Restore, Disabled: !b.bar.Restore.Enabled || busy},
 		{ID: menuVerify, Text: m.Verify, Disabled: !b.bar.Verify.Enabled || busy},
+		{ID: menuDelete, Text: m.Delete, Disabled: !b.bar.Delete.Enabled || busy},
 		{ID: menuShowLog, Text: m.ShowLog, Disabled: logPath == ""},
 		{},
 		{ID: menuCopyName, Text: m.CopyName, Disabled: set == ""},
@@ -245,6 +246,8 @@ func (b *restorePage) contextMenu() {
 		b.a.do(view.ActionRestore)
 	case menuVerify:
 		b.a.do(view.ActionVerify)
+	case menuDelete:
+		b.a.do(view.ActionDelete)
 	case menuShowLog:
 		b.showRunLog(ref.group)
 	case menuCopyName:

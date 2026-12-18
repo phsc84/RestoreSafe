@@ -20,6 +20,8 @@ const (
 	PhaseCleaningUp
 	// PhaseRestoring restores one backup set.
 	PhaseRestoring
+	// PhaseDeleting deletes one backup set by hand (core spec 9.1).
+	PhaseDeleting
 )
 
 // Progress describes the step a running operation is working on.

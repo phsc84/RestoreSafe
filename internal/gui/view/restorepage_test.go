@@ -339,10 +339,10 @@ func TestRestoreBackupAccessKeysAreUnique(t *testing.T) {
 	lp := LogViewerOf()
 	m := RestoreMenu()
 	for _, set := range [][]string{
-		{buttonRestore, buttonVerify, buttonCancelRun},                                 // progress
-		{buttonRestore, buttonVerify, buttonDone, buttonShowRunLog, buttonOpenFolder2}, // result
-		{lp.All, lp.Warnings, lp.Open},                                                 // log window
-		{m.Restore, m.Verify, m.ShowLog, m.CopyName, m.OpenFolder},                     // menu
+		{buttonRestore, buttonVerify, buttonDelete, buttonCancelRun},                                 // progress
+		{buttonRestore, buttonVerify, buttonDelete, buttonDone, buttonShowRunLog, buttonOpenFolder2}, // result
+		{lp.All, lp.Warnings, lp.Open},                                                               // log window
+		{m.Restore, m.Verify, m.Delete, m.ShowLog, m.CopyName, m.OpenFolder},                         // menu
 	} {
 		keys := map[rune]string{}
 		for _, text := range set {

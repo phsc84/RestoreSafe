@@ -12,6 +12,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
@@ -72,7 +73,7 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 			continue
 		}
 		for _, info := range removals[directory] {
-			deleted, err := deleteSetFiles(info.Parts)
+			deleted, err := job.DeleteParts(info.Parts)
 			logDeleted(deleted)
 			if err != nil {
 				err = problem.Errorf("The old backup %s can't be deleted: %w.", info.Entry.String(), err).WithRemedy("Check that you may delete files in the backup directory and that no program uses them.")
@@ -122,22 +123,6 @@ func retentionSummary(retentionKeep, keepDifferentials int) string {
 		diffs = fmt.Sprintf("%d differential(s) per chain", keepDifferentials)
 	}
 	return "keep " + chains + ", " + diffs
-}
-
-// deleteSetFiles removes the given part files and returns the base names of
-// the files it deleted.
-func deleteSetFiles(parts []string) ([]string, error) {
-	var removed []string
-	for _, part := range parts {
-		if err := os.Remove(part); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			return removed, err
-		}
-		removed = append(removed, filepath.Base(part))
-	}
-	return removed, nil
 }
 
 // deleteOrphanLogFiles removes log files whose backup run no longer has any

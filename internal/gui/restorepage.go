@@ -23,6 +23,7 @@ const (
 	_
 	_ // was the empty page's Back up now button
 	idBackupsRefresh
+	idBackupsDelete
 	idLineButtons = 640 // idLineButtons+i is the button of line i
 )
 
@@ -30,6 +31,7 @@ const (
 const (
 	menuRestore = 1 + iota
 	menuVerify
+	menuDelete
 	menuShowLog
 	menuCopyName
 	menuOpenFolder
@@ -74,8 +76,8 @@ type restorePage struct {
 	// differs at the next rebuild was changed by the user.
 	shownCollapsed []bool
 
-	barText, restore, verify win32.HWND
-	bar                      view.ActionBar
+	barText, restore, verify, del win32.HWND
+	bar                           view.ActionBar
 
 	folder    string
 	selRun    naming.BackupID
@@ -116,6 +118,7 @@ func newRestorePage(a *app) (*restorePage, error) {
 	b.barText = panel.Label("", widget.TextBody, pal.Text)
 	b.restore = panel.Button(" ", idBackupsRestore)
 	b.verify = panel.Button(" ", idBackupsVerify)
+	b.del = panel.Button(" ", idBackupsDelete)
 	panel.OnCommand = b.command
 	panel.OnNotify = b.notify
 	panel.OnScroll = b.layout
@@ -255,7 +258,7 @@ func (b *restorePage) updateBar() {
 		h  win32.HWND
 		bt view.Button
 		id uint16
-	}{{b.restore, b.bar.Restore, idBackupsRestore}, {b.verify, b.bar.Verify, idBackupsVerify}} {
+	}{{b.restore, b.bar.Restore, idBackupsRestore}, {b.verify, b.bar.Verify, idBackupsVerify}, {b.del, b.bar.Delete, idBackupsDelete}} {
 		win32.SetText(x.h, x.bt.Text)
 		win32.Enable(x.h, x.bt.Enabled && !b.a.machine.Busy())
 		b.acts[x.id] = x.bt.Action

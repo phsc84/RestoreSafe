@@ -208,6 +208,9 @@ Every backup is a restore point. Restoring a differential needs the full backup 
 ### Verify a backup
 On the Restore backup page, select a backup run and click **Verify…**; it verifies all folders of the run, or only the one the folder filter shows. The Verify window shows the folders, how much is read, and how you unlock them; click **Start**. RestoreSafe decrypts everything and checks every file against its checksum - without writing any files to disk. Verifying a differential checks the complete restore point, including the unchanged files in its full backup. The progress and then the result appear at the top of the page, and the Status column shows the result ("Verified" or "Damaged") for each backup set.
 
+### Delete a backup
+The cleanup after each backup (`retention_keep`) is all most people need. To delete a backup yourself, select its run on the Restore backup page and click **Delete…**; an unfinished backup can be deleted on its own. The Delete window lists everything that goes: all folders of the run, also those the folder filter hides, and for a full backup every differential that needs it, also those of later runs. Type the chain ID it names and click **Delete**. No password is needed, and the files don't go to the recycle bin. The run's log stays, so the run keeps its **Show log** link until the next cleanup. This is safer than deleting files in Explorer, where nothing says which full backup a differential needs.
+
 ### Excluding files and unreadable files
 Use `exclude` in `config.yaml` to leave out files and directories (case-insensitive):
 

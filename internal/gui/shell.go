@@ -169,6 +169,11 @@ func (a *app) do(action view.Action) {
 				a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
 			})
 		}
+	case view.ActionDelete:
+		bar := a.shell.restore.bar
+		if bar.Delete.Enabled {
+			a.withSameBackups(func() { a.deleteBackup(bar) })
+		}
 	case view.ActionCheckAgain:
 		a.reload() // re-reads config.yaml, then checks again
 		if a.page == view.PageYubiKey {

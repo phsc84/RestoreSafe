@@ -20,6 +20,10 @@ import "errors"
 // ErrCancelled indicates that the user cancelled a question.
 var ErrCancelled = errors.New("cancelled")
 
+// ErrDeletionChanged reports that the backups to delete changed since the
+// user confirmed the list: nothing was deleted (core spec 9.1).
+var ErrDeletionChanged = errors.New("The backups changed since the list was shown; nothing was deleted. Look at the list again, then delete again.")
+
 // BackupStart is the answer to the question whether to start a backup.
 type BackupStart int
 

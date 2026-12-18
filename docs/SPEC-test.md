@@ -49,9 +49,9 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 - The fixtures of the format restore bit-exact. They are added to, never edited.
 - Every field and rule of core spec 4 and 5: a flipped bit, a swapped section or slot, a missing, extra or truncated part fails with an error that names it. A parser of untrusted bytes has a fuzz target.
 - Full and differential restores equal the source in content, times and attributes after every kind of change (core spec 6.8), also with a recovery code and, with fake FIDO2 functions, in the YubiKey modes.
-- Each rule of type selection (core spec 6.1) and retention (core spec 9) at its limits, above all what holds retention back.
+- Each rule of type selection (core spec 6.1) and retention (core spec 9) at its limits, above all what holds retention back. A deletion by hand (core spec 9.1) deletes exactly the list the user confirmed, a full backup with its chain, and never leaves a differential without its full backup, also when it fails or is cancelled.
 - A cancelled, failed or killed run leaves no set that counts as complete and no restored folder under its final name (core spec 7.2.1).
-- What the plan shows is what happens: the planned type per folder equals the sets written, the retention preview the sets deleted.
+- What the plan shows is what happens: the planned type per folder equals the sets written, the retention preview the sets deleted, the Delete window the sets a deletion deletes.
 - Key material and passwords are zeroed on every path. A manifest of a million entries stays within the memory of core spec 5.3.
 
 **How tests are written**

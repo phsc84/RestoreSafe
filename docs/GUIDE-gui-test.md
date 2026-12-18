@@ -68,6 +68,10 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | BK-8 | `Damaged` (one byte changed in a part file): "Damage found in the backup of <date>", the set shows "Damaged", the hero turns red | `New-TestCondition.ps1` |
 | BK-8 | A verified differential run: "The backup of <date> can be restored", "Checked N folders …, including the full backups they're based on."; a run with a folder whose full backup is missing (`BaseMissing`): "<folders> from the backup of <date> can be restored" and "Another backup has a problem; see below." | |
 | BK-9 | All backups deleted in Explorer, **Refresh**: the empty list, no "No backups yet" page; the same after a cancelled backup | |
+| BK-10 | **Delete…** on the run of a full backup that later differentials need: the window lists them first, marked "needs the full backup", with the line about them, the total and the note; **Delete** stays disabled until the chain ID is typed (any case), `Enter` does nothing, `Esc` cancels | |
+| BK-10 | Delete with the folder filter on one folder: the amber line says the hidden folders go too; after the deletion, the run stays as "Deleted on …" with **Show log**, which shows the list and each deleted file | |
+| BK-10 | **Delete…** on an unfinished backup (`IncompleteNewest`) deletes only it; on a differential's run only that differential goes | `New-TestCondition.ps1` |
+| BK-10 | **Owner:** delete a run on the NAS; a file held open in Explorer's preview: the deletion stops, "Deletion failed" says how many went, and Restore backup shows no differential without its full backup | |
 | OV-8 | **Refresh** next to the title on Create backup and Restore backup, vertically centered on it, in the same place on both; it checks again (disabled meanwhile and during an operation) and the list shows a set deleted in Explorer as gone, also the last one | |
 
 ## 4. Restore

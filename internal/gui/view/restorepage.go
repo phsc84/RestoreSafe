@@ -87,6 +87,8 @@ type RunGroup struct {
 	// Placeholder is the text of the only row of a run without sets: a list
 	// does not show an empty group.
 	Placeholder string
+	// Deleted is set for a run whose sets were deleted by hand (BK-10).
+	Deleted bool
 }
 
 // RestorePage is everything the Restore backup page shows (GUI spec 7).
@@ -275,19 +277,25 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 	}
 	if folder == AllFolders {
 		for _, l := range s.Logs {
-			b := s.Facts[l.RunID].Backup
-			if withSets[l.RunID] || b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled) {
+			b, deleted := s.Facts[l.RunID].Backup, s.Facts[l.RunID].Delete
+			// A run whose sets were deleted by hand keeps its log, which says
+			// so (BK-10).
+			if withSets[l.RunID] || (deleted == nil && (b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled))) {
 				continue
 			}
 			at := l.Modified
-			if !b.Time.IsZero() {
+			if b != nil && !b.Time.IsZero() {
 				at = b.Time
 			}
 			g := RunGroup{RunID: l.RunID, LogPath: l.Path, When: When(at, now)}
 			g.Placeholder = runNoSets
-			if b.Result == logging.ResultFailed {
+			switch {
+			case deleted != nil:
+				g.Placeholder, g.Deleted = runDeletedSets, true
+				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now)), ToneSecondary, GlyphNone
+			case b.Result == logging.ResultFailed:
 				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runFailed, capitalize(g.When)), ToneError, GlyphError
-			} else {
+			default:
 				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runCancelled, capitalize(g.When)), ToneSecondary, GlyphNone
 			}
 			all = append(all, groupAt{at, g})
@@ -451,10 +459,10 @@ const RunLogLink = linkRunLog
 
 // Menu are the items of the list's context menu (GUI spec BK-4).
 type Menu struct {
-	Restore, Verify, ShowLog, CopyName, OpenFolder string
+	Restore, Verify, Delete, ShowLog, CopyName, OpenFolder string
 }
 
 // RestoreMenu returns the context menu of the list.
 func RestoreMenu() Menu {
-	return Menu{Restore: menuRestoreText, Verify: menuVerifyText, ShowLog: menuShowLog, CopyName: menuCopyName, OpenFolder: menuOpenFolder}
+	return Menu{Restore: menuRestoreText, Verify: menuVerifyText, Delete: menuDeleteText, ShowLog: menuShowLog, CopyName: menuCopyName, OpenFolder: menuOpenFolder}
 }

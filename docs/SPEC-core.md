@@ -569,6 +569,19 @@ Verify performs the restore algorithm of section 7 with all writes replaced by h
 - Incomplete sets (no valid trailer) older than the newest complete set of the same directory are deleted and logged. Incomplete sets newer than that are kept and reported (possibly a crash that should be investigated).
 - Every deletion is logged with the set's name; a deletion that fails is logged, the remaining deletions of that chain are not attempted (a chain is never left with a deleted full and kept differentials on purpose), and the run ends with warnings.
 
+### 9.1 Deleting a backup by hand
+
+The user can delete a backup on Restore backup (GUI spec BK-10); retention stays the only deletion that runs by itself.
+
+- **What is deleted.** The sets of one backup run, as Restore backup selects it (BK-4): all its folders, also those its folder filter hides; or one incomplete set, which belongs to no run. A full backup takes every set of its chain with it, complete or not, also the differentials that later runs wrote: none of them can be restored without it. A differential takes nothing else, since the others need only the full backup. `plan.Deletion` computes the list; the window and the workflow use it both.
+- **The list is checked again.** The workflow takes the lock, reads the inventory and computes the list once more; if it differs from the list the window showed (sets added, deleted or changed in Explorer or by another PC since), nothing is deleted and the user is asked to look at the list again.
+- **The lock** is the exclusive one of a backup (14), with its wait for a lock this PC left behind; no restore, verification or backup runs beside it. The window offers no deletion while one of its own operations runs.
+- **Order.** Chain by chain, as retention deletes (9): the differentials first, the highest number first, the full backup last. A deletion that fails stops there, and so does a cancel, which takes effect between two sets: what is left is never a differential without its full backup. The parts of a set are deleted in their order; a set whose deletion stopped in its parts is incomplete and is reported as such by the health check (11).
+- **Never deleted:** anything that isn't a part of the listed sets: other sets, 1.x files, `.tmp` leftovers, and logs.
+- **The log.** The deletion appends to the log of the selected run: the list, each set as it is deleted, and a `delete` fact (GUI spec 11.4). The log isn't deleted with the sets, so the run stays on Restore backup with the link to its log (BK-1), until the next cleanup of old backups removes it like any log without sets (9). A set whose header can't be read, such as an incomplete one, names its run only when it is a full backup, whose chain ID is the ID of its run; otherwise the deletion writes a log of its own, dated today.
+- **No password.** Whoever can write to the backup directory can delete its files anyway; the window says so. Deleted files don't go to the recycle bin: a network drive has none, and the sets can be larger than it.
+- **Keys.** When the deleted sets were the newest, the next backup takes its keys from the newest set that is left (6.2), or creates new ones when none is. There is no stronger warning for the last backup of a folder: typing the word the window asks for is the confirmation (owner, 2026-12-18; to be looked at again after the owner tests).
+
 ## 10. Security considerations
 
 - File names, file contents, and all metadata of backed-up files are only in encrypted sections, with the exception of the log file below.

@@ -54,6 +54,8 @@ func (b *restorePage) layout() {
 	y += listH
 	barArea := widget.NewArea(s, win32.Rect{Left: bottom.Left, Top: y, Right: bottom.Right, Bottom: y + bar})
 	barArea.Inset(0, 4, 0, 4)
+	win32.SetWindowPos(b.del, barArea.RightPx(buttonWidth(t, b.del)))
+	barArea.Right(8)
 	win32.SetWindowPos(b.verify, barArea.RightPx(buttonWidth(t, b.verify)))
 	barArea.Right(8)
 	win32.SetWindowPos(b.restore, barArea.RightPx(buttonWidth(t, b.restore)))

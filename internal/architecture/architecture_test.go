@@ -28,6 +28,7 @@ var workflowRuns = []string{
 	"internal/workflow/restore",
 	"internal/workflow/verify",
 	"internal/workflow/health",
+	"internal/workflow/deletion",
 }
 
 // testSupport packages exist for tests only. They are exempt from the

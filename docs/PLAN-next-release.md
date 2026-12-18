@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are SF-17, SF-18 and the owner tests; Part B not started |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are SF-18 and the owner tests; Part B not started |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -37,7 +37,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Done, without the character (GUI 13.1) |
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Done |
 | SF-16 | P3 | The log window follows a running operation | Small | Done; the script check of its acceptance is open |
-| SF-17 | P3 | Delete a backup on Restore backup | Large | Open |
+| SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test open (NAS) |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
 | SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
@@ -127,6 +127,7 @@ To decide first (a section in SPEC-gui and core 9):
 - **Safety.** The exclusive lock, as for a backup; not while one runs. Differentials first, the full backup last (SF-10). The log of the deletion stays. The recycle bin isn't offered: a network drive has none, and the files can be too large for it.
 - It needs no password, and the window says so: whoever can write to the backup directory can delete the files anyway.
 Acceptance: follows from the decisions; at least the chain rule, the lock and an interrupted deletion as tests, and an owner test on a network drive.
+Decided by the owner, 2026-12-18: a run as it is selected; the chain ID is typed (the first line's, as a run of differentials of several folders has several); no stronger sentence for the last backup, to be looked at again after the owner tests. Built as core 9.1 and GUI BK-10.
 
 **SF-18 (P3) Check on every return, without Refresh and Reload.** Evidence: since SF-14, a changed config.yaml is read without **Refresh** or **Reload**. Both are left for what changes elsewhere while RestoreSafe is open: a drive or NAS that comes back, backups deleted or copied in Explorer, a source folder renamed. The window notices these on a return only when the last check is older than 5 minutes (`recheckAfter`, [app.go](../internal/gui/app.go), OV-8). Agreed with the owner on 2026-12-13, for after 2.2.0.
 Change: check the backups each time the window is activated and no operation runs. Remove **Refresh** on Create backup and Restore backup and **Reload** on Settings. **Check again** stays on the error heroes and on the YubiKey page: a drive can come back while the user looks at the window.
