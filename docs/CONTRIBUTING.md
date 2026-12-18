@@ -35,11 +35,12 @@ A pull request lives on GitHub, not in Git: its commits are those of its branch.
 
 ## 3. Pull requests
 
-A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are three kinds:
+A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are four kinds:
 
 - `dev` into `main`: a release (section 7);
 - a branch for larger work into `dev`, when that work is done;
-- an urgent fix into `main` (section 1).
+- an urgent fix into `main` (section 1);
+- a dependency or GitHub action update from Dependabot into `dev` ([.github/dependabot.yml](../.github/dependabot.yml), weekly); merge it when CI is green, and it reaches `main` with the next release.
 
 1. Push the branch: `git push -u origin <branch>`.
 2. Open the PR, on GitHub or with `gh pr create --base <target>`. Open it as a **draft** (`--draft`) while the work goes on: CI runs on every push, but the PR cannot be merged by mistake.
