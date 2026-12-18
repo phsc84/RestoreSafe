@@ -52,7 +52,6 @@ const (
 	ActionStartVerify
 	ActionDelete
 	ActionOpenRestored
-	ActionReload
 	// The YubiKey page (GUI spec 10.2).
 	ActionTestYubiKey
 	ActionOpenSignInSettings

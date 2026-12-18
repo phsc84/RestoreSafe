@@ -44,12 +44,12 @@ type SettingsCard struct {
 type SettingsPage struct {
 	Title string
 	// The configuration file card (ST-1, ST-2).
-	ConfigTitle  string
-	ConfigPath   string
-	Edit, Reload Button
-	ConfigNote   string
-	// ConfigError is why the last Reload failed; the previous configuration
-	// stays in use.
+	ConfigTitle string
+	ConfigPath  string
+	Edit        Button
+	ConfigNote  string
+	// ConfigError is why the file didn't load when it was last read again;
+	// the previous configuration stays in use (ST-2).
 	ConfigError string
 
 	FoldersTitle string
@@ -66,23 +66,19 @@ type SettingsPage struct {
 }
 
 // SettingsOf computes the Settings page from the configuration in use, its
-// file, the snapshot (nil while the first check runs), the error of the
-// last Reload and whether an operation runs (Reload waits for it).
-func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snapshot, reloadErr error, busy bool) SettingsPage {
+// file, the snapshot (nil while the first check runs) and the error of the
+// file's last reading.
+func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snapshot, reloadErr error) SettingsPage {
 	p := SettingsPage{
 		Title:          navSettings,
 		ConfigTitle:    settingsConfigFile,
 		ConfigPath:     Path(configPath),
 		Edit:           Button{Text: buttonEditConfigFile, Action: ActionEditConfig, Enabled: true},
-		Reload:         Button{Text: buttonReload, Action: ActionReload, Enabled: !busy},
-		ConfigNote:     settingsReloadNote,
+		ConfigNote:     settingsConfigNote,
 		FoldersTitle:   settingsFolders,
 		BackupDirTitle: settingsBackupDir,
 		BackupDir:      Path(backupDir),
 		Open:           Button{Text: buttonOpenFolder, Action: ActionOpenBackupDir, Enabled: true},
-	}
-	if busy {
-		p.Reload.Reason = reasonReloadBusy
 	}
 	if reloadErr != nil {
 		p.ConfigError = errorText(reloadErr)

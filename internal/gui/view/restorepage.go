@@ -100,18 +100,15 @@ type RestorePage struct {
 	Lines     []InfoLine
 	Columns   []string
 	Groups    []RunGroup
-	// Refresh takes a new snapshot of the machine, as on Create backup.
-	Refresh Button
 }
 
 // RestorePageOf computes the Restore backup page from the snapshot s, the
 // configuration, the operation r (nil when none) and the folder filter.
 func RestorePageOf(s *health.Snapshot, cfg *config.Config, r *flow.Run, folder string, now time.Time) RestorePage {
-	p := RestorePage{Title: navRestore, Columns: backupColumns(), Refresh: Button{Text: buttonRefresh, Action: ActionCheckAgain}}
+	p := RestorePage{Title: navRestore, Columns: backupColumns()}
 	if s == nil {
 		return p
 	}
-	p.Refresh.Enabled = true
 	p.Filters, p.Filter = filtersOf(s, folder)
 	p.Retention = retentionLine(s, now)
 	p.Lines = problemLines(s, cfg, now)

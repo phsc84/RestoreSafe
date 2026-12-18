@@ -100,15 +100,13 @@ type CreatePage struct {
 	Folders FoldersCard
 	Storage StorageCard
 	Keys    KeysCard
-	// Refresh takes a new snapshot of the machine.
-	Refresh Button
 }
 
 // CreatePageOf computes the Create backup page from the snapshot s (nil while the
 // first check runs), the configuration and the time.
 func CreatePageOf(s *health.Snapshot, cfg *config.Config, now time.Time) CreatePage {
 	if s == nil {
-		return CreatePage{Title: navCreate, Hero: Hero{Tone: ToneNeutral, Glyph: GlyphShield, Title: heroChecking, Primary: Button{Text: buttonBackUp, Action: ActionBackUp}}, Refresh: Button{Text: buttonRefresh, Action: ActionCheckAgain}}
+		return CreatePage{Title: navCreate, Hero: Hero{Tone: ToneNeutral, Glyph: GlyphShield, Title: heroChecking, Primary: Button{Text: buttonBackUp, Action: ActionBackUp}}}
 	}
 	o := CreatePage{
 		Title:   navCreate,
@@ -116,19 +114,20 @@ func CreatePageOf(s *health.Snapshot, cfg *config.Config, now time.Time) CreateP
 		Folders: foldersOf(s, now),
 		Storage: storageOf(s),
 		Keys:    keysOf(s, cfg),
-		Refresh: Button{Text: buttonRefresh, Action: ActionCheckAgain, Enabled: true},
 	}
 	return o
 }
 
-// ReloadErrorHero is the hero while config.yaml could not be read again.
+// ReloadErrorHero is the hero while config.yaml could not be read again. Check
+// again reads it once more, for a file that was locked (ST-2).
 func ReloadErrorHero(err error) Hero {
 	reason := errorText(err)
 	return Hero{
 		Tone: ToneError, Glyph: GlyphError,
-		Title:   heroReloadTitle,
-		Line:    fmt.Sprintf(heroReloadLine, reason),
-		Primary: Button{Text: buttonEditConfig, Action: ActionEditConfig, Enabled: true},
+		Title:     heroReloadTitle,
+		Line:      fmt.Sprintf(heroReloadLine, reason),
+		Primary:   Button{Text: buttonEditConfig, Action: ActionEditConfig, Enabled: true},
+		Secondary: &Button{Text: buttonCheckAgain, Action: ActionCheckAgain, Enabled: true},
 	}
 }
 
@@ -298,7 +297,13 @@ func setProblemHero(p health.Problem, now time.Time, primary Button) Hero {
 	if p.Set.IsDiff() {
 		line = fmt.Sprintf(heroSetDiffLine, p.Set.DiffNumber, day, p.Set.ChainID, faultWords(p), remedy)
 	}
-	return Hero{Title: fmt.Sprintf(title, p.Folder), Line: line, Primary: primary}
+	h := Hero{Title: fmt.Sprintf(title, p.Folder), Line: line, Primary: primary}
+	if p.Fault == catalog.FaultUnreadable {
+		// A drive that comes back while the window is in front: the check on
+		// the return doesn't run (OV-8).
+		h.Secondary = &Button{Text: buttonCheckAgain, Action: ActionCheckAgain, Enabled: true}
+	}
+	return h
 }
 
 // futureSetHero names the set of p, dated in the future (SET_FUTURE_DATE),

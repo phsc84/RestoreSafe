@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -280,7 +281,7 @@ func TestSetProblemsSayWhy(t *testing.T) {
 			"Differential 2 of 5 Oct (chain ABC123) has renamed files. Restore the original file names."},
 		{health.Problem{Code: interact.CodeSetIncomplete, Folder: "Docs", Set: full, Fault: catalog.FaultUnreadable},
 			"A backup of Docs can't be read",
-			"The full backup of 5 Oct (chain ABC123) can't be read. Check the drive, then click Refresh."},
+			"The full backup of 5 Oct (chain ABC123) can't be read. Check the drive, then click Check again."},
 		{health.Problem{Code: interact.CodeSetIncomplete, Folder: "Docs", Set: full, Fault: catalog.FaultDamaged},
 			"A backup of Docs can't be used",
 			"The full backup of 5 Oct (chain ABC123) is damaged. Restore its files from your copy, or delete them."},
@@ -290,5 +291,25 @@ func TestSetProblemsSayWhy(t *testing.T) {
 		if h.Title != tc.title || h.Line != tc.line {
 			t.Errorf("%s %d:\n got %q / %q\nwant %q / %q", tc.p.Code, tc.p.Fault, h.Title, h.Line, tc.title, tc.line)
 		}
+	}
+}
+
+// TestHeroesOfWhatComesBackOfferCheckAgain: without Refresh and Reload, a
+// drive that comes back and a config.yaml that was locked while the window
+// is in front are read again with Check again on their hero (SF-18).
+func TestHeroesOfWhatComesBackOfferCheckAgain(t *testing.T) {
+	t.Parallel()
+	full := naming.BackupEntry{DirectoryName: "Docs", ChainID: "ABC123", Date: "2026-10-05"}
+	h := problemHero(health.Problem{Code: interact.CodeSetIncomplete, Folder: "Docs", Set: full, Fault: catalog.FaultUnreadable}, &health.Snapshot{}, nil, time.Now(), Button{})
+	if h.Secondary == nil || h.Secondary.Action != ActionCheckAgain || !h.Secondary.Enabled {
+		t.Fatalf("an unreadable set: %+v", h.Secondary)
+	}
+	h = problemHero(health.Problem{Code: interact.CodeSetIncomplete, Folder: "Docs", Set: full, Fault: catalog.FaultDamaged}, &health.Snapshot{}, nil, time.Now(), Button{})
+	if h.Secondary != nil {
+		t.Fatalf("a damaged set doesn't come back by checking again: %+v", h.Secondary)
+	}
+	h = ReloadErrorHero(errors.New("config.yaml is locked"))
+	if h.Primary.Action != ActionEditConfig || h.Secondary == nil || h.Secondary.Action != ActionCheckAgain {
+		t.Fatalf("config.yaml that can't be loaded: %+v", h)
 	}
 }

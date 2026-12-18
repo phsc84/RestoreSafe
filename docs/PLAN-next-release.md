@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are SF-18 and the owner tests; Part B not started |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are the owner tests; Part B not started |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -38,7 +38,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Done |
 | SF-16 | P3 | The log window follows a running operation | Small | Done; the script check of its acceptance is open |
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test open (NAS) |
-| SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Open |
+| SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Done; owner: screenshots, NAS, script run |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
 | SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
 | SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Done; owner test open |
@@ -133,6 +133,7 @@ Decided by the owner, 2026-12-18: a run as it is selected; the chain ID is typed
 Change: check the backups each time the window is activated and no operation runs. Remove **Refresh** on Create backup and Restore backup and **Reload** on Settings. **Check again** stays on the error heroes and on the YubiKey page: a drive can come back while the user looks at the window.
 To look at first: a NAS that sleeps is woken by every return; how long a check takes there; whether a list that is rebuilt on every return keeps its selection and scroll position; how a locked or unreadable config.yaml is read again without Reload (Check again on its hero). Texts that name the buttons: "Check the drive, then click Refresh.".
 Acceptance: SPEC-gui (OV-8, ST-1, ST-2, YK-2, 11.6, the figures), README with its screenshots, GUIDE-gui-test, and the scripts that click **Reload**; by script, a backup deleted while another window is active is gone from the list on return.
+Looked at, 2026-12-19: the list is rebuilt only when the check changed it, so selection and scroll stay; a config.yaml whose reading failed is read again on every return, and its hero has **Check again**, as has the hero of an unreadable backup, whose text named Refresh; the scripts return with a posted `WM_ACTIVATEAPP` (`Return-To`), and `Check-Interactions.ps1` moves a set away and back (OV-8). **Owner:** the README screenshots (`README-Screenshots.ps1`, also for the new **Delete…**), the check on a return to the NAS, and a run of `Check-Interactions.ps1`.
 
 **SF-19 (P2) Say how long a copied recovery code stays on the clipboard.** Evidence (owner, 2026-12-13): the code was gone when the owner wanted to paste it into the password manager. There is no time limit: it stays until the dialog closes, and **Continue** removes it ([dialogs.go](../internal/gui/dialogs.go), GUI 13.3). The note says so, but in the last line, in the same words before and after **Copy**. A code lost this way can't be shown again.
 Change: after **Copy**, a line in the Information color next to the button says: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Decided by the owner, 2026-12-13: only this line. No countdown, which would name a limit that doesn't exist, and no extra time after **Continue**, which would leave the code readable for other programs longer.

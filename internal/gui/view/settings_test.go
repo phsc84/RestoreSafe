@@ -10,11 +10,11 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/health"
 )
 
-func settingsOf(t *testing.T, c scenario.Condition, reloadErr error, busy bool) SettingsPage {
+func settingsOf(t *testing.T, c scenario.Condition, reloadErr error) SettingsPage {
 	t.Helper()
 	sc := scenario.Build(t, c)
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
-	return SettingsOf(sc.Config, sc.ConfigPath, s.BackupDir, &s, reloadErr, busy)
+	return SettingsOf(sc.Config, sc.ConfigPath, s.BackupDir, &s, reloadErr)
 }
 
 func value(rows []Setting, label string) string {
@@ -28,8 +28,8 @@ func value(rows []Setting, label string) string {
 
 func TestSettingsOfAProtectedSetup(t *testing.T) {
 	t.Parallel()
-	p := settingsOf(t, scenario.Protected, nil, false)
-	if !p.Reload.Enabled || p.ConfigError != "" || len(p.Folders) != 2 || p.Folders[0].Status != "Found" {
+	p := settingsOf(t, scenario.Protected, nil)
+	if p.ConfigError != "" || len(p.Folders) != 2 || p.Folders[0].Status != "Found" {
 		t.Fatalf("page %+v", p)
 	}
 	if p.BackupDirState.Tone != ToneSuccess || !strings.HasPrefix(p.BackupDirState.Value, "Reachable, ") {
@@ -59,7 +59,7 @@ func TestSettingsOfAProtectedSetup(t *testing.T) {
 
 func TestSettingsShowProblemsAndReload(t *testing.T) {
 	t.Parallel()
-	p := settingsOf(t, scenario.SourceMissing, nil, true)
+	p := settingsOf(t, scenario.SourceMissing, nil)
 	var pics FolderSetting
 	for _, f := range p.Folders {
 		if f.Name == "Pics" {
@@ -69,23 +69,20 @@ func TestSettingsShowProblemsAndReload(t *testing.T) {
 	if pics.Status != "Not found" || pics.Tone != ToneError {
 		t.Fatalf("missing folder %+v", pics)
 	}
-	if p.Reload.Enabled || p.Reload.Reason == "" {
-		t.Fatal("Reload waits for the running operation")
-	}
 
-	p = settingsOf(t, scenario.BackupDirUnreachable, problem.New("Config file is invalid: yaml: line 3: mapping values are not allowed").WithRemedyOnOwnLine("Check YAML syntax."), false)
+	p = settingsOf(t, scenario.BackupDirUnreachable, problem.New("Config file is invalid: yaml: line 3: mapping values are not allowed").WithRemedyOnOwnLine("Check YAML syntax."))
 	if p.BackupDirState.Value != "Not reachable" || p.ConfigError != "Config file is invalid: yaml: line 3: mapping values are not allowed. Check YAML syntax." {
 		t.Fatalf("dir %+v, error %q", p.BackupDirState, p.ConfigError)
 	}
 
-	p = settingsOf(t, scenario.NewKeysNeeded, nil, false)
+	p = settingsOf(t, scenario.NewKeysNeeded, nil)
 	if !strings.Contains(p.Keys.Note, "Your next backup creates new keys") {
 		t.Fatalf("keys note %q", p.Keys.Note)
 	}
 
 	// retention_keep 1 is used as 2: the row warns and says what to set
 	// (RF-123).
-	p = settingsOf(t, scenario.ConfigAdjusted, nil, false)
+	p = settingsOf(t, scenario.ConfigAdjusted, nil)
 	keep := p.Retention.Rows[0]
 	if keep.Value != "2 chains per folder. 1 in config.yaml is used as 2; set 2 or more there." || keep.Tone != ToneWarning || keep.Glyph != GlyphWarning {
 		t.Fatalf("adjusted retention row %+v", keep)
@@ -105,7 +102,7 @@ func TestSettingsRetentionInWords(t *testing.T) {
 	} {
 		cfg := &config.Config{RetentionKeep: tc.keep, SourceDirectories: []string{`C:\Docs`}}
 		cfg.Differential.RetentionKeepDifferentials = tc.diffs
-		p := SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil, false)
+		p := SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil)
 		if value(p.Retention.Rows, "Keep") != tc.chains || value(p.Retention.Rows, "Differentials") != tc.rest {
 			t.Fatalf("%d/%d: %+v", tc.keep, tc.diffs, p.Retention.Rows)
 		}
@@ -118,15 +115,15 @@ func TestSettingsRetentionInWords(t *testing.T) {
 func TestSettingsSayKeepingAllIsTheDefault(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{SourceDirectories: []string{`C:\Docs`}}
-	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil, false).Retention.Rows, "Keep"); v != "All backups" {
+	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil).Retention.Rows, "Keep"); v != "All backups" {
 		t.Fatalf("chosen in the file: %q", v)
 	}
 	cfg.MissingKeys = []string{"retention_keep"}
-	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil, false).Retention.Rows, "Keep"); v != "All backups (the default; 3 chains recommended)" {
+	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil).Retention.Rows, "Keep"); v != "All backups (the default; 3 chains recommended)" {
 		t.Fatalf("missing from the file: %q", v)
 	}
 	cfg.Differential.RetentionKeepDifferentials = 2
-	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil, false).Retention.Rows, "Keep"); v != "All chains (the default; 3 chains recommended)" {
+	if v := value(SettingsOf(cfg, `C:\config.yaml`, `D:\Backups`, nil, nil).Retention.Rows, "Keep"); v != "All chains (the default; 3 chains recommended)" {
 		t.Fatalf("missing, with differentials limited: %q", v)
 	}
 }

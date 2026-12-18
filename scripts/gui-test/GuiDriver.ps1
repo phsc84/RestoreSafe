@@ -99,7 +99,6 @@ $Ids = [ordered]@{
   RestoreBackupDir = 706
   RestoreDetails   = 707
   SettingsEdit     = 801
-  SettingsReload   = 802
   SettingsOpen     = 803
   SettingsMore     = 804
 }
@@ -128,6 +127,15 @@ function Find-Control($parent, [string]$name, [switch]$Enabled) {
 # including the & of its access key. Prefer Find-Control.
 function Find-Button($parent, [string]$text) {
   [U]::Children($parent) | Where-Object { [U]::Class($_) -eq "Button" -and [U]::Text($_) -eq $text -and [U]::IsWindowVisible($_) -and [U]::IsWindowEnabled($_) } | Select-Object -First 1
+}
+
+# Return-To tells the main window that the user came back to it from
+# another application (WM_ACTIVATEAPP, as Windows sends it), without taking
+# the foreground, which Windows refuses a script: the window reads a changed
+# config.yaml and checks the backups again (GUI spec OV-8, ST-2).
+function Return-To($main) {
+  [U]::PostMessage($main, 0x001C, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 300
 }
 
 # Click posts BM_CLICK, so it also works when the click opens a modal dialog.

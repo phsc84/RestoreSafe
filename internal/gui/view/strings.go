@@ -52,7 +52,7 @@ const (
 	faultDamaged           = "is damaged"
 	remedyFromCopy         = "Restore its files from your copy, or delete them."
 	remedyNames            = "Restore the original file names."
-	remedyDrive            = "Check the drive, then click Refresh."
+	remedyDrive            = "Check the drive, then click Check again."
 	heroSetFuture          = "A backup of %s is dated in the future"
 	faultFuture            = "is dated in the future"
 	remedyClock            = "Check the clock of the PC that made it. RestoreSafe doesn't take keys or differentials from this backup and keeps it when it deletes old ones; it can still be restored."
@@ -80,7 +80,6 @@ const (
 const (
 	buttonBackUp       = "&Back up now…"
 	buttonCheckAgain   = "Check &again"
-	buttonRefresh      = "Re&fresh"
 	buttonEditConfig   = "&Edit config"
 	buttonShowBackups  = "&Show backups"
 	reasonBlockedCheck = "Fix the problems the check found first."
@@ -523,9 +522,7 @@ const (
 
 // Settings page (GUI spec 10).
 const (
-	buttonReload        = "Re&load"
-	reasonReloadBusy    = "Reload waits until the running operation has finished."
-	settingsReloadNote  = "Changes you save in the editor apply when you return to this window."
+	settingsConfigNote  = "Changes you save in the editor apply when you return to this window."
 	settingsFolders     = "Folders to back up"
 	settingNothing      = "Nothing"
 	settingLeaveOut     = "Leave out"

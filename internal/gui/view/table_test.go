@@ -81,7 +81,7 @@ func TestBackupPlanTable(t *testing.T) {
 
 func TestSettingsFoldersTable(t *testing.T) {
 	t.Parallel()
-	p := settingsOf(t, scenario.SourceMissing, nil, false)
+	p := settingsOf(t, scenario.SourceMissing, nil)
 	tb := p.FoldersTable()
 	checkTable(t, tb, "Folder", "Path", "Status")
 	if len(tb.Rows) != len(p.Folders) || tb.Rows[0].Cells[1].Text != p.Folders[0].Path || tb.Rows[0].Tip != p.Folders[0].Path {

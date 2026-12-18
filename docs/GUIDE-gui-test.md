@@ -12,7 +12,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 
 | ID | Check | Hints |
 |---|---|---|
-| OV-1 | Protected: green hero, **Refresh** updates it | `Check-States.ps1` checks the hero; Refresh by hand. |
+| OV-1 | Protected: green hero; it updates when you return from another program | `Check-States.ps1` checks the hero. |
 | OV-1 | Empty (no backups): neutral hero, "Create your first backup", **Back up now…** leads to key setup | `Check-States.ps1` checks the hero; the smoke test runs the key setup. |
 | OV-1 | `Overdue` (`reminder_days: 1`, newest backup older than a day): amber hero, **Back up now…** | Needs a backup from the day before. |
 | OV-1 | `SkippedFiles` (a file held open, `on_unreadable_file: skip`): amber hero names the folder and count; the run's log (Restore backup page) names the files | `Check-States.ps1` checks the hero. |
@@ -25,7 +25,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | 3.4 | Tables (Create backup page, Create backup window, Settings, Restore backup window): a column dragged wider stays wider during a backup's progress updates and after "Full backup instead"; resizing the window refits the filling column; the row tooltip shows the path; more than five folders scroll within the table | |
 | 3.4 | One-line text cut off with "…" (a long backup directory path in a narrow window) shows its full text in a tooltip; text that fits has none | |
 | OV-4 | Backup directory bar: segments and tooltips plausible compared with Explorer's drive properties | |
-| OV-6 | Keys card for each authentication mode; YubiKey connected and not connected; "next backup creates new keys" after changing `recovery_code` and Reload | Needs a YubiKey. |
+| OV-6 | Keys card for each authentication mode; YubiKey connected and not connected; "next backup creates new keys" after changing `recovery_code` and returning to the window | Needs a YubiKey. |
 | OV-8 | Switching to another window for more than 5 minutes and back runs the check again | |
 
 ## 2. Backup
@@ -67,12 +67,14 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | BK-8 | Verify a run and a single set; "Verified <time>" survives a restart | The smoke test verifies a set. |
 | BK-8 | `Damaged` (one byte changed in a part file): "Damage found in the backup of <date>", the set shows "Damaged", the hero turns red | `New-TestCondition.ps1` |
 | BK-8 | A verified differential run: "The backup of <date> can be restored", "Checked N folders …, including the full backups they're based on."; a run with a folder whose full backup is missing (`BaseMissing`): "<folders> from the backup of <date> can be restored" and "Another backup has a problem; see below." | |
-| BK-9 | All backups deleted in Explorer, **Refresh**: the empty list, no "No backups yet" page; the same after a cancelled backup | |
+| BK-9 | All backups deleted in Explorer, then back to RestoreSafe: the empty list, no "No backups yet" page; the same after a cancelled backup | |
 | BK-10 | **Delete…** on the run of a full backup that later differentials need: the window lists them first, marked "needs the full backup", with the line about them, the total and the note; **Delete** stays disabled until the chain ID is typed (any case), `Enter` does nothing, `Esc` cancels | |
 | BK-10 | Delete with the folder filter on one folder: the amber line says the hidden folders go too; after the deletion, the run stays as "Deleted on …" with **Show log**, which shows the list and each deleted file | |
 | BK-10 | **Delete…** on an unfinished backup (`IncompleteNewest`) deletes only it; on a differential's run only that differential goes | `New-TestCondition.ps1` |
 | BK-10 | **Owner:** delete a run on the NAS; a file held open in Explorer's preview: the deletion stops, "Deletion failed" says how many went, and Restore backup shows no differential without its full backup | |
-| OV-8 | **Refresh** next to the title on Create backup and Restore backup, vertically centered on it, in the same place on both; it checks again (disabled meanwhile and during an operation) and the list shows a set deleted in Explorer as gone, also the last one | |
+| OV-8 | No **Refresh** on Create backup and Restore backup. Back from Explorer (Alt+Tab or a click), a set deleted there is gone, also the last one; selection and scroll position stay when nothing changed; no check while an operation runs or the Restore backup window is open | `Check-Interactions.ps1` checks a set moved away and back. |
+| OV-8 | **Check again** on the hero of an unreadable backup (drive pulled out while the window is in front, then plugged in again) and of a config.yaml that can't be loaded (held open by another program) | |
+| OV-8 | **Owner:** backup directory on the NAS: how long the check on a return takes, and whether waking a NAS that sleeps on every return is a bother | |
 
 ## 4. Restore
 
@@ -109,10 +111,10 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ID | Check | Hints |
 |---|---|---|
 | ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) | |
-| ST-2 | Reload after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
-| ST-2 | Reload after an invalid change: error on the card, previous configuration still active | `Check-Interactions.ps1` |
-| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe without Reload: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing, and the main window behind it doesn't change until it closes | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
-| ST-2 | Reload disabled while an operation runs | |
+| ST-2 | No **Reload** on Settings. A return after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
+| ST-2 | A return after an invalid change: error on the card and on the Create backup hero, previous configuration still active; fixed and back, the error is gone | `Check-Interactions.ps1` |
+| ST-2 | Change `config.yaml` in an editor and return to RestoreSafe: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing, and the main window behind it doesn't change until it closes | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
+| ST-2 | A change saved while an operation runs is used once it has ended | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |
 | 14 | Broken `config.yaml` at start: message box, then RestoreSafe ends | |
@@ -123,7 +125,7 @@ Use a test YubiKey: some checks block its PIN or reset it, and a reset makes it 
 
 | ID | Check | Hints |
 |---|---|---|
-| YK-1 | **YubiKey** sits at the bottom of the sidebar, below a line, in modes 2 and 3, and in mode 1 while older backups need a YubiKey; it is hidden in mode 1 without such backups. Changing the mode and **Reload** while the page is shown switches to Settings | |
+| YK-1 | **YubiKey** sits at the bottom of the sidebar, below a line, in modes 2 and 3, and in mode 1 while older backups need a YubiKey; it is hidden in mode 1 without such backups. Changing the mode in config.yaml and returning while the page is shown switches to Settings | |
 | YK-1 | The arrow keys of the sidebar reach the item while it is shown and skip it while it is hidden | |
 | YK-3 | Plug the YubiKey in and pull it out with the page shown: within about half a second the hero and the Checks card follow, and "YubiKey connected" on the Keys card of Create backup too. **Check again** checks again | |
 | YK-4 | Checks card: Windows, YubiKey, FIDO2, Firmware and Your keys in the words of the summary in Technical details; the notes under Windows and YubiKey; icon, label and text on one line | |

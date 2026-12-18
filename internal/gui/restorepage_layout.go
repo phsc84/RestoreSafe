@@ -35,7 +35,7 @@ func (b *restorePage) layout() {
 	f.Bottom = f.Top + s.Px(filterDropHeight)
 	win32.SetWindowPos(b.filter, f)
 	top.Right(12)
-	placeTitle(t, b.title, b.refresh, top.Rest())
+	win32.SetWindowPos(b.title, top.Rest())
 	area.Top(8)
 	if b.run.mode != runHidden {
 		b.run.place(area.TopPx(b.run.height(width)))

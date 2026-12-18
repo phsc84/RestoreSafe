@@ -22,7 +22,7 @@ const (
 	_
 	_
 	_ // was the empty page's Back up now button
-	idBackupsRefresh
+	_ // was Refresh (SF-18)
 	idBackupsDelete
 	idLineButtons = 640 // idLineButtons+i is the button of line i
 )
@@ -57,7 +57,7 @@ type restorePage struct {
 	acts  actions
 	view  view.RestorePage
 
-	title, filter, refresh win32.HWND
+	title, filter win32.HWND
 	// run is the restore or verification at the top of the page: its
 	// progress, then its result.
 	run *runCard
@@ -96,7 +96,6 @@ func newRestorePage(a *app) (*restorePage, error) {
 	b.title = panel.Label(view.RestorePageOf(nil, nil, nil, "", time.Now()).Title, widget.TextTitle, pal.Text)
 	b.filter = b.child("COMBOBOX", win32.WS_TABSTOP|win32.WS_VSCROLL|win32.CBS_DROPDOWNLIST, idBackupsFilter)
 	win32.SetAccessibleName(b.filter, view.FilterName)
-	b.refresh = b.acts.button(panel, view.Button{Text: " "}, idBackupsRefresh, false)
 	if b.run, err = newRunCard(a, panel.HWND()); err != nil {
 		return nil, err
 	}
@@ -187,7 +186,6 @@ func (b *restorePage) opRun() *flow.Run {
 // showRun shows the restore or verification on the run card; it reports
 // whether the card appeared or went away.
 func (b *restorePage) showRun() bool {
-	b.a.showRefresh(b.refresh, b.view.Refresh, b.acts, idBackupsRefresh)
 	return b.run.follow(b.opRun(), b.a.machine.Busy())
 }
 

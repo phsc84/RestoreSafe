@@ -203,8 +203,6 @@ func (a *app) do(action view.Action) {
 		a.showResultDetails()
 	case view.ActionDismiss:
 		a.dismiss()
-	case view.ActionReload:
-		a.reload()
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
 	}
