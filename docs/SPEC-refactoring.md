@@ -70,7 +70,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 
 - Layering: `internal/architecture` passes, and no rule was loosened since the last round (`git log -p internal/architecture`).
 - Package boundaries: a package that every change touches, or two packages that always change together (`git log --name-only` since the last round).
-- File size: production files over 500 lines, and in `internal/gui` over 500 lines per page file.
+- File size: production files over 500 lines, and in `internal/gui` over 500 lines per page file. A split is a commit of moves only, and it is checked by comparing the file's lines outside its import blocks before and after with the new files': the same lines, only in other files (refactoring 2.2 RF-133).
 - Function size and signatures: functions over ~80 lines; more than 6 parameters, or several parameters of the same type in a row; `context.Context` kept in a struct instead of passed first.
 - Global state: package-level variables that hold state (not constants, tables or lazy DLL procs).
 - Duplication: the same sequence of steps in two workflows, or two places that compute the same fact (the UI must show what the workflow does, by construction).
@@ -89,10 +89,12 @@ For each area: what to look at, and how to find it. Not every point yields an it
 ### 5.3 Performance and efficiency
 
 - Profile the throughput benchmarks (`-cpuprofile`, `-memprofile`) and list the top functions in the plan before proposing any change.
+- Count how often a backup and a restore walk each source and open each file. A second walk or open shows in the profile as Windows calls (`runtime.cgocall`), not as a function of RestoreSafe: follow them with `go tool pprof -peek` to the code that makes them. The benchmark's 2,000 files hide the cost of a walk, so time one on a large folder too. On a network share each open is a round trip and saves more than on the SSD (refactoring 2.2 RF-143: the source was walked three times; RF-144: each restored file opened twice, 11 % of a restore to the NAS).
 - Allocations per chunk, per file, or per manifest entry in the backup and restore paths (`testing.B` with `b.ReportAllocs`).
 - Memory that grows with the number of files (manifest, maps) against the limits in SPEC-core section 5.3.
 - Blocking calls on the UI thread; snapshot and file-system work that can hang on a network drive.
-- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75).
+- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75). The network share varies as much: a first run there was 21 % slower, and the alternating runs right after showed no difference (refactoring 2.2, B.2). Discard the rounds right after the benchmark created its source: the virus scanner is still reading it, and both builds came out at half their speed.
+- A change that relies on how a file system or a file server behaves (times, locks, flushes) is measured there with a small tool before it is built, and the tool reads back from another process once the SMB client's cache has expired (refactoring 2.2 RF-144).
 
 ### 5.4 Security hardening
 

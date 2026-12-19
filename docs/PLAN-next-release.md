@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19, its owner tests wait for Part B (decided 2026-12-19); Part B agreed 2026-12-19 |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; open are the owner tests of both, in one pass (decided 2026-12-19) |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -151,7 +151,7 @@ Acceptance: `go list -m -u all` shows no update for a module in `go.mod`, or the
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-19 |
+| Status | Done 2026-12-19 |
 | Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
 | Baseline | `dev` at `87e83c8` (all SF items built; owner tests open) |
 | Branch | `dev` |
@@ -167,19 +167,19 @@ Three rounds have paid down the broad debt: static analysis, dead code and vulne
 
 The first column is the result of the previous round. The second is `87e83c8`: the CI measures from run 50412026929, the rest locally. Throughput ran in `sandbox\bench` on the SSD (WD SN730, NVMe) and on `M:\RestoreSafe-test`, alternating with `v2.2.0` (a worktree at `c:\dev\RestoreSafe-v220`) and with nothing else running.
 
-| Measure | After 2.1.0, result (2026-12-13) | This round, start (2026-12-19) |
-|---|---|---|
-| Tracked files / Go lines | 440 / 57,768 | 457 / 61,229 (production 36,686); largest production files `gui/view/strings.go` 732 (texts only), `archive/build.go` 647, `gui/view/result.go` 597, `gui/view/createpage.go` 552, `backup/preflight.go` 533 |
-| Go toolchain, dependencies | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0, all current | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.62.0, `x/sys` 0.51.0, all current; of the tools' modules, `x/exp/typeparams` and `x/telemetry` have newer pseudo-versions (SF-20 updates them before the release) |
-| Vet, gofmt, tidy, staticcheck, deadcode (both passes), govulncheck, markers | nothing reported | nothing reported |
-| `go test ./...` | 736 tests (945 with subtests); slowest `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s | 800 tests (1,011 with subtests), 4 skipped; slowest locally `backup` 38 s, `container` 35 s, `e2e` 34 s, `gui/view` 22 s, `health` 20 s; in CI `backup` 36 s, `container` 20 s, the rest under 10 s |
-| Race, fuzzing | pass; 13 fuzz targets | pass; 13 fuzz targets |
-| CI | five jobs, 8 min 10 s, fuzzing the longest | five jobs, 7 min 53 s; fuzzing 7 min 49 s, test 2 min 6 s, static 1 min 54 s, race 1 min 50 s, gui 1 min 47 s |
-| Coverage, total | 59.9 %, every package at its floor | 60.4 %, every package at its floor |
-| Throughput, SSD (backup / restore) | 300–341 / 175–185 MiB/s; `v2.1.0` on the same data 329–332 / 167–185 | 294–313 / 158–174 MiB/s; `v2.2.0` alternating 327 / 173 (median of 5 runs each). Two rounds before, while the new source was still being scanned, gave 136–242 / 79–148 for both builds and were discarded. Backup is about 7 % slower than `v2.2.0`, under the 10 % of SPEC-refactoring 5.3; SF-4 reads the times of each file once more after its copy |
-| Throughput, network share (backup / restore) | 29.6 / 55.9 MiB/s | dev 23.3 / 53.5 MiB/s in a first run; alternating right after, `v2.2.0` 29.3 / 55.4 and `dev` 30.3 / 55.6 (median of 3 runs each): the first run was the NAS, not the code |
+| Measure | After 2.1.0, result (2026-12-13) | This round, start (2026-12-19) | This round, result (2026-12-19) |
+|---|---|---|---|
+| Tracked files / Go lines | 440 / 57,768 | 457 / 61,229 (production 36,686); largest production files `gui/view/strings.go` 732 (texts only), `archive/build.go` 647, `gui/view/result.go` 597, `gui/view/createpage.go` 552, `backup/preflight.go` 533 | 466 / 61,607 (production 36,840); no production file over 500 lines except `strings.go` 732; next largest `manifest.go` 494, `health.go` 496 |
+| Go toolchain, dependencies | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0, all current | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.62.0, `x/sys` 0.51.0, all current; of the tools' modules, `x/exp/typeparams` and `x/telemetry` have newer pseudo-versions (SF-20 updates them before the release) | unchanged; SF-20 updates the tools' modules before the release |
+| Vet, gofmt, tidy, staticcheck, deadcode (both passes), govulncheck, markers | nothing reported | nothing reported | nothing reported |
+| `go test ./...` | 736 tests (945 with subtests); slowest `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s | 800 tests (1,011 with subtests), 4 skipped; slowest locally `backup` 38 s, `container` 35 s, `e2e` 34 s, `gui/view` 22 s, `health` 20 s; in CI `backup` 36 s, `container` 20 s, the rest under 10 s | 805 tests (1,016 with subtests), 4 skipped; slowest locally `container` 37 s, `backup` 35 s, `health` 18 s, `restore` 15 s, `e2e` 14 s |
+| Race, fuzzing | pass; 13 fuzz targets | pass; 13 fuzz targets | pass; 13 fuzz targets |
+| CI | five jobs, 8 min 10 s, fuzzing the longest | five jobs, 7 min 53 s; fuzzing 7 min 49 s, test 2 min 6 s, static 1 min 54 s, race 1 min 50 s, gui 1 min 47 s | five jobs, 8 min 8 s (run 50530750848 on `f833ae1`); fuzzing 8 min 8 s, race 2 min 12 s, test 1 min 58 s, static 1 min 55 s, gui 1 min 30 s |
+| Coverage, total | 59.9 %, every package at its floor | 60.4 %, every package at its floor | 60.5 %, every package at its floor; `backup` 88.1 → 88.9 (RF-153, RF-143), `archive` 87.6 → 87.7 |
+| Throughput, SSD (backup / restore) | 300–341 / 175–185 MiB/s; `v2.1.0` on the same data 329–332 / 167–185 | 294–313 / 158–174 MiB/s; `v2.2.0` alternating 327 / 173 (median of 5 runs each). Two rounds before, while the new source was still being scanned, gave 136–242 / 79–148 for both builds and were discarded. Backup is about 7 % slower than `v2.2.0`, under the 10 % of SPEC-refactoring 5.3; SF-4 reads the times of each file once more after its copy | backup 347 / 320, restore 192.3 / 191.5 MiB/s; `87e83c8` alternating 343 / 333 and 185.6 / 185.7 (median of 5 runs each): backup unchanged, restore +3.4 % (RF-144) |
+| Throughput, network share (backup / restore) | 29.6 / 55.9 MiB/s | dev 23.3 / 53.5 MiB/s in a first run; alternating right after, `v2.2.0` 29.3 / 55.4 and `dev` 30.3 / 55.6 (median of 3 runs each): the first run was the NAS, not the code | restore 61.3 / 61.6 MiB/s; `87e83c8` alternating 55.3 / 55.0 (median of 3 runs each): +11 % (RF-144); backup not measured again, RF-143 saves a walk of the local source, which the benchmark's NAS source doesn't show |
 
-Coverage by package (CI): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 94.4, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.1, archive 87.6; fsx 92.3; health 95.5, plan 94.0, restorepoint 91.5, unlock 91.6, job 91.7, backup 88.1, restore 94.2, interact 100, verify 97.2, keycheck 100, deletion 92.4 (new); gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 16.7, gui 4.8; tools/ci/check 98.4, tools/visualdiff/compare 89.7.
+Coverage by package at the start (CI): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 94.4, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.1, archive 87.6; fsx 92.3; health 95.5, plan 94.0, restorepoint 91.5, unlock 91.6, job 91.7, backup 88.1, restore 94.2, interact 100, verify 97.2, keycheck 100, deletion 92.4 (new); gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 16.7, gui 4.8; tools/ci/check 98.4, tools/visualdiff/compare 89.7.
 
 **Where the time goes** (CPU profile of the SSD benchmarks of `87e83c8`). Backup: 53 % in Windows file calls (reading the source, writing the parts), 20 % SHA-256 and 15 % AES-GCM, both on the processor's own instructions (SHA-NI, AES-NI), 6 % copying memory; nothing else above 2 %. Restore: 71 % in Windows file calls; of the 34 s in `extractFile`, 14.2 s go to writing, 8.5 s to creating the file, 5.6 s to setting its times and attributes (3.6 s of which open and close the file a second time, RF-144), 2.7 s to the check that its folder is not a junction, 2.7 s to closing it. The cryptography leaves nothing to gain; what RestoreSafe can change is the number of times it opens or walks a file.
 
@@ -275,7 +275,9 @@ Then the round is closed (SPEC-refactoring 8), and the owner tests of Part A run
 - The baseline (SPEC-refactoring 4) is measured again and recorded as the round's result; SSD restore is not slower than at the start of the round.
 - SPEC-refactoring has what the round taught (section 8 step 3).
 
-## B.15 Carried over (filled in when the round closes)
+## B.15 Carried over
+
+Nothing: every item is done, and nothing was deferred. The next round starts from its own review; the points looked at and left out are in B.4 to B.9 and B.13, so they needn't be found again.
 
 # Done when
 

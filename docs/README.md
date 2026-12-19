@@ -12,7 +12,7 @@
 | [SPEC-test.md](SPEC-test.md) | What the tests must catch, the kinds of tests and when each runs, rules for writing them, the comparison of two builds, the release gate | Living; gallery and structure snapshots planned |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
-| [PLAN-next-release.md](PLAN-next-release.md) | The release after 2.2.0: features and gaps (SF items) and the refactoring round (RF items) | Part A built, owner tests open; Part B (refactoring round) agreed 2026-12-19 |
+| [PLAN-next-release.md](PLAN-next-release.md) | The release after 2.2.0: features and gaps (SF items) and the refactoring round (RF items) | Part A built, owner tests open; Part B (refactoring round) done 2026-12-19 |
 
 The names say what kind of document it is: `GUIDE-` how to do something (set up a machine, use CI, test the window), `SPEC-` what the program or a tool must do (living, kept up to date with the code), `PLAN-` work in progress. [CONTRIBUTING.md](CONTRIBUTING.md), the rules of the project, keeps the name GitHub recognises, which links it where pull requests and issues are opened.
 
