@@ -35,7 +35,7 @@ Every round keeps these. A change that would break one is out of scope, not a tr
 
 1. **Branch.** The round works on `dev`, after the release (CONTRIBUTING.md section 1). Each phase ends in a state that builds and passes CI.
 2. **Baseline.** Run the measurements of section 4 and copy the previous round's baseline table into the new plan with a column for each round, so trends are visible.
-3. **Review.** Go through the checklist of section 5, area by area. Write down only findings with evidence: a file and line, or a tool's output. "Could be nicer" without a cost is not a finding.
+3. **Review.** Go through the checklist of section 5, area by area. Write down only findings with evidence: a file and line, or a tool's output. "Could be nicer" without a cost is not a finding. What section 5.8 decided against isn't raised again unless the change it names has happened.
 4. **Carry over.** Add the items the previous round moved on (section 8), re-checked: some will have gone away by themselves.
 5. **Write the plan** from the template in section 9: items (section 6), phases (section 7), open questions, and what is not part of the round.
 6. **Decide.** The owner answers the open questions and confirms the plan; its status becomes "Agreed <date>".
@@ -130,6 +130,24 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - README, CHANGELOG, `config-SAMPLE.yaml`, and the specs against the code: defaults, option names, screenshots, statuses.
 - `docs/README.md` lists every document with its status; finished plans are deleted after their release.
 - Code comments cite specs as "core spec n" or "GUI spec n"; a cited section still says what the comment claims.
+
+### 5.8 Decided against
+
+Looked at in a round and decided against for good, so that later rounds don't review them again. Each stays out until the change named in its row has happened; then a round may raise it as a finding with that evidence.
+
+| Item | Why not | Reopened only if |
+|---|---|---|
+| Splitting long functions that are one sequence of steps (`operation.run`, `backupDirectory` and the like) | Moves lines without making a step easier to find or test | A function gets a second job, or a step needs a test of its own |
+| One junction check per folder instead of per file during a restore | Gives up the protection against a folder swapped for a junction during the restore (`TestRestoreRefusesFolderSwappedForJunction`) | Windows offers a check that keeps that protection more cheaply, such as opening below a folder handle |
+| Faster cryptography | AES-GCM and SHA-256 already run on the processor's own instructions | A profile shows the cryptography itself, not the drives, limiting a backup |
+| Splitting `gui/view/strings.go` | Only texts; one place keeps them consistent and easy to review. It is the exception to the 500-line limit of 5.1 | The texts are translated, or the file holds more than texts |
+| The Restore backup window on the shared plan window | It is sized by the user, checks while the user types and has its own destination field; sharing more would put options for all three windows on one | The three windows come to work alike |
+| One registry for all window procedures | Would put Go objects into `gui/win32`, or top-level windows into `gui/widget`, for about 40 lines | — |
+| A common core of the three plan views | Couples three views that are tested on their own, for a few lines | Their fields come to match |
+| Merging `gui/view` into `gui` | The window's logic would leave its tested package | — |
+| Generated Win32 bindings; merging the `win32` wrappers with one caller | Generated code counts too; the wrappers keep `unsafe` in one package | — |
+
+Recorded 2026-12-19, from the rounds after 2.1.0 and 2.2.0; decided by the owner.
 
 ## 6. Items
 

@@ -263,6 +263,8 @@ Then the round is closed (SPEC-refactoring 8), and the owner tests of Part A run
 
 ## B.13 Not part of this round
 
+Decided by the owner 2026-12-19: these items are decided against for good, recorded with their reasons in [SPEC-refactoring.md](SPEC-refactoring.md) 5.8, so that later rounds don't review them again.
+
 - Shorter long functions (B.4): no step becomes easier to find or test.
 - One junction check per folder instead of per file during a restore (B.6): it gives up a protection.
 - Faster cryptography: it runs on the processor's own instructions (B.2).
