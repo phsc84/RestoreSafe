@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19, its owner tests wait for Part B (decided 2026-12-19); Part B proposed 2026-12-19 |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19, its owner tests wait for Part B (decided 2026-12-19); Part B agreed 2026-12-19 |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -151,7 +151,7 @@ Acceptance: `go list -m -u all` shows no update for a module in `go.mod`, or the
 
 | | |
 |---|---|
-| Status | Proposed 2026-12-19 |
+| Status | Agreed 2026-12-19 |
 | Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
 | Baseline | `dev` at `87e83c8` (all SF items built; owner tests open) |
 | Branch | `dev` |
@@ -212,7 +212,8 @@ Acceptance: a `backup` test with a walk counter (a test hook in `archive.walk`):
 
 **RF-144 (P2) A restore opens each file a second time to set its times.** Evidence: `extractFile` ([restore.go:206](../internal/format/archive/restore.go#L206)) writes and closes the file, then `setTimes` ([winfile.go:97](../internal/format/archive/winfile.go#L97)) opens it again by path, sets the times and closes it: 3.6 s of the 34 s of `extractFile` in the profile (B.2), about 7 % of a restore of the benchmark's 2,000 small files. On a network share each open and close is a round trip to the server, so the share has more to gain than the SSD.
 Change: once the content is written and its checksum matches, set the times with `SetFileTime` on the handle that wrote the file, then close it; the attributes stay as they are (after the close, by path). Folders keep the path-based `setTimes` in `Finish`. A failure stays a warning per file (SF-21).
-Risk: a file server that sets the last-write time itself when the file is closed would overwrite the restored time. NTFS doesn't once the time was set on the handle (MS-FSA: the open then counts as one whose user set the time), but the NAS must be measured, not assumed (the memory of RF-118: measure the platform before relying on it).
+Risk: a file server that sets the last-write time itself when the file is closed would overwrite the restored time. NTFS doesn't once the time was set on the handle (MS-FSA: the open then counts as one whose user set the time), but the NAS must be measured, not assumed (RF-118 of the previous round was rated on what the documentation said, and the measurement showed otherwise).
+Measured 2026-12-19 on the NAS (`M:`, the Mac's `Data_SSD` share) and on the SSD, with a tool that writes a file, sets creation and last-write time either on its handle before the close or, as today, by path after it, and closes it: files of 0 bytes, 100 bytes, 96 KiB, 8 MiB and 64 MiB (the last in blocks of 1 MiB and of 4 KiB), read back at once, after 5 s, and from another process after 20 s, once the SMB client's cache had expired. Every case kept both times to the 100 ns, on the handle as by path: the risk doesn't apply to this NAS. The owner test stays, for the restore itself.
 Acceptance: the restore tests that compare times pass unchanged; a test that the restored last-write time survives the close; the SSD restore benchmark alternating with the start of the round; **owner:** a restore to the NAS keeps the original times (together with the NAS test of SF-21). If the NAS overwrites the time, the item is dropped with that measurement.
 
 Looked at and not an item: the junction check of the folder of each restored file (2.7 s, `checkNotReparsePoint`). Checking each folder only once would save it, but a folder swapped for a junction during the restore would then be missed (`TestRestoreRefusesFolderSwappedForJunction`): that protection is worth the time. The write path to a share: parts are written in blocks of 32 MiB and flushed once per part, so the share's speed is not limited by small writes. The cryptography: on the processor's own instructions (B.2).
@@ -253,7 +254,7 @@ Then the round is closed (SPEC-refactoring 8), and the owner tests of Part A run
 
 ## B.12 Open questions
 
-1. **RF-144 depends on the NAS.** If the NAS sets the last-write time itself on close, the item is dropped. Should it be built before the measurement (and taken back if the NAS fails it), or measured first with a small tool on the NAS? The plan works with either; building it first costs a commit that may be reverted, measuring first costs a tool run before the owner pass.
+1. **RF-144 depends on the NAS.** If the NAS sets the last-write time itself on close, the item is dropped. Should it be built before the measurement (and taken back if the NAS fails it), or measured first with a small tool on the NAS? Decided by the owner, 2026-12-19: measure first. Measured the same day: the NAS keeps the times (RF-144).
 
 ## B.13 Not part of this round
 
