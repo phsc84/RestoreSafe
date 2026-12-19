@@ -9,7 +9,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 )
 
-func TestSourceSizeFollowsExcludeRules(t *testing.T) {
+func TestMeasureSourceFollowsExcludeRules(t *testing.T) {
 	t.Parallel()
 	src := t.TempDir()
 	write := func(rel string, n int) {
@@ -32,11 +32,13 @@ func TestSourceSizeFollowsExcludeRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts := BuildOptions{SourceDir: src, ExcludeDirs: []string{filepath.Join(src, "inner-backup")}, Exclude: exclude}
-	if got := SourceSize(opts); got != 30 {
-		t.Fatalf("SourceSize = %d, want 30", got)
+	if m, _ := MeasureSource(opts, time.Time{}); m.Total != 30 {
+		got := m.Total
+		t.Fatalf("MeasureSource total = %d, want 30", got)
 	}
-	if got := SourceSize(BuildOptions{SourceDir: src}); got != 6330 {
-		t.Fatalf("SourceSize without excludes = %d, want 6330", got)
+	if m, _ := MeasureSource(BuildOptions{SourceDir: src}, time.Time{}); m.Total != 6330 {
+		got := m.Total
+		t.Fatalf("MeasureSource total without excludes = %d, want 6330", got)
 	}
 }
 

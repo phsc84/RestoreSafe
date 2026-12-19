@@ -638,10 +638,3 @@ func newestTime(info fs.FileInfo) int64 {
 	}
 	return t
 }
-
-// SourceSize is the total for Progress: the size of the regular files
-// BuildTar would back up for opts (see MeasureSource).
-func SourceSize(opts BuildOptions) int64 {
-	m, _ := MeasureSource(opts, time.Time{})
-	return m.Total
-}

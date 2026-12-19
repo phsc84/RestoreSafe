@@ -79,7 +79,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	removeLeftoverTempParts(backupDir, log)
 
-	keys, plans, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
+	keys, plans, totals, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 			continue
 		case interact.RefusalNewKeys:
 			refusals = 0
-			keys, plans, start, err = choosePlan(u, cfg, backupDir, sources, infos, yubiKeyRefusedReason)
+			keys, plans, totals, start, err = choosePlan(u, cfg, backupDir, sources, infos, yubiKeyRefusedReason)
 			if err != nil {
 				return err
 			}
@@ -114,7 +114,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer cryptox.ZeroBytes(master)
 
-	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master}
+	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, totals: totals}
 	return op.run(ctx, u, sources, plans)
 }
 
@@ -174,6 +174,10 @@ type operation struct {
 	runID  naming.BackupID
 	keySet *container.KeySet
 	master []byte
+	// totals are the sizes the plan measured the sources with, by backup
+	// name: the totals of the progress bars. A source without one (or a nil
+	// map) is measured when its backup starts.
+	totals map[string]int64
 }
 
 // run backs up sources; u receives the progress and the summary. plans
@@ -404,7 +408,11 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 	var done atomic.Int64
 	var total int64
 	if rep != nil {
-		total = archive.SourceSize(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher})
+		var ok bool
+		if total, ok = o.totals[entry.DirectoryName]; !ok {
+			m, _ := measureSourceFn(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher}, time.Time{})
+			total = m.Total
+		}
 	}
 	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total}
 	stopReport := job.TrackProgress(rep, progress, &done)

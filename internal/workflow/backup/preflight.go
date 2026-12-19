@@ -403,6 +403,10 @@ type sourceSizes struct {
 	warnings []string
 }
 
+// measureSourceFn measures a source; a variable so that tests can count the
+// walks of a backup (refactoring 2.2 RF-143).
+var measureSourceFn = archive.MeasureSource
+
 // measureSources measures every source that will be backed up, once,
 // following the exclude patterns. For a directory that gets a differential
 // in plans, it also counts the files changed since the full backup.
@@ -421,7 +425,7 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 			since = folder.Base.Created()
 			sizes.diffs[name] = true
 		}
-		m, err := archive.MeasureSource(archive.BuildOptions{SourceDir: src.Resolved, ExcludeDirs: []string{backupDir}, Exclude: cfg.ExcludeMatcher}, since)
+		m, err := measureSourceFn(archive.BuildOptions{SourceDir: src.Resolved, ExcludeDirs: []string{backupDir}, Exclude: cfg.ExcludeMatcher}, since)
 		if err != nil {
 			sizes.warnings = append(sizes.warnings, problem.Format("%s (%v)", src.Resolved, err))
 			continue
@@ -430,6 +434,16 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 		sizes.measures[name] = m
 	}
 	return sizes
+}
+
+// totals returns the size of each measured source by backup name: the total
+// of its progress bar, so that the backup needn't walk it once more.
+func (s sourceSizes) totals() map[string]int64 {
+	out := make(map[string]int64, len(s.names))
+	for _, name := range s.names {
+		out[name] = s.measures[name].Total
+	}
+	return out
 }
 
 // estimate returns the space needed by plans: a differential is expected to

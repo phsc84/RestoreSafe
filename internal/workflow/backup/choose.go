@@ -27,12 +27,14 @@ const (
 // or cancels; start is false when the user cancelled. The sources are
 // measured once, for the automatic plan. A blocked automatic plan returns
 // the error of its first failed check. A newKeysReason other than "" shows
-// the plan with new keys first, giving that reason.
-func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []plan.Source, infos []catalog.SetInfo, newKeysReason string) (plan.Keys, map[string]*plan.Folder, bool, error) {
+// the plan with new keys first, giving that reason. totals are the sizes the
+// sources were measured with, by backup name.
+func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []plan.Source, infos []catalog.SetInfo, newKeysReason string) (keys plan.Keys, folders map[string]*plan.Folder, totals map[string]int64, start bool, err error) {
 	now := time.Now()
 	current := plan.KeysFor(cfg, infos, now)
 	automatic := plan.Folders(cfg, infos, sources, current, false, now)
 	sizes := measureSources(cfg, backupDir, sources, automatic)
+	totals = sizes.totals()
 	partErr := validateBackupPartCount(cfg, sources)
 
 	mode := planAutomatic
@@ -42,7 +44,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		newKeysReason = "New keys requested"
 	}
 	for {
-		keys, folders := current, automatic
+		keys, folders = current, automatic
 		switch mode {
 		case planFull:
 			folders = plan.Folders(cfg, infos, sources, keys, true, now)
@@ -68,7 +70,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		removes := plan.RetentionPreview(cfg, infos, sources, folders, now)
 		u.ShowBackupPlan(p.plan(removes, mode != planAutomatic, details))
 		if blockErr != nil && mode == planAutomatic {
-			return keys, folders, false, blockErr
+			return keys, folders, totals, false, blockErr
 		}
 
 		choice, err := u.ConfirmBackupStart(interact.BackupStartOptions{
@@ -78,14 +80,14 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 			OfferAutomatic: mode != planAutomatic,
 		})
 		if err != nil {
-			return keys, folders, false, err
+			return keys, folders, totals, false, err
 		}
 		switch choice {
 		case interact.BackupAsPlanned:
 			if blockErr != nil {
-				return keys, folders, false, blockErr
+				return keys, folders, totals, false, blockErr
 			}
-			return keys, folders, true, nil
+			return keys, folders, totals, true, nil
 		case interact.BackupFull:
 			mode = planFull
 		case interact.BackupNewKeys:
@@ -93,7 +95,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		case interact.BackupAutomatic:
 			mode = planAutomatic
 		default:
-			return keys, folders, false, nil
+			return keys, folders, totals, false, nil
 		}
 	}
 }

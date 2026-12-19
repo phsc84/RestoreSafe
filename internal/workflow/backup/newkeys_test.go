@@ -69,11 +69,11 @@ func TestArgon2OutOfRangeBlocksOnlyNewKeys(t *testing.T) {
 	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 
 	ui := &interacttest.Script{Starts: []interact.BackupStart{interact.BackupAsPlanned}}
-	if _, _, start, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil || !start {
+	if _, _, _, start, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil || !start {
 		t.Fatalf("with the current keys: start %v, %v", start, err)
 	}
 	ui = &interacttest.Script{Starts: []interact.BackupStart{interact.BackupNewKeys, interact.BackupCancel}}
-	if _, _, start, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil || start {
+	if _, _, _, start, err := choosePlan(ui, &cfg, env.dir, sources, infos, ""); err != nil || start {
 		t.Fatalf("new keys: start %v, %v", start, err)
 	}
 	if o := ui.Questions[1].(interact.BackupStartOptions); !o.Blocked || !ui.BackupPlans[1].HasErrors() {
