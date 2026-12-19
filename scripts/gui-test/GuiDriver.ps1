@@ -91,6 +91,7 @@ $Ids = [ordered]@{
   BackupsList      = 602
   BackupsRestore   = 603
   BackupsVerify    = 604
+  BackupsDelete    = 611
   RestoreStart     = 701
   RestoreCancel    = 702
   RestoreList      = 703

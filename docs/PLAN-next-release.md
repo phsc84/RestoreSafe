@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; open are the owner tests of both, in one pass (decided 2026-12-19) |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; owner tests of both done 2026-12-19 and their findings fixed (A.5); open: SF-20 again, then the release |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -27,7 +27,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-2 | P2 | Backup sets dated in the future | Medium | Done |
 | SF-3 | P2 | A recovery code is checked as it is displayed | Small | Done |
 | SF-4 | P2 | A file that changes while it is copied | Small | Done |
-| SF-5 | P2 | A restore checks the destination's file system | Medium | Done; owner test open |
+| SF-5 | P2 | A restore checks the destination's file system | Medium | Done; owner test 2026-12-19: exFAT passed; FAT32 only by test (A.5) |
 | SF-6 | P2 | A verification result belongs to one set, not to a name | Small | Done |
 | SF-7 | P3 | Folders that overlap | Small | Done |
 | SF-8 | P3 | Creation time and attributes count as a change | Small | Done |
@@ -36,12 +36,12 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-11 | P3 | A warning about wrong PINs from the second refusal on | Small | Done |
 | SF-12 | P3 | A hint for passwords that are hard to type elsewhere | Small | Done, without the character (GUI 13.1) |
 | SF-13 | P3 | A known-answer test for the recovery code | Small, test only | Done |
-| SF-16 | P3 | The log window follows a running operation | Small | Done; the script check of its acceptance is open |
-| SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test open (NAS) |
-| SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Done; owner: screenshots, NAS, script run |
-| SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test open |
+| SF-16 | P3 | The log window follows a running operation | Small | Done; the window now opens at the end (A.5); script check passed 2026-12-19 |
+| SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test 2026-12-19 passed (NAS); the window grouped by folder (A.5) |
+| SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Done; screenshots, NAS and scripts 2026-12-19 (A.5) |
+| SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test 2026-12-19 passed |
 | SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
-| SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Done; owner test open |
+| SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Done; owner test 2026-12-19 passed (NAS) |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
 
@@ -278,6 +278,21 @@ Then the round is closed (SPEC-refactoring 8), and the owner tests of Part A run
 ## B.15 Carried over
 
 Nothing: every item is done, and nothing was deferred. The next round starts from its own review; the points looked at and left out are in B.4 to B.9 and B.13, so they needn't be found again.
+
+## A.5 Owner tests (2026-12-19)
+
+One pass over Part A and Part B, as decided, with the build of 2026-12-19 (f542c16). What the owner found was fixed the same evening, one commit each.
+
+| Test | Result |
+|---|---|
+| SF-5, restore to exFAT and FAT32 | exFAT passed: the restore warns that exFAT keeps times to 10 ms and that NTFS keeps them exactly. FAT32 wasn't tested, as no stick was at hand; `restore.TestRestoreToFAT32RefusesALargeFileBeforeWriting` covers it. |
+| SF-17, Delete… on the NAS | Passed. The window was hard to read: one sentence per folder, a table without structure. Fixed (commit "SF-17: the Delete window groups its sets by folder"): one sentence for all marked differentials, the folders as blocks with their name on a line of its own, heading and total semibold (GUI BK-10, figure 7.4). The stronger sentence for the last backup of a folder (decided 2026-12-18 to look at again) didn't come up. |
+| SF-18 | Done by Claude: `README-Screenshots.ps1` (five new screenshots, with Delete… and the new progress bar); `Smoke-BackupRestore.ps1` and `Check-Interactions.ps1` on a fresh setup on the SSD and with the backup directory on the NAS: all checks passed, the return check (OV-8) included. The old setup in `sandbox\gui-test` has the retired `yubikey_spare` and backups of October, so the start dialog of ST-10 and full backups stop the script there: not a fault of the build. |
+| SF-19, Copy and Continue | Passed. |
+| SF-21 and RF-144, restore to the NAS | Passed: the original times are kept. Explorer shows them to the second. |
+| SF-16, the script check | Done by Claude: `Check-LiveLog.ps1` (new). It found what the owner saw: the window opened at the first line, because the log was scrolled to its end before the window had a size, and a window that isn't at the end doesn't follow. Fixed (commit "SF-16: the log window opens at the end of the log"); the check passes. |
+| docs/GUIDE-gui-test.md, full pass | Passed. |
+| Owner's wish: the progress bar | The bar repeated the Status column of the current folder. It now covers the whole step, all its folders (commit "The progress bar covers the whole step", GUI BR-1, BR-3): the workflows know the sizes before the step starts. |
 
 # Done when
 
