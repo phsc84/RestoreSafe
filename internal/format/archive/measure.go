@@ -1,0 +1,96 @@
+package archive
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/phsc84/restoresafe/internal/format/manifest"
+)
+
+// SourceMeasure is the size of the regular files BuildTar would back up
+// from a source directory.
+type SourceMeasure struct {
+	// Total counts all of them: what a full backup stores.
+	Total int64
+	// Changed counts those whose last-write or creation time is at or after
+	// the time given to MeasureSource: an estimate of what a differential
+	// stores. It misses files that were moved or renamed (they keep their
+	// times but have a new path) and files whose times a tool set back; the
+	// differential itself also compares the path and the NTFS change time.
+	Changed int64
+	// LeftOut counts the links and other entries the backup leaves out
+	// (core spec 6.4.1), BadNames the files and folders whose names Windows
+	// can't restore (5.2.1).
+	LeftOut  int
+	BadNames int
+	// Online counts the cloud files whose data is not on the device, and
+	// OnlineBytes their size: the backup downloads them by reading them.
+	Online      int
+	OnlineBytes int64
+}
+
+// MeasureSource measures the files BuildTar would back up for opts,
+// following the same exclude rules; entries that cannot be read are left
+// out. With a zero since, Changed equals Total. It reads only directory
+// listings, no file contents. The error is set when the source directory
+// itself cannot be read.
+func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
+	var m SourceMeasure
+	srcDir := resolveRoot(filepath.Clean(opts.SourceDir))
+	if _, err := os.Stat(srcDir); err != nil {
+		return m, err
+	}
+	excludes := normalizeExcludes(srcDir, opts.ExcludeDirs)
+	sinceNano := since.UnixNano()
+	_ = walk(srcDir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == srcDir {
+			return nil
+		}
+		rel, relErr := filepath.Rel(srcDir, path)
+		if relErr != nil {
+			return nil
+		}
+		if isExcluded(path, excludes) || opts.Exclude.Match(filepath.ToSlash(rel), isWalkedDir(path, d)) {
+			return skipDirOrNil(path, d)
+		}
+		if manifest.CheckWindowsName(filepath.ToSlash(rel)) != nil {
+			m.BadNames++
+			return skipDirOrNil(path, d)
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		kind, err := classify(path, info)
+		switch {
+		case err != nil || kind == kindDir:
+			return nil
+		case kind != kindFile:
+			m.LeftOut++
+			return nil
+		}
+		if attributesOf(info)&attrRecallOnDataAccess != 0 {
+			m.Online++
+			m.OnlineBytes += info.Size()
+		}
+		m.Total += info.Size()
+		if since.IsZero() || newestTime(info) >= sinceNano {
+			m.Changed += info.Size()
+		}
+		return nil
+	})
+	return m, nil
+}
+
+// newestTime returns the later of a file's last-write and creation time, in
+// nanoseconds since 1970.
+func newestTime(info fs.FileInfo) int64 {
+	t := info.ModTime().UnixNano()
+	if attr, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
+		t = max(t, attr.CreationTime.Nanoseconds())
+	}
+	return t
+}

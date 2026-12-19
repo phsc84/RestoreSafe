@@ -3,25 +3,17 @@ package archive
 import (
 	"archive/tar"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"syscall"
-	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
-
-	"golang.org/x/sys/windows"
 )
 
 // BuildOptions configures BuildTar.
@@ -380,146 +372,6 @@ func fromBase(base *manifest.Entry, stale, void bool) manifest.Entry {
 	return e
 }
 
-// copyBufferSize is the size of the reads from source files and the writes of
-// restored files. Restoring to an SMB share is more than twice as fast with
-// 1 MB writes than with the 32 KB of io.Copy; reads are served by the Windows
-// read-ahead either way.
-const copyBufferSize = 1 << 20
-
-// sourceReader records read errors so they can be told apart from errors
-// writing the backup.
-type sourceReader struct {
-	r   io.Reader
-	err error
-}
-
-func (s *sourceReader) Read(p []byte) (int, error) {
-	n, err := s.r.Read(p)
-	if err != nil && err != io.EOF {
-		s.err = err
-	}
-	return n, err
-}
-
-// Test hooks, nil outside tests: testHookOpen runs before a source file is
-// opened, testHookCopy after its size was read and before it is copied, so
-// that a test can delete, shrink, or grow the file at that moment.
-var testHookOpen, testHookCopy func(path string)
-
-// writeFile copies one file into the TAR stream and returns its manifest
-// entry. The file must keep its size while it is copied. Problems reading the
-// file are returned as *unreadableError; when the TAR header was already
-// written, the entry is completed with zeros so the stream stays valid, and
-// the caller marks it void.
-func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
-	if testHookOpen != nil {
-		testHookOpen(path)
-	}
-	f, err := openSource(path)
-	if err != nil {
-		return manifest.Entry{}, newUnreadable(path, err, false)
-	}
-	defer f.Close()
-
-	meta, err := basicInfoFromHandle(windows.Handle(f.Fd()))
-	if err != nil {
-		return manifest.Entry{}, newUnreadable(path, err, false)
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		return manifest.Entry{}, newUnreadable(path, err, false)
-	}
-	size := fi.Size()
-	if testHookCopy != nil {
-		testHookCopy(path)
-	}
-
-	// Flush the padding of the previous entry so the counter points exactly
-	// at this entry's header.
-	if err := b.tw.Flush(); err != nil {
-		return manifest.Entry{}, problem.Errorf("The backup can't be written: %w.", err)
-	}
-	offset := b.cw.n
-	hdr := &tar.Header{Name: rel, Size: size, Mode: 0o600, Typeflag: tar.TypeReg, Format: tar.FormatPAX}
-	if err := b.tw.WriteHeader(hdr); err != nil {
-		return manifest.Entry{}, problem.Errorf("%s can't be written to the backup: %w.", problem.Path(path), err)
-	}
-
-	hasher := sha256.New()
-	src := &sourceReader{r: &fsx.CountingReader{R: f, Total: b.opts.Progress}}
-	copied, err := io.CopyBuffer(io.MultiWriter(b.tw, hasher), io.LimitReader(src, size), b.buf)
-	if err == nil && copied < size {
-		err = io.EOF
-	}
-	if err != nil {
-		readFailed := src.err != nil || errors.Is(err, io.EOF)
-		if !readFailed {
-			return manifest.Entry{}, problem.Errorf("%s can't be written to the backup: %w.", problem.Path(path), err)
-		}
-		if _, padErr := io.CopyN(b.tw, zeroReader{}, size-copied); padErr != nil {
-			return manifest.Entry{}, problem.Errorf("The backup can't be written: %w.", padErr)
-		}
-		cause := src.err
-		if cause == nil {
-			cause = fmt.Errorf("it became smaller while it was backed up (%d of %d bytes)", copied, size)
-		}
-		return manifest.Entry{}, newUnreadable(path, cause, true)
-	}
-	var probe [1]byte
-	if n, _ := f.Read(probe[:]); n > 0 {
-		return manifest.Entry{}, newUnreadable(path, errors.New("it grew while it was backed up"), true)
-	}
-	// A program that rewrites the file in place while it is copied leaves a
-	// mixture of old and new content of the same size (core spec 6.5).
-	if err := checkUnchangedWhileCopied(f, size, meta); err != nil {
-		return manifest.Entry{}, newUnreadable(path, err, true)
-	}
-
-	return manifest.Entry{
-		Path:         rel,
-		Type:         manifest.TypeFile,
-		Size:         size,
-		ModTime:      meta.ModTime,
-		ChangeTime:   meta.ChangeTime,
-		CreationTime: meta.CreationTime,
-		Attributes:   meta.Attributes,
-		Hash:         hex.EncodeToString(hasher.Sum(nil)),
-		Origin:       b.origin,
-		Offset:       &offset,
-	}, nil
-}
-
-// errChangedWhileCopied is why a file that changed during its copy isn't
-// backed up.
-var errChangedWhileCopied = errors.New("it changed while it was backed up")
-
-// checkUnchangedWhileCopied reads the size, the last-write time and the
-// change time of the open file f again and compares them with size and
-// before, read before the first byte was copied.
-func checkUnchangedWhileCopied(f *os.File, size int64, before basicInfo) error {
-	after, err := basicInfoFromHandle(windows.Handle(f.Fd()))
-	if err != nil {
-		return err
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	if fi.Size() != size || after.ModTime != before.ModTime || after.ChangeTime != before.ChangeTime {
-		return errChangedWhileCopied
-	}
-	return nil
-}
-
-type zeroReader struct{}
-
-func (zeroReader) Read(p []byte) (int, error) {
-	for i := range p {
-		p[i] = 0
-	}
-	return len(p), nil
-}
-
 func normalizeExcludes(srcDir string, excludeDirs []string) []string {
 	out := make([]string, 0, len(excludeDirs))
 	for _, e := range excludeDirs {
@@ -552,89 +404,4 @@ func addProgress(progress *atomic.Int64, n int64) {
 	if progress != nil {
 		progress.Add(n)
 	}
-}
-
-// SourceMeasure is the size of the regular files BuildTar would back up
-// from a source directory.
-type SourceMeasure struct {
-	// Total counts all of them: what a full backup stores.
-	Total int64
-	// Changed counts those whose last-write or creation time is at or after
-	// the time given to MeasureSource: an estimate of what a differential
-	// stores. It misses files that were moved or renamed (they keep their
-	// times but have a new path) and files whose times a tool set back; the
-	// differential itself also compares the path and the NTFS change time.
-	Changed int64
-	// LeftOut counts the links and other entries the backup leaves out
-	// (core spec 6.4.1), BadNames the files and folders whose names Windows
-	// can't restore (5.2.1).
-	LeftOut  int
-	BadNames int
-	// Online counts the cloud files whose data is not on the device, and
-	// OnlineBytes their size: the backup downloads them by reading them.
-	Online      int
-	OnlineBytes int64
-}
-
-// MeasureSource measures the files BuildTar would back up for opts,
-// following the same exclude rules; entries that cannot be read are left
-// out. With a zero since, Changed equals Total. It reads only directory
-// listings, no file contents. The error is set when the source directory
-// itself cannot be read.
-func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
-	var m SourceMeasure
-	srcDir := resolveRoot(filepath.Clean(opts.SourceDir))
-	if _, err := os.Stat(srcDir); err != nil {
-		return m, err
-	}
-	excludes := normalizeExcludes(srcDir, opts.ExcludeDirs)
-	sinceNano := since.UnixNano()
-	_ = walk(srcDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || path == srcDir {
-			return nil
-		}
-		rel, relErr := filepath.Rel(srcDir, path)
-		if relErr != nil {
-			return nil
-		}
-		if isExcluded(path, excludes) || opts.Exclude.Match(filepath.ToSlash(rel), isWalkedDir(path, d)) {
-			return skipDirOrNil(path, d)
-		}
-		if manifest.CheckWindowsName(filepath.ToSlash(rel)) != nil {
-			m.BadNames++
-			return skipDirOrNil(path, d)
-		}
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		kind, err := classify(path, info)
-		switch {
-		case err != nil || kind == kindDir:
-			return nil
-		case kind != kindFile:
-			m.LeftOut++
-			return nil
-		}
-		if attributesOf(info)&attrRecallOnDataAccess != 0 {
-			m.Online++
-			m.OnlineBytes += info.Size()
-		}
-		m.Total += info.Size()
-		if since.IsZero() || newestTime(info) >= sinceNano {
-			m.Changed += info.Size()
-		}
-		return nil
-	})
-	return m, nil
-}
-
-// newestTime returns the later of a file's last-write and creation time, in
-// nanoseconds since 1970.
-func newestTime(info fs.FileInfo) int64 {
-	t := info.ModTime().UnixNano()
-	if attr, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
-		t = max(t, attr.CreationTime.Nanoseconds())
-	}
-	return t
 }
