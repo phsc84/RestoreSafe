@@ -26,6 +26,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When you create keys, a line under the password fields says when your password has a character that not every keyboard has, such as an accented letter, and asks you to make sure you can type it on the PC you'll restore on. The password is accepted as it is.
 - **Show log** follows a backup, restore or verification while it runs: it opens at the end of the log, about once a second adds the new lines and stays at the end, unless you scrolled up to read, and its title says how long the run has been going on. Before, it showed the lines that were there when it opened.
 
+- The progress bar of a backup, restore or verification covers the whole step, all its folders, and the bytes under it count all of them; the Status column still shows each folder's percentage. Before, the bar repeated the Status column of the current folder.
 - A backup reads the folder lists of each source folder once less: the progress bar takes its total from the measurement that the plan made. A differential, which copies little, mostly walks the folders, so it starts copying sooner; for a folder of 100,000 files on an SSD, the walk takes about 4 seconds.
 - A restore sets the times of each file before it closes it, instead of opening it a second time for them. Restores to a NAS are about 11 % faster, to a local SSD about 3 %; the more small files, the more it saves.
 ### Fixed

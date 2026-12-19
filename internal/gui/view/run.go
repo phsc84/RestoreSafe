@@ -43,9 +43,11 @@ type ProgressCard struct {
 func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 	p := r.Progress
 	c := ProgressCard{
-		Title:    runTitle(r.Op),
-		Steps:    stepsOf(r),
-		Fraction: p.Fraction(),
+		Title: runTitle(r.Op),
+		Steps: stepsOf(r),
+		// The bar is the whole step, all its folders; the Status column has
+		// each folder's own percentage (BR-1, BR-4).
+		Fraction: p.StepFraction(),
 		Cancel:   Button{Text: buttonCancelRun, Action: ActionCancel, Enabled: true},
 		Log:      Button{Text: linkShowLog, Action: ActionShowLog, Enabled: true},
 	}
@@ -88,9 +90,12 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 	default:
 		c.Line = p.Item
 	}
-	if p.Total > 0 {
+	switch {
+	case p.StepTotal > 0:
+		c.Bytes = fmt.Sprintf(progressBytes, Size(p.StepDone), Size(p.StepTotal))
+	case p.Total > 0:
 		c.Bytes = fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
-	} else if p.Done > 0 {
+	case p.Done > 0:
 		c.Bytes = Size(p.Done)
 	}
 	if rate := r.Speed.Rate(); rate > 0 {

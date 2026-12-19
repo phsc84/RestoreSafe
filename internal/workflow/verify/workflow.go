@@ -133,8 +133,9 @@ func validateVerifyPreflight(items []job.SelectionItem) error {
 // during backup.
 func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
+	sizes := job.RestorePointSizes(o.selected, o.inventory)
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
-		missing, err := o.verifyEntry(ctx, job.Stamp(rep, interact.PhaseVerifying, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
+		missing, err := o.verifyEntry(ctx, job.Stamp(rep, interact.PhaseVerifying, n, len(o.selected), sizes), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			if ctx.Err() == nil {
 				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Nonce: info.Header.FactNonce(), Error: err.Error()})

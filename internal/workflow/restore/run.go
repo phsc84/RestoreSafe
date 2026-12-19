@@ -129,8 +129,9 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 // and reports its progress to rep.
 func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
+	sizes := job.RestorePointSizes(o.selected, o.inventory)
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
-		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
+		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected), sizes), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			return problem.Errorf("%s wasn't restored: %w.", info.Entry.DirectoryName, err)
 		}

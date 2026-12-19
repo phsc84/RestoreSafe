@@ -72,6 +72,14 @@ func TestProgressFractionAndRetry(t *testing.T) {
 			t.Fatalf("Fraction(%d/%d) = %v, want %v", tc.done, tc.total, got, tc.want)
 		}
 	}
+	for _, tc := range []struct {
+		done, total int64
+		want        float64
+	}{{5, 0, 0.5}, {50, 200, 0.25}, {-1, 200, 0}, {300, 200, 1}} {
+		if got := (Progress{Done: 5, Total: 10, StepDone: tc.done, StepTotal: tc.total}).StepFraction(); got != tc.want {
+			t.Fatalf("StepFraction(%d/%d) = %v, want %v (without a step total, the item's)", tc.done, tc.total, got, tc.want)
+		}
+	}
 	if (Attempt{N: 1}).Retry() || !(Attempt{N: 2}).Retry() {
 		t.Fatal("only a second try is a retry")
 	}

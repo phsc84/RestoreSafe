@@ -95,6 +95,15 @@ func TestEachRestorePointAndOpen(t *testing.T) {
 		t.Fatalf("EachRestorePoint: %v, %v", seen, err)
 	}
 
+	sizes := RestorePointSizes(selected, infos)
+	full, d := selected[0].Trailer.DataLength, selected[1].Trailer.DataLength
+	if len(sizes) != 2 || sizes[0] != full || sizes[1] != d+full || full == 0 || d == 0 {
+		t.Fatalf("sizes %v, want the full backup's data, then the differential's with it (%d, %d)", sizes, full, d)
+	}
+	if RestorePointSizes(selected[1:], selected[1:]) != nil {
+		t.Fatal("without its full backup, the sizes are unknown")
+	}
+
 	stop := errors.New("stop")
 	if err := EachRestorePoint(selected, infos, func(int, catalog.SetInfo, *naming.BackupEntry) error { return stop }); err != stop {
 		t.Fatalf("the first error stops it, got %v", err)

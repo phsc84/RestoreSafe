@@ -179,6 +179,28 @@ type operation struct {
 	totals map[string]int64
 }
 
+// stepSizes returns the measured size of each source the run backs up, in
+// its order, for the progress of the whole step; nil when one wasn't
+// measured.
+func (o *operation) stepSizes(sources []plan.Source) []int64 {
+	var sizes []int64
+	for _, source := range sources {
+		if source.Skip {
+			continue
+		}
+		name := source.BackupName
+		if name == "" {
+			name = naming.DirectoryBaseName(source.Resolved)
+		}
+		total, ok := o.totals[name]
+		if !ok {
+			return nil
+		}
+		sizes = append(sizes, total)
+	}
+	return sizes
+}
+
 // run backs up sources; u receives the progress and the summary. plans
 // decides full or differential per directory; directories without a plan
 // (or a nil map) get a full backup.
@@ -198,6 +220,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Back up each source directory.
 	index := 0
+	sizes := o.stepSizes(sources)
 	for _, source := range sources {
 		if source.Warning != "" {
 			o.log.Warn("Source directory warning: %s → %s", source.Resolved, source.Warning)
@@ -232,7 +255,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			o.log.Info("  Backup type: full (%s)", folder.Reason)
 		}
 		index++
-		stats, err := o.backupDirectory(ctx, job.Stamp(u, interact.PhaseBackingUp, index, n), srcAbs, entry, base)
+		stats, err := o.backupDirectory(ctx, job.Stamp(u, interact.PhaseBackingUp, index, n, sizes), srcAbs, entry, base)
 		if err != nil {
 			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}

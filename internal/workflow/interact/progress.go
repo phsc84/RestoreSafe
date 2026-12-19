@@ -48,6 +48,10 @@ type Progress struct {
 	// of Item in it (1 of 3), both 0 when the phase has no items.
 	Phase        Phase
 	Index, Count int
+	// StepDone and StepTotal count the bytes of the whole phase, all its
+	// items (GUI spec BR-1); StepTotal is 0 when the sizes of the items
+	// aren't known before the phase starts.
+	StepDone, StepTotal int64
 }
 
 // Fraction returns Done/Total clamped to [0, 1], or -1 when Total is
@@ -64,6 +68,15 @@ func (p Progress) Fraction() float64 {
 		return 1
 	}
 	return f
+}
+
+// StepFraction returns StepDone/StepTotal clamped to [0, 1], or Fraction
+// when the phase's total is unknown.
+func (p Progress) StepFraction() float64 {
+	if p.StepTotal <= 0 {
+		return p.Fraction()
+	}
+	return min(max(float64(p.StepDone)/float64(p.StepTotal), 0), 1)
 }
 
 // ProgressReporter receives the progress of running operations.

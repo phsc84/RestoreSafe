@@ -348,7 +348,7 @@ func (a *app) updateTaskbar() {
 	case r.Stage == flow.StageCancelling:
 		tb.SetState(win32.TaskbarPaused)
 	case r.Stage == flow.StageRunning:
-		if f := r.Progress.Fraction(); f >= 0 && r.Progress.Phase != interact.PhaseUnlocking {
+		if f := r.Progress.StepFraction(); f >= 0 && r.Progress.Phase != interact.PhaseUnlocking {
 			tb.SetState(win32.TaskbarNormal)
 			tb.SetValue(uint64(f*1000), 1000)
 		} else {

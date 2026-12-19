@@ -36,8 +36,8 @@ func TestRunMeasuresEachSourceOnce(t *testing.T) {
 	}
 	total := int64(len("current content"))
 	for _, p := range reports {
-		if p.Phase == interact.PhaseBackingUp && p.Total != total {
-			t.Fatalf("progress total %d, want the plan's measurement %d: %+v", p.Total, total, p)
+		if p.Phase == interact.PhaseBackingUp && (p.Total != total || p.StepTotal != total) {
+			t.Fatalf("progress total %d, step %d, want the plan's measurement %d: %+v", p.Total, p.StepTotal, total, p)
 		}
 	}
 	if len(reports) == 0 {

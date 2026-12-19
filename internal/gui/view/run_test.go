@@ -70,6 +70,23 @@ func TestProgressCardFollowsTheSteps(t *testing.T) {
 	checkWriting(t, c)
 }
 
+// TestProgressCardShowsTheWholeStep: the bar and the bytes cover all
+// folders of the step; the Status column keeps the folder's own percentage
+// (GUI spec BR-1, BR-4).
+func TestProgressCardShowsTheWholeStep(t *testing.T) {
+	t.Parallel()
+	m, _ := runningBackup()
+	r := m.Current()
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Documents", Done: 600, Total: 1000, StepDone: 600, StepTotal: 4000}, planNow)
+	c := ProgressCardOf(r, planNow)
+	if c.Fraction != 0.15 || c.Bytes != "600 B of 3.9 KB" {
+		t.Fatalf("fraction %v, bytes %q", c.Fraction, c.Bytes)
+	}
+	if got := RunFolders(r)["Documents"].Text; got != "Backing up, 60%" {
+		t.Fatalf("status %q", got)
+	}
+}
+
 func TestProgressCardOfNewKeysAndVerify(t *testing.T) {
 	t.Parallel()
 	m := &flow.Machine{}

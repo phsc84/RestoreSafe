@@ -125,6 +125,24 @@ func EachRestorePoint(selected, inventory []catalog.SetInfo, fn func(n int, info
 	return nil
 }
 
+// RestorePointSizes returns what restoring or verifying each selected set
+// reads, its data and its full backup's, as SectionSize counts it, for the
+// progress of the whole step; nil when a full backup isn't in inventory.
+func RestorePointSizes(selected, inventory []catalog.SetInfo) []int64 {
+	sizes := make([]int64, len(selected))
+	for i, info := range selected {
+		sizes[i] = info.Trailer.DataLength
+		if info.Entry.IsDiff() {
+			base, err := catalog.BaseOf(inventory, info.Entry)
+			if err != nil {
+				return nil
+			}
+			sizes[i] += base.Trailer.DataLength
+		}
+	}
+	return sizes
+}
+
 // OpenRestorePoint opens the set entry of backupDir and, for a differential,
 // its full backup base (nil for a full backup). closeAll closes both; parts
 // is the number of part files read.
