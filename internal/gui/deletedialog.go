@@ -113,9 +113,10 @@ func (d *deleteDialog) build() {
 	d.word = e
 	st.row(widget.EditHeight, cell{hwnd: e, dip: deleteFieldWidth})
 
-	// Delete is a standard button, not the default; Cancel is the one
-	// Esc and the close button choose.
-	d.confirm = panel.Button(view.ButtonDeleteConfirm, idDeleteConfirm)
+	// Delete has the primary style, grey while disabled and blue once the
+	// field matches, but isn't the default: Enter doesn't press it. Cancel
+	// is the one Esc and the close button choose.
+	d.confirm = panel.PrimaryButton(view.ButtonDeleteConfirm, idDeleteConfirm)
 	win32.Enable(d.confirm, false)
 	d.cancel = panel.Button(view.ButtonDeleteCancel, idDeleteCancel)
 }
