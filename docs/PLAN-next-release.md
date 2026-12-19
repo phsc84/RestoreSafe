@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A started 2026-12-17: open are the owner tests; Part B not started |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19, its owner tests wait for Part B (decided 2026-12-19); Part B proposed 2026-12-19 |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -147,41 +147,129 @@ Acceptance: a test with a faked failure of `setTimes`: the restore completes wit
 Change: `go get -u ./...`, `go get tool`, `go mod tidy` (GUIDE-development section 9), and fix what the new tools report. Once more right before the release, with the Go version and the GitHub actions, since more updates will be out by then.
 Acceptance: `go list -m -u all` shows no update for a module in `go.mod`, or the plan says why one is left out; CI is green. A CHANGELOG entry only for what is built into `RestoreSafe.exe`.
 
-# Part B: Refactoring round
+# Part B: Refactoring round after 2.2.0
 
-The review has not started. It runs after the features, so it also covers their code, or before them where an item makes a feature easier.
+| | |
+|---|---|
+| Status | Proposed 2026-12-19 |
+| Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
+| Baseline | `dev` at `87e83c8` (all SF items built; owner tests open) |
+| Branch | `dev` |
+| Scope | The code of SF-1 to SF-21, the files over 500 lines, and performance (SPEC-refactoring 5.3), which the two previous rounds didn't look at. Not touched: the backup format, the texts, the order of questions. |
 
-## B.1 Baseline
+Decided by the owner, 2026-12-19: the round runs **before** the open owner tests of Part A, which then test the features and the refactored code in one pass. Performance is looked at with one profile and the NAS; it changes code only where the profile points into RestoreSafe's own code.
 
-The first column is the result of the previous round (CI run 49092383443 on `44c344e`, the rest measured locally). The second is filled in when the round starts (SPEC-refactoring 4).
+## B.1 Purpose
 
-| Measure | After 2.1.0, result (2026-12-13) | This round, start |
+Three rounds have paid down the broad debt: static analysis, dead code and vulnerability checks report nothing, and the layer rules are unchanged except for the new `deletion` package. This round is small: it reviews the 3,850 lines the features added, splits the files that grew past the limit, and measures where a backup and a restore spend their time.
+
+## B.2 Baseline (measured 2026-12-19)
+
+The first column is the result of the previous round. The second is `87e83c8`: the CI measures from run 50412026929, the rest locally. Throughput ran in `sandbox\bench` on the SSD (WD SN730, NVMe) and on `M:\RestoreSafe-test`, alternating with `v2.2.0` (a worktree at `c:\dev\RestoreSafe-v220`) and with nothing else running.
+
+| Measure | After 2.1.0, result (2026-12-13) | This round, start (2026-12-19) |
 |---|---|---|
-| Tracked files / Go lines | 440 / 57,768 | |
-| Go toolchain, dependencies | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0, all current | |
-| Vet, gofmt, tidy, staticcheck, deadcode (both passes), govulncheck, markers | nothing reported | |
-| `go test ./...` | 736 tests (945 with subtests); slowest `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s | |
-| Race, fuzzing | pass; 13 fuzz targets | |
-| CI | five jobs, 8 min 10 s, fuzzing the longest | |
-| Coverage, total | 59.9 %, every package at its floor | |
-| Throughput, SSD (backup / restore) | 300–341 / 175–185 MiB/s; `v2.1.0` on the same data 329–332 / 167–185 | |
-| Throughput, network share (backup / restore) | 29.6 / 55.9 MiB/s | |
+| Tracked files / Go lines | 440 / 57,768 | 457 / 61,229 (production 36,686); largest production files `gui/view/strings.go` 732 (texts only), `archive/build.go` 647, `gui/view/result.go` 597, `gui/view/createpage.go` 552, `backup/preflight.go` 533 |
+| Go toolchain, dependencies | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.61.0, `x/sys` 0.51.0, all current | go 1.27.5; `yaml/v4` 4.0.0, `x/crypto` 0.62.0, `x/sys` 0.51.0, all current; of the tools' modules, `x/exp/typeparams` and `x/telemetry` have newer pseudo-versions (SF-20 updates them before the release) |
+| Vet, gofmt, tidy, staticcheck, deadcode (both passes), govulncheck, markers | nothing reported | nothing reported |
+| `go test ./...` | 736 tests (945 with subtests); slowest `container` 41 s, `backup` 33 s, `e2e` 28 s, `gui/view` 19 s | 800 tests (1,011 with subtests), 4 skipped; slowest locally `backup` 38 s, `container` 35 s, `e2e` 34 s, `gui/view` 22 s, `health` 20 s; in CI `backup` 36 s, `container` 20 s, the rest under 10 s |
+| Race, fuzzing | pass; 13 fuzz targets | pass; 13 fuzz targets |
+| CI | five jobs, 8 min 10 s, fuzzing the longest | five jobs, 7 min 53 s; fuzzing 7 min 49 s, test 2 min 6 s, static 1 min 54 s, race 1 min 50 s, gui 1 min 47 s |
+| Coverage, total | 59.9 %, every package at its floor | 60.4 %, every package at its floor |
+| Throughput, SSD (backup / restore) | 300–341 / 175–185 MiB/s; `v2.1.0` on the same data 329–332 / 167–185 | 294–313 / 158–174 MiB/s; `v2.2.0` alternating 327 / 173 (median of 5 runs each). Two rounds before, while the new source was still being scanned, gave 136–242 / 79–148 for both builds and were discarded. Backup is about 7 % slower than `v2.2.0`, under the 10 % of SPEC-refactoring 5.3; SF-4 reads the times of each file once more after its copy |
+| Throughput, network share (backup / restore) | 29.6 / 55.9 MiB/s | dev 23.3 / 53.5 MiB/s in a first run; alternating right after, `v2.2.0` 29.3 / 55.4 and `dev` 30.3 / 55.6 (median of 3 runs each): the first run was the NAS, not the code |
 
-Coverage by package (CI): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 95.3, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.0, archive 86.8; fsx 92.8; health 95.6, plan 93.3, restorepoint 91.5, unlock 91.6, job 91.5, backup 88.6, restore 92.8, interact 100, verify 97.2, keycheck 100; gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 11.8, gui 5.0; tools/ci/check 98.4, tools/visualdiff/compare 89.7.
+Coverage by package (CI): cryptox 94.3, recovery 98.5, yubikey 61.0; config 95.1, logging 94.4, problem 100; manifest 92.7, naming 92.6, container 85.3, setwriter 85.2, catalog 94.1, archive 87.6; fsx 92.3; health 95.5, plan 94.0, restorepoint 91.5, unlock 91.6, job 91.7, backup 88.1, restore 94.2, interact 100, verify 97.2, keycheck 100, deletion 92.4 (new); gui/view 92.7, gui/flow 96.0, gui/widget 86.5, gui/win32 16.7, gui 4.8; tools/ci/check 98.4, tools/visualdiff/compare 89.7.
 
-## B.2 Constraints
+**Where the time goes** (CPU profile of the SSD benchmarks of `87e83c8`). Backup: 53 % in Windows file calls (reading the source, writing the parts), 20 % SHA-256 and 15 % AES-GCM, both on the processor's own instructions (SHA-NI, AES-NI), 6 % copying memory; nothing else above 2 %. Restore: 71 % in Windows file calls; of the 34 s in `extractFile`, 14.2 s go to writing, 8.5 s to creating the file, 5.6 s to setting its times and attributes (3.6 s of which open and close the file a second time, RF-144), 2.7 s to the check that its folder is not a junction, 2.7 s to closing it. The cryptography leaves nothing to gain; what RestoreSafe can change is the number of times it opens or walks a file.
 
-The standing constraints of SPEC-refactoring section 2, and one kept from the previous round: **fewer lines is not a goal of its own.** An item must not move logic from a well-tested package into one that is barely tested, loosen a layer rule, or replace plain types with options and flags. The estimates of saved lines were too high for almost every item of that round.
+## B.3 Constraints
 
-## B.3 Carried over
+The standing constraints of SPEC-refactoring section 2, and the one kept from the previous round: **fewer lines is not a goal of its own.** An item must not move logic from a well-tested package into one that is barely tested, loosen a layer rule, or replace plain types with options and flags.
 
-None of these is an item yet; the review decides.
+## B.4 Structure (RF-133 to RF-137)
 
-- **SPEC-refactoring 5.3 Performance** wasn't looked at in the previous round. Nothing points to a problem. The development machine varies by a third from day to day, so compare only in alternating runs with `v2.2.0`.
-- **Files over 500 lines:** `archive/build.go` 616 (the walk, `tarBuilder` and its methods, could go to a file of its own), `gui/view/createpage.go` 534, `backup/preflight.go` 533, `gui/view/result.go` 529, `backup/workflow.go` 506. `gui/view/strings.go` (690) holds only texts.
-- **Retention after a failed verification has no test of its own:** it needs a set that is damaged between writing and verifying.
+**RF-133 (P3) Split the files over 500 lines along their seams.** Evidence: five production files are over the limit of SPEC-refactoring 5.1, four of them larger than at 2.2.0 ([result.go](../internal/gui/view/result.go) 529 → 597, [build.go](../internal/format/archive/build.go) 616 → 647, [createpage.go](../internal/gui/view/createpage.go) 534 → 552, [workflow.go](../internal/workflow/backup/workflow.go) 506 → 513; [preflight.go](../internal/workflow/backup/preflight.go) 533). Each already has parts that use nothing of the rest of its file.
+Change: moves only, no code changed:
+- `gui/view/result.go`: the restore and deletion endings (`restoreFinished`, `baseDay`, `restoreKeptLines`, `deletionEnded`, `deletionStopped`, about 145 lines) to `resultrestore.go`.
+- `archive/build.go`: the copy of one file (`writeFile`, `sourceReader`, `checkUnchangedWhileCopied`, `zeroReader`, about 150 lines) to `copyfile.go`, and the measuring (`MeasureSource`, `SourceMeasure`, `newestTime`, about 95 lines; RF-143 removes `SourceSize`) to `measure.go`.
+- `gui/view/createpage.go`: the heroes (`heroOf` to `faultWords`, about 220 lines) to `createhero.go`.
+- `backup/preflight.go`: the space estimate and part counts (`spaceEstimate` to `neededText`, about 220 lines) to `space.go`.
+- `backup/workflow.go`: `verifyBackupAfterWrite` to `verifyafter.go`, if the file is still over 500 after RF-143.
+Acceptance: no production file over 500 lines except `strings.go`; `git diff -M --stat` shows moves; `go run ./tools/ci fast` passes, coverage per package unchanged.
 
-Considered in the previous round and left out, so they needn't be found again: the Restore backup window on the shared plan window, one registry for all window procedures, a common core of the three plan views, merging `gui/view` into `gui`, generated Win32 bindings (reasons: "Not part of this round" in its plan).
+Looked at and not an item: functions over 80 lines (`operation.run` 121, `backupDirectory` 95, `report` 88, `finished` 85, `writeFile` 85, `Run` 84). Each is one sequence of steps read from top to bottom; splitting them would move lines without making a step easier to find or test. Package-level state: registries of the window, test hooks and DLL procedures, as in the previous rounds. Duplication: the deletion by hand (SF-17) already shares `job.DeleteParts` and the order of retention (`deletionOrder`); nothing is computed twice except the source size of RF-143.
+
+## B.5 Dead and legacy code (RF-138 to RF-142)
+
+No item. `deadcode` (both passes) and staticcheck report nothing; no text meant for people decides what the code does (the one match, `config.go` `lineMessage`, only rewords the messages of the YAML library); the 1.x wording left is the detection of 1.x backup files, which is on purpose.
+
+## B.6 Performance (RF-143 to RF-147)
+
+**RF-143 (P2) A backup walks each source a second time for its progress bar.** Evidence: the preflight measures every source with `archive.MeasureSource` ([preflight.go](../internal/workflow/backup/preflight.go) `measureSources`); then `backupDirectory` ([workflow.go:400](../internal/workflow/backup/workflow.go#L400)) walks it again with `archive.SourceSize`, only for the total of the progress bar, before `BuildTar` walks it a third time to back it up. Measured on the SSD: 0.7 s for 16,400 files (`C:\dev`), 0.5 s for 24,200 (`C:\Windows\System32`), about 45 µs a file, warm. A full backup hardly notices; a differential, which copies little, spends a good part of its time walking. On a cold cache or a slow drive each walk takes longer.
+Change: `choosePlan` keeps the `sourceSizes` of its preflight, and `operation` takes the total of each folder from it; `SourceSize` is deleted. To check first: the plan can wait for the user for a long time, so files can grow before the run starts; the progress bar must not go past its end or go backwards when the bytes written exceed the total (look at `job.TrackProgress` and the GUI).
+Acceptance: a `backup` test with a walk counter (a test hook in `archive.walk`): two walks per source and backup, not three; a test where the source grows between plan and run: the progress stays at or below 100 %; the SSD benchmark within its variance.
+
+**RF-144 (P2) A restore opens each file a second time to set its times.** Evidence: `extractFile` ([restore.go:206](../internal/format/archive/restore.go#L206)) writes and closes the file, then `setTimes` ([winfile.go:97](../internal/format/archive/winfile.go#L97)) opens it again by path, sets the times and closes it: 3.6 s of the 34 s of `extractFile` in the profile (B.2), about 7 % of a restore of the benchmark's 2,000 small files. On a network share each open and close is a round trip to the server, so the share has more to gain than the SSD.
+Change: once the content is written and its checksum matches, set the times with `SetFileTime` on the handle that wrote the file, then close it; the attributes stay as they are (after the close, by path). Folders keep the path-based `setTimes` in `Finish`. A failure stays a warning per file (SF-21).
+Risk: a file server that sets the last-write time itself when the file is closed would overwrite the restored time. NTFS doesn't once the time was set on the handle (MS-FSA: the open then counts as one whose user set the time), but the NAS must be measured, not assumed (the memory of RF-118: measure the platform before relying on it).
+Acceptance: the restore tests that compare times pass unchanged; a test that the restored last-write time survives the close; the SSD restore benchmark alternating with the start of the round; **owner:** a restore to the NAS keeps the original times (together with the NAS test of SF-21). If the NAS overwrites the time, the item is dropped with that measurement.
+
+Looked at and not an item: the junction check of the folder of each restored file (2.7 s, `checkNotReparsePoint`). Checking each folder only once would save it, but a folder swapped for a junction during the restore would then be missed (`TestRestoreRefusesFolderSwappedForJunction`): that protection is worth the time. The write path to a share: parts are written in blocks of 32 MiB and flushed once per part, so the share's speed is not limited by small writes. The cryptography: on the processor's own instructions (B.2).
+
+## B.7 Security (RF-148 to RF-152)
+
+No item. The new code keeps secrets in `[]byte` and zeroes them: the recovery code as shown (SF-3, `newSlot.shown`), the master key after a failed proof of the key set (SF-1). The deletion by hand takes the exclusive lock, as a backup does, and deletes only parts the inventory listed. The check on every return (SF-18) runs on a worker goroutine and is coalesced while one runs, so a sleeping NAS doesn't block the window. The rest of SPEC-refactoring 5.4 is unchanged since the previous round.
+
+## B.8 Tests (RF-153 to RF-157)
+
+**RF-153 (P2) Retention after a failed verification has no test of its own** (carried over). Evidence: `operation.run` skips retention when the verification after the backup fails ([workflow.go:268](../internal/workflow/backup/workflow.go#L268)); `TestVerifyBackupAfterWriteReportsCorruptPart` tests the verification alone, and no test runs a backup whose verification fails and looks at the old chains. A mistake there deletes good backups in favour of a damaged one.
+Change: a test hook after the sets are written and before they are verified, which damages one part; a `backup` test with `retention_keep: 2` and three chains.
+Acceptance: the test fails when the `verifyFailed` check is removed; the old chains are all there, the log says why, and the result counts the warning.
+
+**RF-154 (P3) The fault-injection matrix doesn't know the new faults.** Evidence: [e2e/doc.go](../internal/e2e/doc.go) predates SF-4, SF-5, SF-17 and SF-21. Their tests exist: `archive.TestBuildTarRefusesAFileRewrittenWhileRead`, `restore.TestRestoreToFAT32RefusesALargeFileBeforeWriting`, `archive.TestRestoreGoesOnWhenTheDestinationRefusesTimes`, and for the deletion `deletion.TestRunStopsAtAPartThatCantBeDeleted`, `TestRunCancelsBetweenTwoSets`, `TestRunDeletesNothingWhenTheListChanged`.
+Change: rows for a file rewritten in place, a FAT32 destination and a destination that refuses times; a column for the deletion by hand.
+Acceptance: every row names a test or "–" for each of the four operations.
+
+Looked at and not an item: the packages over 10 s are the same as in the previous round, for the same reasons (the million-entry memory test of core 5.3 in `container`; key derivations at the format's minimum of 64 MiB in `backup` and `e2e`). The format fixtures restore bit-exact. No "not built yet" mark is left in the specs.
+
+## B.9 Tooling, build and documentation (RF-158 to RF-162)
+
+No item. Line endings: `.gitattributes` covers every file type in the repository, and the working tree matches it. `config-SAMPLE.yaml` names every setting of `config.go`. The 42 spec sections that code comments cite all exist. The index in `docs/README.md` named this plan "nothing started"; corrected with this plan. The tool modules' updates are SF-20's.
+
+## B.10 Found during the work
+
+None yet. IDs from RF-163.
+
+## B.11 Phases
+
+| Phase | Items | When | Why then |
+|---|---|---|---|
+| 1. Safety net | RF-153, RF-154 | First | RF-153 pins the retention rule before RF-143 changes the code around it; RF-154 is a comment. |
+| 2. Performance | RF-143, RF-144 | Then | Small diffs in the backup and restore paths, each measured before and after on the SSD, alternating. |
+| 3. Moves | RF-133 | Last | Touches five files; after the other changes, so they don't conflict and RF-143 can shrink `workflow.go` first. |
+
+Then the round is closed (SPEC-refactoring 8), and the owner tests of Part A run, with RF-144's NAS test among them.
+
+## B.12 Open questions
+
+1. **RF-144 depends on the NAS.** If the NAS sets the last-write time itself on close, the item is dropped. Should it be built before the measurement (and taken back if the NAS fails it), or measured first with a small tool on the NAS? The plan works with either; building it first costs a commit that may be reverted, measuring first costs a tool run before the owner pass.
+
+## B.13 Not part of this round
+
+- Shorter long functions (B.4): no step becomes easier to find or test.
+- One junction check per folder instead of per file during a restore (B.6): it gives up a protection.
+- Faster cryptography: it runs on the processor's own instructions (B.2).
+- `gui/view/strings.go` (732 lines): only texts, one place for all of them.
+- What the previous round left out, for its reasons: the Restore backup window on the shared plan window, one registry for all window procedures, a common core of the three plan views, merging `gui/view` into `gui`, generated Win32 bindings.
+
+## B.14 Done when
+
+- RF-133, RF-143, RF-144, RF-153 and RF-154 are done, or dropped with a reason.
+- The baseline (SPEC-refactoring 4) is measured again and recorded as the round's result; SSD restore is not slower than at the start of the round.
+- SPEC-refactoring has what the round taught (section 8 step 3).
+
+## B.15 Carried over (filled in when the round closes)
 
 # Done when
 
