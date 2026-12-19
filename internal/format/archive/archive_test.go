@@ -256,3 +256,36 @@ func TestFiletimeConversionRoundTrip(t *testing.T) {
 		t.Fatal("zero FILETIME must map to 0")
 	}
 }
+
+// TestRestoreKeepsTheTimesOfALargeFile: the times of a restored file are set
+// on the handle that wrote it, before the close (refactoring 2.2 RF-144); a
+// file written in several blocks keeps them after the close too, as does an
+// empty one, which is never written to.
+func TestRestoreKeepsTheTimesOfALargeFile(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "large.bin"), bytes.Repeat([]byte{7}, 5*copyBufferSize+123))
+	mustWrite(t, filepath.Join(src, "empty.bin"), nil)
+	created := time.Date(2019, 3, 4, 5, 6, 7, 800, time.UTC)
+	modified := time.Date(2022, 8, 9, 10, 11, 12, 1300, time.UTC)
+	for _, name := range []string{"large.bin", "empty.bin"} {
+		setFileTimes(t, filepath.Join(src, name), created, modified)
+	}
+	m, tarData := build(t, src)
+	dest := filepath.Join(t.TempDir(), "restore")
+	if err := os.Mkdir(dest, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := restore(t, m, tarData, dest, false); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	for _, name := range []string{"large.bin", "empty.bin"} {
+		meta, err := statBasic(filepath.Join(dest, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if meta.ModTime != modified.UnixNano()/100*100 || meta.CreationTime != created.UnixNano()/100*100 {
+			t.Fatalf("%s: times not kept after the close: %+v", name, meta)
+		}
+	}
+}

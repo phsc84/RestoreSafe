@@ -15,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"golang.org/x/sys/windows"
 )
 
 // Action tells the extractor what to do with one TAR entry.
@@ -230,6 +231,16 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		out = testHookRestoreWriter(f)
 	}
 	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
+	var hashErr, timesErr error
+	if copyErr == nil {
+		hashErr = r.checkHash(e, hasher.Sum(nil))
+	}
+	if copyErr == nil && hashErr == nil {
+		// On the handle that wrote the file, not by path after the close: a
+		// second open and close per file cost about 7 % of a restore of small
+		// files (refactoring 2.2 RF-144). The NAS keeps the times so set.
+		timesErr = timesWith(p, func() error { return setHandleTimes(windows.Handle(f.Fd()), p, e.CreationTime, e.ModTime) })
+	}
 	closeErr := f.Close()
 	err = nil
 	switch {
@@ -238,7 +249,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	case closeErr != nil:
 		err = problem.Errorf("%s can't be written: %w.", problem.Path(p), closeErr)
 	default:
-		err = r.checkHash(e, hasher.Sum(nil))
+		err = hashErr
 	}
 	if err != nil {
 		// No file with wrong or missing content stays under its real name
@@ -248,22 +259,27 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		}
 		return err
 	}
-	r.setMetadata(p, e)
+	r.finishMetadata(p, e, timesErr)
 	return nil
 }
 
-// setMetadata sets the times, then the attributes of the restored file or
-// folder p (core spec 7.6). A destination that refuses them doesn't fail
-// the restore: the content was checked already, and the failure is
-// recorded for a warning per file (core spec 7.2).
-func (r *Restorer) setMetadata(p string, e *manifest.Entry) {
-	var err error
+// timesWith sets the times of the restored file or folder p with set, unless
+// testHookSetMetadata stands for a destination that refuses them.
+func timesWith(p string, set func() error) error {
 	if testHookSetMetadata != nil {
-		err = testHookSetMetadata(p)
+		if err := testHookSetMetadata(p); err != nil {
+			return err
+		}
 	}
-	if err == nil {
-		err = setTimes(p, e.CreationTime, e.ModTime)
-	}
+	return set()
+}
+
+// finishMetadata sets the attributes of the restored file or folder p, whose
+// times were set with the result timesErr (core spec 7.6). A destination that
+// refuses either doesn't fail the restore: the content was checked already,
+// and the failure is recorded for a warning per file (core spec 7.2).
+func (r *Restorer) finishMetadata(p string, e *manifest.Entry, timesErr error) {
+	err := timesErr
 	if attrErr := setAttributes(p, e.Attributes); err == nil {
 		err = attrErr
 	}
@@ -318,7 +334,7 @@ func (r *Restorer) Finish() error {
 		if err != nil {
 			return err
 		}
-		r.setMetadata(p, &d)
+		r.finishMetadata(p, &d, timesWith(p, func() error { return setTimes(p, d.CreationTime, d.ModTime) }))
 	}
 	return nil
 }
