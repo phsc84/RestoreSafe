@@ -55,14 +55,16 @@ func TestDeleteDialogNamesWhatGoes(t *testing.T) {
 		t.Fatalf("heading %q", d.Heading)
 	}
 	var got []string
-	for _, r := range d.Rows {
-		got = append(got, strings.Join([]string{r.Folder, r.Badge.Text, r.Extra}, " "))
+	for _, f := range d.Folders {
+		for _, r := range f.Rows {
+			got = append(got, strings.Join([]string{f.Name, r.Badge.Text, r.Extra}, " "))
+		}
 	}
 	want := []string{"Docs DIFF 2 needs the full backup", "Docs DIFF 1 needs the full backup", "Docs FULL ", "Pics FULL "}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows\n got %q\nwant %q", got, want)
 	}
-	if len(d.Why) != 1 || d.Why[0] != "With the full backup of Docs go its 2 differentials from later backups, which can't be restored without it." {
+	if len(d.Folders) != 2 || d.Why != "The 2 differentials marked below are from later backups. They can't be restored without their full backup, so they go too." {
 		t.Fatalf("why %q", d.Why)
 	}
 	if !strings.HasPrefix(d.Total, "4 backups · ") || d.Hidden != "The folder filter on Restore backup hides 1 folder of this backup; it's deleted too." {
@@ -83,7 +85,7 @@ func TestDeleteDialogNamesWhatGoes(t *testing.T) {
 
 	// A run of a differential alone takes nothing else.
 	d, _ = DeleteDialogOf(deleteSnapshot(), ActionBar{DeleteRun: "RUN002", What: "2 Sep"}, now)
-	if len(d.List) != 1 || len(d.Why) != 0 || d.Rows[0].Extra != "" || d.Total != "1 backup · 200 MB" {
+	if len(d.List) != 1 || d.Why != "" || d.Folders[0].Rows[0].Extra != "" || d.Total != "1 backup · 200 MB" {
 		t.Fatalf("a differential alone: %+v", d)
 	}
 }

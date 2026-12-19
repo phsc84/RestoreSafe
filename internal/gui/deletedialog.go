@@ -12,11 +12,12 @@ const deleteClass = "RestoreSafeDeleteDialog"
 
 // Sizes of the Delete window, in DIPs.
 const (
-	deleteWidth       = 560
-	deleteFolderWidth = 150
-	deleteTypeWidth   = 64
-	deleteDateWidth   = 72
-	deleteSizeWidth   = 72
+	deleteWidth      = 560
+	deleteFieldWidth = 214
+	deleteIndent     = 12
+	deleteTypeWidth  = 64
+	deleteDateWidth  = 72
+	deleteSizeWidth  = 72
 )
 
 // Control IDs of the Delete window.
@@ -74,24 +75,28 @@ func (d *deleteDialog) build() {
 	s, pal := t.Scale, t.Palette
 	st := newStack(t, panel, s.Px(deleteWidth-2*credentialMargin))
 	d.st = st
-	st.para(v.Heading, widget.TextBody, pal.Text, view.GlyphNone)
-	for _, why := range v.Why {
+	st.para(v.Heading, widget.TextStrong, pal.Text, view.GlyphNone)
+	if v.Why != "" {
 		st.gap(8)
-		st.para(why, widget.TextSmall, pal.Text, view.GlyphNone)
+		st.para(v.Why, widget.TextSmall, pal.Text, view.GlyphNone)
 	}
-	st.gap(8)
-	for _, r := range v.Rows {
-		cells := []cell{
-			{hwnd: panel.Label(r.Folder, widget.TextBody, pal.Text), dip: deleteFolderWidth},
-			{hwnd: panel.Label(r.Badge.Text, widget.TextBody, pal.Text), dip: deleteTypeWidth},
-			{hwnd: panel.Label(r.Date, widget.TextBody, pal.Text), dip: deleteDateWidth},
-			{hwnd: panel.Label(r.Size, widget.TextBody, pal.Text), dip: deleteSizeWidth},
-			{hwnd: panel.Label(r.Extra, widget.TextSmall, pal.TextSecondary), fill: true},
+	// One block per folder: its name on a line of its own, so that a long
+	// name isn't cut, and its sets below it.
+	for _, f := range v.Folders {
+		st.gap(10)
+		st.para(f.Name, widget.TextStrong, pal.Text, view.GlyphNone)
+		for _, r := range f.Rows {
+			st.row(stackLineHeight,
+				cell{dip: deleteIndent},
+				cell{hwnd: panel.Label(r.Badge.Text, widget.TextBody, pal.Text), dip: deleteTypeWidth},
+				cell{hwnd: panel.Label(r.Date, widget.TextBody, pal.Text), dip: deleteDateWidth},
+				cell{hwnd: panel.Label(r.Size, widget.TextBody, pal.Text), dip: deleteSizeWidth},
+				cell{hwnd: panel.Label(r.Extra, widget.TextSmall, pal.TextSecondary), fill: true},
+			)
 		}
-		st.row(stackLineHeight, cells...)
 	}
-	st.gap(4)
-	st.para(v.Total, widget.TextBody, pal.Text, view.GlyphNone)
+	st.gap(10)
+	st.para(v.Total, widget.TextStrong, pal.Text, view.GlyphNone)
 	if v.Hidden != "" {
 		st.gap(8)
 		color := toneColor(pal, view.ToneWarning)
@@ -106,7 +111,7 @@ func (d *deleteDialog) build() {
 	win32.SetFont(e, t.Fonts.Get(widget.TextBody))
 	win32.SetAccessibleName(e, v.Label)
 	d.word = e
-	st.row(widget.EditHeight, cell{hwnd: e, dip: deleteFolderWidth + deleteTypeWidth})
+	st.row(widget.EditHeight, cell{hwnd: e, dip: deleteFieldWidth})
 
 	// Delete is a standard button, not the default; Cancel is the one
 	// Esc and the close button choose.

@@ -12,12 +12,18 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
-// DeleteRow is a set the Delete window lists (figure 7.4).
+// DeleteFolder is a folder the Delete window lists, with its sets in the
+// order they are deleted (figure 7.4).
+type DeleteFolder struct {
+	Name string
+	Rows []DeleteRow
+}
+
+// DeleteRow is a set the Delete window lists.
 type DeleteRow struct {
-	Folder string
-	Badge  Badge
-	Date   string
-	Size   string
+	Badge Badge
+	Date  string
+	Size  string
 	// Extra is "needs the full backup" for a set of another run that goes
 	// with its full backup, "" for a selected set.
 	Extra string
@@ -26,13 +32,13 @@ type DeleteRow struct {
 // DeleteDialog is the Delete window (GUI spec BK-10).
 type DeleteDialog struct {
 	Heading string
-	// Why says, per full backup, which differentials of later runs go
-	// with it.
-	Why    []string
-	Rows   []DeleteRow
-	Total  string
-	Hidden string
-	Note   string
+	// Why says why the differentials of later runs that are marked go too;
+	// "" when there are none.
+	Why     string
+	Folders []DeleteFolder
+	Total   string
+	Hidden  string
+	Note    string
 	// Label asks for Word, the chain ID of the first row.
 	Label, Word string
 
@@ -91,24 +97,29 @@ func DeleteDialogOf(s *health.Snapshot, bar ActionBar, now time.Time) (d DeleteD
 	for _, e := range d.Sets {
 		selected[e] = true
 	}
-	extra := map[string]int{} // differentials of later runs, by folder
+	extra := 0 // differentials of later runs
+	folder := map[string]int{}
 	for _, info := range list {
-		row := DeleteRow{Folder: info.Entry.DirectoryName, Badge: badgeOf(info.Entry), Date: baseDay(info.Entry, now), Size: Size(info.SizeBytes)}
+		row := DeleteRow{Badge: badgeOf(info.Entry), Date: baseDay(info.Entry, now), Size: Size(info.SizeBytes)}
 		if !selected[info.Entry] {
 			row.Extra = deleteNeedsFull
-			extra[info.Entry.DirectoryName]++
+			extra++
 		}
-		d.Rows = append(d.Rows, row)
+		name := info.Entry.DirectoryName
+		i, seen := folder[name]
+		if !seen {
+			i = len(d.Folders)
+			folder[name] = i
+			d.Folders = append(d.Folders, DeleteFolder{Name: name})
+		}
+		d.Folders[i].Rows = append(d.Folders[i].Rows, row)
 		d.Bytes += info.SizeBytes
 	}
-	for _, e := range d.Sets {
-		if n := extra[e.DirectoryName]; n > 0 && !e.IsDiff() {
-			if n == 1 {
-				d.Why = append(d.Why, fmt.Sprintf(deleteWhyOne, e.DirectoryName))
-			} else {
-				d.Why = append(d.Why, fmt.Sprintf(deleteWhy, e.DirectoryName, n))
-			}
-		}
+	switch {
+	case extra == 1:
+		d.Why = deleteWhyOne
+	case extra > 1:
+		d.Why = fmt.Sprintf(deleteWhy, extra)
 	}
 	d.Total = fmt.Sprintf(deleteTotal, plural(len(list), backupOne, backupMany), Size(d.Bytes))
 	d.Note = deleteNote
