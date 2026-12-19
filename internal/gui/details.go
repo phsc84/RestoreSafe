@@ -229,10 +229,12 @@ func (a *app) openViewer(owner win32.HWND, title string, fill func(re win32.HWND
 	}
 	win32.SendMessage(d.report, win32.EM_SETBKGNDCOLOR, 0, uintptr(win32.SysColor(win32.COLOR_WINDOW)))
 	win32.SendMessage(d.report, win32.EM_SETZOOM, uintptr(a.dpi), uintptr(win32.DpiForSystem()))
+	// Lay out before fill: a rich edit without a size can't scroll to its
+	// end, so a log would open at its first line.
+	d.layout(s)
 	fill(d.report)
 	win32.SetAccessibleName(d.report, title)
 	addWindow(hwnd, d)
-	d.layout(s)
 	if follow != nil && follow.running != nil && follow.tick(hwnd, d.report) {
 		win32.SetTimer(hwnd, followTimerID, 1000)
 	}
