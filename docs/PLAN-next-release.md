@@ -232,6 +232,7 @@ Done 2026-12-19 (commit "RF-153: …"): `testHookBeforeVerify` and `TestOperatio
 **RF-154 (P3) The fault-injection matrix doesn't know the new faults.** Evidence: [e2e/doc.go](../internal/e2e/doc.go) predates SF-4, SF-5, SF-17 and SF-21. Their tests exist: `archive.TestBuildTarRefusesAFileRewrittenWhileRead`, `restore.TestRestoreToFAT32RefusesALargeFileBeforeWriting`, `archive.TestRestoreGoesOnWhenTheDestinationRefusesTimes`, and for the deletion `deletion.TestRunStopsAtAPartThatCantBeDeleted`, `TestRunCancelsBetweenTwoSets`, `TestRunDeletesNothingWhenTheListChanged`.
 Change: rows for a file rewritten in place, a FAT32 destination and a destination that refuses times; a column for the deletion by hand.
 Acceptance: every row names a test or "–" for each of the four operations.
+Done 2026-12-19 (commit "RF-154: …"): three rows (a file rewritten in place joins the row of files that change while read; FAT32; a destination that refuses times) and a row for a part that can't be deleted. The deletion got a table of its own instead of a fourth column, which would have made the lines twice as wide; it answers every row of the first table.
 
 Looked at and not an item: the packages over 10 s are the same as in the previous round, for the same reasons (the million-entry memory test of core 5.3 in `container`; key derivations at the format's minimum of 64 MiB in `backup` and `e2e`). The format fixtures restore bit-exact. No "not built yet" mark is left in the specs.
 
