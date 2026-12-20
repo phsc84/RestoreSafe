@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; owner tests of both done 2026-12-19 and their findings fixed (A.5); open: SF-20 again, then the release |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; owner tests of both done 2026-12-19 and their findings fixed (A.5); SF-20 again 2026-12-20; open: the owner's final test, then the release of 2.3.0 |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -40,7 +40,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test 2026-12-19 passed (NAS); the window grouped by folder (A.5) |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Done; screenshots, NAS and scripts 2026-12-19 (A.5) |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test 2026-12-19 passed |
-| SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again before the release |
+| SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again 2026-12-20 |
 | SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Done; owner test 2026-12-19 passed (NAS) |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
@@ -146,6 +146,7 @@ Acceptance: a test with a faked failure of `setTimes`: the restore completes wit
 **SF-20 (P2) Every dependency and tool up to date.** Evidence (`go list -m -u all`, 2026-12-13): `golang.org/x/vuln` (govulncheck) 1.10.0, 1.11.0 is out; `golang.org/x/tools` (deadcode) 0.53.0, 0.54.0 is out; with them `x/exp/typeparams` and `x/telemetry`. Current: Go 1.27.5, `yaml/v4`, `x/crypto`, `x/sys`, staticcheck, goversioninfo, and the major versions of the GitHub actions.
 Change: `go get -u ./...`, `go get tool`, `go mod tidy` (GUIDE-development section 9), and fix what the new tools report. Once more right before the release, with the Go version and the GitHub actions, since more updates will be out by then.
 Acceptance: `go list -m -u all` shows no update for a module in `go.mod`, or the plan says why one is left out; CI is green. A CHANGELOG entry only for what is built into `RestoreSafe.exe`.
+Again 2026-12-20, before the release: Go 1.27.5 is still the newest; `go get -u ./...` changed nothing; `go get -u tool` raised two indirect dependencies of the tools, `x/exp/typeparams` and `x/telemetry` (`go get tool` alone leaves them, so the guide names `-u`). No module in `go.mod` has an update left; the GitHub actions are on their newest major versions (checkout 7, setup-go 7, upload-artifact 7); govulncheck finds nothing. Nothing built into the exe changed, so no CHANGELOG entry.
 
 # Part B: Refactoring round after 2.2.0
 

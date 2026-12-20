@@ -218,11 +218,11 @@ go mod edit -go=1.27.3
 
 ```powershell
 go get -u ./...
-go get tool
+go get -u tool
 go mod tidy
 ```
 
-`go get -u ./...` updates the modules the program uses; `go get tool` updates the tools pinned in the `tool` block (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`).
+`go get -u ./...` updates the modules the program uses; `go get -u tool` updates the tools pinned in the `tool` block (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`) and their dependencies; without `-u`, their dependencies stay where they are.
 
 ### Step 4 – Validate the project
 
