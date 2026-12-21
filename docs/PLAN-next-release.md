@@ -296,6 +296,7 @@ One pass over Part A and Part B, as decided, with the build of 2026-12-19 (f542c
 | SF-16, the script check | Done by Claude: `Check-LiveLog.ps1` (new). It found what the owner saw: the window opened at the first line, because the log was scrolled to its end before the window had a size, and a window that isn't at the end doesn't follow. Fixed (commit "SF-16: the log window opens at the end of the log"); the check passes. |
 | docs/GUIDE-gui-test.md, full pass | Passed. |
 | Owner's wish: the progress bar | The bar repeated the Status column of the current folder. It now covers the whole step, all its folders (commit "The progress bar covers the whole step", GUI BR-1, BR-3): the workflows know the sizes before the step starts. |
+| Owner's wish, 2026-12-21: the progress of a differential | It showed the size of all folders and counted unchanged files as read. It now counts the files it stores, against the plan's estimate (GUI BR-3). To see in the next differential: the total matches the About column of the Create backup window. |
 
 # Done when
 

@@ -80,6 +80,21 @@ func TestProgressFractionAndRetry(t *testing.T) {
 			t.Fatalf("StepFraction(%d/%d) = %v, want %v (without a step total, the item's)", tc.done, tc.total, got, tc.want)
 		}
 	}
+	// An estimate: no bar while nothing changed was found, not full before
+	// the last report.
+	for _, tc := range []struct {
+		p    Progress
+		want float64
+	}{
+		{Progress{Estimated: true, Total: 10, StepTotal: 40}, -1},
+		{Progress{Estimated: true, Total: 10, StepDone: 20, StepTotal: 40}, 0.5},
+		{Progress{Estimated: true, Done: 10, Total: 10, StepDone: 40, StepTotal: 40}, 0.99},
+		{Progress{Estimated: true, Done: 10, Total: 10, StepDone: 40, StepTotal: 40, Written: 3}, 1},
+	} {
+		if got := tc.p.StepFraction(); got != tc.want {
+			t.Fatalf("StepFraction of %+v = %v, want %v", tc.p, got, tc.want)
+		}
+	}
 	if (Attempt{N: 1}).Retry() || !(Attempt{N: 2}).Retry() {
 		t.Fatal("only a second try is a retry")
 	}

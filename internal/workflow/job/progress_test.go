@@ -188,6 +188,27 @@ func TestStampAddsTheWholePhase(t *testing.T) {
 	}
 }
 
+// TestStampFollowsAnEstimate: the total of a differential grows when it
+// reads more than expected, and is what it read once it is finished (GUI
+// spec BR-3).
+func TestStampFollowsAnEstimate(t *testing.T) {
+	t.Parallel()
+	rec := &progressRecorder{}
+	s := Stamp(rec, interact.PhaseBackingUp, 2, 3, []int64{100, 10, 50})
+	s.Progress(interact.Progress{Estimated: true, Done: 4, Total: 10})
+	s.Progress(interact.Progress{Estimated: true, Done: 30, Total: 10})
+	s.Progress(interact.Progress{Estimated: true, Done: 6, Total: 10, Written: 7})
+	Stamp(rec, interact.PhaseBackingUp, 1, 1, []int64{0}).Progress(interact.Progress{Estimated: true, Done: 5})
+	var got [][3]int64
+	for _, p := range rec.reports {
+		got = append(got, [3]int64{p.Total, p.StepDone, p.StepTotal})
+	}
+	want := [][3]int64{{10, 104, 160}, {30, 130, 180}, {10, 106, 156}, {5, 5, 5}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func TestStreamProgressReadsMissingCountersAsZero(t *testing.T) {
 	t.Parallel()
 

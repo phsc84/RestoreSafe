@@ -91,8 +91,14 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 		c.Line = p.Item
 	}
 	switch {
+	case p.Comparing():
+		c.Bytes = progressComparing
+	case p.StepTotal > 0 && p.StepEstimated:
+		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.StepDone), Size(p.StepTotal))
 	case p.StepTotal > 0:
 		c.Bytes = fmt.Sprintf(progressBytes, Size(p.StepDone), Size(p.StepTotal))
+	case p.Total > 0 && p.Estimated:
+		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.Done), Size(p.Total))
 	case p.Total > 0:
 		c.Bytes = fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
 	case p.Done > 0:

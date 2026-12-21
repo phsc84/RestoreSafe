@@ -291,9 +291,9 @@ The Create backup window is the backup preflight (core spec 6.2). It opens immed
 
 | ID | Requirement |
 |---|---|
-| BR-1 | The progress card shows a title ("Backing up", "Restoring", "Verifying"), the step trail, the current folder and its type, a progress bar, bytes done of the total, speed, **Cancel** and "Show log". The bar, the bytes and the taskbar button cover the whole step, all its folders (Back up 1 of 5: the five folders by size; then Verify: all the sets); the Status column of the folders shows each folder's own percentage (BR-4). Owner test 2026-12-19: a bar of the current folder only repeated the Status column. When the sizes of the folders aren't known before the step starts, the bar is the current folder's. |
+| BR-1 | The progress card shows a title ("Backing up", "Restoring", "Verifying"), the step trail, the current folder and its type, a progress bar, bytes done of the total, speed, **Cancel** and "Show log". The bar, the bytes and the taskbar button cover the whole step, all its folders (Back up 1 of 5: the five folders by the bytes each is to read, BR-3; then Verify: all the sets); the Status column of the folders shows each folder's own percentage (BR-4). Owner test 2026-12-19: a bar of the current folder only repeated the Status column. When the sizes of the folders aren't known before the step starts, the bar is the current folder's. |
 | BR-2 | Step trail for a backup: **Unlock keys** › **Back up n of N** › **Verify** (only with `verify_after_backup`) › **Clean up** (retention). For verify: **Unlock keys** › **Verify n of N**. Completed steps show a check. While keys are unlocked (Argon2 takes seconds) or a Windows Security prompt is open, the bar is a marquee and the line under the title reads "Unlocking keys…" or "Follow the Windows Security prompt". |
-| BR-3 | The speed is computed by the UI from `Progress.Done` of the current folder over the last 5 seconds. There is no time left: an estimate would be unreliable, since network speed varies. The bytes line shows the step's total, which the workflow measures before the step starts (a backup: the sources, which the plan measured; a restore or verification: the data of the sets, from their trailers), so it carries no "about". |
+| BR-3 | The speed is computed by the UI from `Progress.Done` of the current folder over the last 5 seconds. There is no time left: an estimate would be unreliable, since network speed varies. The bytes line shows the step's total, which the workflow measures before the step starts (a backup: the sources, which the plan measured; a restore or verification: the data of the sets, from their trailers), so it carries no "about", except for a differential. A differential counts only the files it reads: its total is the plan's estimate (the files changed since the full backup, BP-1), and files unchanged since the full backup add nothing to the bytes, the bar or the speed. While the step still has an unfinished differential, the line reads "300 MB of about 1.2 GB". Until the differential reads its first changed file, it reads "Checking for changes…", with a marquee when the step has read nothing yet. When more is read than estimated (moved or renamed files are stored again), the total grows with the bytes read, and the bar stays at 99 % at most until the folder is done; once a folder is done, the total counts what it read. A differential whose full backup can't be used becomes a full backup and counts all its files. |
 | BR-4 | While a backup runs, the Folders table has the columns **Folder**, **Type** (the badge the run gives the folder) and **Status**: done folders show "Done" and the size of the backup set written in green (the last progress report of the folder carries it, `Progress.Written`), the current folder its percentage, the others "Waiting"; a folder that failed or was skipped by `on_unreadable_file: fail` says so in red. A folder the run leaves out shows its problem. |
 | BR-5 | Progress is coalesced (12.2): at most one pending progress message; the workflows report four times per second. The taskbar button shows progress (`ITaskbarList3`): normal while running, indeterminate while unlocking, error on failure, paused (amber) when finished with warnings. |
 | BR-6 | **Cancel** asks with figure 6.3 (restore: figure 8.2). On confirmation the button shows "Cancelling…" and is disabled until the worker has finished (12.4). |
@@ -829,7 +829,7 @@ A function that loads and validates the configuration again, returning the same 
 
 ### 11.7 Progress
 
-`interact.Progress` gains two fields; `Step` and `Item` stay for the log and the tests:
+`interact.Progress` gains these fields; `Step` and `Item` stay for the log and the tests:
 
 ```go
 type Progress struct {
@@ -838,6 +838,8 @@ type Progress struct {
     Done, Total int64
     Phase       Phase // Unlocking, BackingUp, Verifying, CleaningUp, Restoring, Checking
     Index, Count int  // folder n of N in this run (1-based), 0 when not applicable
+    StepDone, StepTotal int64 // the whole step, all its folders (BR-1)
+    Estimated, StepEstimated bool // Total, StepTotal hold the estimate of a differential (BR-3)
 }
 ```
 

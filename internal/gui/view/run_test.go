@@ -87,6 +87,30 @@ func TestProgressCardShowsTheWholeStep(t *testing.T) {
 	}
 }
 
+// TestProgressCardOfADifferential: the bytes are those of the changed
+// files, an estimate; until the first one is read, the card says what
+// happens (GUI spec BR-3).
+func TestProgressCardOfADifferential(t *testing.T) {
+	t.Parallel()
+	m, _ := runningBackup()
+	r := m.Current()
+	p := interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Documents", Total: 1000, Estimated: true, StepTotal: 4000, StepEstimated: true}
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Fraction != -1 || c.Bytes != "Checking for changes…" || c.Speed != "" {
+		t.Fatalf("comparing: %+v", c)
+	}
+	p.Done, p.StepDone = 600, 600
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Fraction != 0.15 || c.Bytes != "600 B of about 3.9 KB" {
+		t.Fatalf("reading: %+v", c)
+	}
+	p.StepDone, p.StepTotal = 0, 0
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Bytes != "600 B of about 1000 B" {
+		t.Fatalf("without a step total: %+v", c)
+	}
+}
+
 func TestProgressCardOfNewKeysAndVerify(t *testing.T) {
 	t.Parallel()
 	m := &flow.Machine{}

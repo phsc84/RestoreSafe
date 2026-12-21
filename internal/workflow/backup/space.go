@@ -142,6 +142,15 @@ type folderSize struct {
 	onlineBytes               int64
 }
 
+// toRead returns the bytes a backup of the folder is expected to read:
+// the files changed since the full backup for a differential, or all files.
+func (s folderSize) toRead(isDiff bool) int64 {
+	if isDiff {
+		return s.likely
+	}
+	return s.full
+}
+
 // sourceSizes are the sizes of the source directories, measured once and
 // reused for every plan the user looks at.
 type sourceSizes struct {
@@ -186,16 +195,6 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 		sizes.measures[name] = m
 	}
 	return sizes
-}
-
-// totals returns the size of each measured source by backup name: the total
-// of its progress bar, so that the backup needn't walk it once more.
-func (s sourceSizes) totals() map[string]int64 {
-	out := make(map[string]int64, len(s.names))
-	for _, name := range s.names {
-		out[name] = s.measures[name].Total
-	}
-	return out
 }
 
 // estimate returns the space needed by plans: a differential is expected to

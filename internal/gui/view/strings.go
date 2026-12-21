@@ -224,6 +224,8 @@ const (
 	progressVerifying      = "Verifying %s"
 	progressCleaningUp     = "Removing old backups…"
 	progressBytes          = "%s of %s"
+	progressBytesAbout     = "%s of about %s"
+	progressComparing      = "Checking for changes…"
 	progressSpeed          = "%s/s"
 	typeDifferentialN      = "differential %d"
 	typeFullBackup         = "full backup"

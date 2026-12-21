@@ -41,8 +41,8 @@ type BuildOptions struct {
 	// last-write time, and change time) are recorded without being read,
 	// and only new and changed files go into the TAR.
 	Base *manifest.Manifest
-	// Progress receives the bytes of source files handled so far: read into
-	// the TAR, or unchanged since the full backup; may be nil.
+	// Progress receives the bytes of source files read into the TAR so far;
+	// files unchanged since the full backup add nothing. May be nil.
 	Progress *atomic.Int64
 }
 
@@ -300,7 +300,6 @@ func (b *tarBuilder) addFile(path, rel string, size int64) error {
 		if meta, err := statBasic(path); err == nil && unchanged(base, size, meta) {
 			b.mb.Add(fromBase(base, false, false))
 			b.stats.Unchanged++
-			addProgress(b.opts.Progress, size)
 			return nil
 		}
 	}
@@ -398,10 +397,4 @@ func isExcluded(path string, excludes []string) bool {
 		}
 	}
 	return false
-}
-
-func addProgress(progress *atomic.Int64, n int64) {
-	if progress != nil {
-		progress.Add(n)
-	}
 }

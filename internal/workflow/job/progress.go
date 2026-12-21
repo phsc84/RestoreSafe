@@ -151,7 +151,8 @@ func TrackProgress(rep interact.ProgressReporter, p interact.Progress, done *ato
 // Stamp returns a reporter that sets phase and the position of the item
 // (index of count, from 1) on every report before passing it to rep. With
 // sizes, the size of each of the count items, it also sets the progress of
-// the whole phase: the items before, and this one's Done up to its size.
+// the whole phase: the items before, and this one's Done up to its size. An
+// estimated size grows with Done, and is Done once the item is finished.
 // A nil rep stays nil.
 func Stamp(rep interact.ProgressReporter, phase interact.Phase, index, count int, sizes []int64) interact.ProgressReporter {
 	if rep == nil {
@@ -165,7 +166,7 @@ func Stamp(rep interact.ProgressReporter, phase interact.Phase, index, count int
 			}
 			s.all += n
 		}
-		s.size = sizes[index-1]
+		s.size, s.sized = sizes[index-1], true
 	}
 	return s
 }
@@ -175,14 +176,26 @@ type stamped struct {
 	phase        interact.Phase
 	index, count int
 	// before is the size of the items before this one, size its own, all
-	// the phase's; all is 0 without sizes.
+	// the phase's; sized is false without sizes.
 	before, size, all int64
+	sized             bool
 }
 
 func (s stamped) Progress(p interact.Progress) {
 	p.Phase, p.Index, p.Count = s.phase, s.index, s.count
-	if s.all > 0 {
-		p.StepDone, p.StepTotal = s.before+min(max(p.Done, 0), s.size), s.all
+	size, all := s.size, s.all
+	if p.Estimated {
+		p.Total = max(p.Total, p.Done)
+		if s.sized {
+			size = max(size, p.Done)
+			if p.Written > 0 {
+				size = p.Done
+			}
+			all += size - s.size
+		}
+	}
+	if all > 0 {
+		p.StepDone, p.StepTotal = s.before+min(max(p.Done, 0), size), all
 	}
 	s.rep.Progress(p)
 }

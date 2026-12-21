@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -78,7 +79,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	removeLeftoverTempParts(backupDir, log)
 
-	keys, plans, totals, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
+	keys, plans, sizes, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
 	if err != nil {
 		return err
 	}
@@ -103,7 +104,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 			continue
 		case interact.RefusalNewKeys:
 			refusals = 0
-			keys, plans, totals, start, err = choosePlan(u, cfg, backupDir, sources, infos, yubiKeyRefusedReason)
+			keys, plans, sizes, start, err = choosePlan(u, cfg, backupDir, sources, infos, yubiKeyRefusedReason)
 			if err != nil {
 				return err
 			}
@@ -113,7 +114,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer cryptox.ZeroBytes(master)
 
-	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, totals: totals}
+	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes}
 	return op.run(ctx, u, sources, plans)
 }
 
@@ -173,17 +174,23 @@ type operation struct {
 	runID  naming.BackupID
 	keySet *container.KeySet
 	master []byte
-	// totals are the sizes the plan measured the sources with, by backup
-	// name: the totals of the progress bars. A source without one (or a nil
-	// map) is measured when its backup starts.
-	totals map[string]int64
+	// sizes are the measured sizes of the folders by backup name, for the
+	// progress. A source without one (or a nil map) is measured when its
+	// backup starts.
+	sizes map[string]folderSize
 }
 
-// stepSizes returns the measured size of each source the run backs up, in
-// its order, for the progress of the whole step; nil when one wasn't
-// measured.
-func (o *operation) stepSizes(sources []plan.Source) []int64 {
-	var sizes []int64
+// stepProgress is the progress of the whole backup step: the bytes each
+// folder the run backs up is expected to read, in its order. Both slices
+// are nil when a source wasn't measured.
+type stepProgress struct {
+	bytes []int64
+	// estimated marks the differentials that aren't finished.
+	estimated []bool
+}
+
+func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+	var s stepProgress
 	for _, source := range sources {
 		if source.Skip {
 			continue
@@ -192,13 +199,23 @@ func (o *operation) stepSizes(sources []plan.Source) []int64 {
 		if name == "" {
 			name = naming.DirectoryBaseName(source.Resolved)
 		}
-		total, ok := o.totals[name]
+		size, ok := o.sizes[name]
 		if !ok {
-			return nil
+			return stepProgress{}
 		}
-		sizes = append(sizes, total)
+		isDiff := plans[name].IsDiff()
+		s.bytes = append(s.bytes, size.toRead(isDiff))
+		s.estimated = append(s.estimated, isDiff)
 	}
-	return sizes
+	return s
+}
+
+// set replaces the size of folder i (from 0), once its type or what it read
+// is known.
+func (s stepProgress) set(i int, bytes int64, estimated bool) {
+	if i < len(s.bytes) {
+		s.bytes[i], s.estimated[i] = bytes, estimated
+	}
 }
 
 // run backs up sources; u receives the progress and the summary. plans
@@ -220,7 +237,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Back up each source directory.
 	index := 0
-	sizes := o.stepSizes(sources)
+	step := o.newStepProgress(sources, plans)
 	for _, source := range sources {
 		if source.Warning != "" {
 			o.log.Warn("Source directory warning: %s → %s", source.Resolved, source.Warning)
@@ -254,11 +271,18 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		} else if folder != nil {
 			o.log.Info("  Backup type: full (%s)", folder.Reason)
 		}
+		if base == nil {
+			// Also a planned differential whose full backup can't be used: it
+			// reads all files now.
+			step.set(index, o.sizes[directoryName].full, false)
+		}
 		index++
-		stats, err := o.backupDirectory(ctx, job.Stamp(u, interact.PhaseBackingUp, index, n, sizes), srcAbs, entry, base)
+		rep := job.Stamp(u, interact.PhaseBackingUp, index, n, step.bytes)
+		stats, err := o.backupDirectory(ctx, rep, srcAbs, entry, base, slices.Contains(step.estimated, true))
 		if err != nil {
 			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}
+		step.set(index-1, stats.Read, false)
 		setResult := logging.ResultOK
 		if stats.Skipped+stats.Stale > 0 {
 			warningCount++
@@ -365,8 +389,9 @@ func loadBase(backupDir string, info *catalog.SetInfo, keySet *container.KeySet,
 
 // backupDirectory writes one backup set of srcDir into the backup directory: a
 // differential of base, or a full backup when base is nil. It returns the
-// files it skipped as unreadable and the size of the set.
-func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressReporter, srcDir string, entry naming.BackupEntry, base *setwriter.Base) (setStats, error) {
+// files it skipped as unreadable and the size of the set. stepEstimated is
+// Progress.StepEstimated of its reports.
+func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressReporter, srcDir string, entry naming.BackupEntry, base *setwriter.Base, stepEstimated bool) (setStats, error) {
 	var inBytes, outBytes, outWriteCalls atomic.Int64
 	counters := fsx.StreamCounters{In: &inBytes, Out: &outBytes, Calls: &outWriteCalls}
 	var progressLog *logging.Logger
@@ -380,13 +405,18 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 	var done atomic.Int64
 	var total int64
 	if rep != nil {
-		var ok bool
-		if total, ok = o.totals[entry.DirectoryName]; !ok {
-			m, _ := measureSourceFn(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher}, time.Time{})
-			total = m.Total
+		size, ok := o.sizes[entry.DirectoryName]
+		if !ok {
+			var since time.Time
+			if base != nil {
+				since = base.Header.Created()
+			}
+			m, _ := measureSourceFn(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher}, since)
+			size = folderSize{full: m.Total, likely: m.Changed}
 		}
+		total = size.toRead(base != nil)
 	}
-	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total}
+	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total, Estimated: base != nil, StepEstimated: stepEstimated}
 	stopReport := job.TrackProgress(rep, progress, &done)
 	defer func() {
 		if stopReport != nil {
@@ -460,7 +490,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 		progress.Done, progress.Written = done.Load(), size
 		rep.Progress(progress)
 	}
-	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size, Nonce: res.Header.FactNonce()}, nil
+	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size, Read: done.Load(), Nonce: res.Header.FactNonce()}, nil
 }
 
 // secondsSince returns the seconds since start, rounded up, so that a run
@@ -483,6 +513,8 @@ type setStats struct {
 	BadNames int
 	// Bytes is the size of the set's part files.
 	Bytes int64
+	// Read is the size of the source files read into the set.
+	Read int64
 	// Nonce is the set's FactNonce.
 	Nonce string
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -94,6 +95,23 @@ func TestDifferentialDetectsChanges(t *testing.T) {
 	}
 	if err := r.Finish(); err != nil {
 		t.Fatalf("finish own section: %v", err)
+	}
+}
+
+// The progress of a differential counts the files it reads, not those
+// unchanged since the full backup (GUI spec BR-3).
+func TestDifferentialProgressLeavesOutUnchangedFiles(t *testing.T) {
+	t.Parallel()
+
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "same.bin"), bytes.Repeat([]byte{1}, 3000))
+	base, _ := build(t, src)
+	mustWrite(t, filepath.Join(src, "new.txt"), []byte("new"))
+
+	var progress atomic.Int64
+	buildDiff(t, BuildOptions{SourceDir: src, Base: base, Progress: &progress})
+	if got := progress.Load(); got != 3 {
+		t.Fatalf("progress = %d, want the 3 bytes of new.txt", got)
 	}
 }
 
