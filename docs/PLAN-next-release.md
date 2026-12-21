@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; owner tests of both done 2026-12-19 and their findings fixed (A.5); SF-20 again 2026-12-20; open: the owner's final test, then the release of 2.3.0 |
+| Status | Prepared 2026-12-13, right after 2.2.0; Part A built 2026-12-19; Part B done 2026-12-19; owner tests of both done 2026-12-19 and their findings fixed (A.5); SF-20 again 2026-12-21; owner's final test passed 2026-12-21; released as 2.3.0 |
 | Part A | Features and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-133) |
 | Earlier plans | Refactoring round after 2.1.0 (RF-98 to RF-132): `git show v2.2.0:docs/PLAN-refactoring.md`; earlier rounds: the same file at `v2.1.0` and `v2.0.0` |
@@ -40,7 +40,7 @@ SF-1 to SF-13 are what the specification review of 2026-10-24 put into [SPEC-cor
 | SF-17 | P3 | Delete a backup on Restore backup | Large | Done; owner test 2026-12-19 passed (NAS); the window grouped by folder (A.5) |
 | SF-18 | P3 | Check on every return, without Refresh and Reload | Medium | Done; screenshots, NAS and scripts 2026-12-19 (A.5) |
 | SF-19 | P2 | Say how long a copied recovery code stays on the clipboard | Small | Done; owner test 2026-12-19 passed |
-| SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again 2026-12-20 |
+| SF-20 | P2 | Every dependency and tool up to date | Small | Done 2026-12-17; again 2026-12-20 and 2026-12-21 |
 | SF-21 | P3 | A restore to a share that keeps no times or attributes | Small | Done; owner test 2026-12-19 passed (NAS) |
 
 SF-16 to SF-19 need their requirements in SPEC-gui first.
@@ -297,7 +297,8 @@ One pass over Part A and Part B, as decided, with the build of 2026-12-19 (f542c
 | docs/GUIDE-gui-test.md, full pass | Passed. |
 | Owner's wish: the progress bar | The bar repeated the Status column of the current folder. It now covers the whole step, all its folders (commit "The progress bar covers the whole step", GUI BR-1, BR-3): the workflows know the sizes before the step starts. |
 | Owner's wish, 2026-12-21: the progress of a differential | It showed the size of all folders and counted unchanged files as read. It now counts the files it stores, against the plan's estimate (GUI BR-3). To see in the next differential: the total matches the About column of the Create backup window. |
-| Owner's wish, 2026-12-21: the path in Folders to back up | The card showed only the folder names. It now shows the paths, shortened before the name when they are too long (GUI OV-3, BR-4). Open: new README screenshots of Create backup (`README-Screenshots.ps1`) before the release. |
+| Owner's wish, 2026-12-21: the path in Folders to back up | The card showed only the folder names. It now shows the paths, shortened before the name when they are too long (GUI OV-3, BR-4). Owner test 2026-12-21 passed. |
+| Release gate, 2026-12-21 | With the 2.3.0 build at 150 %: `Smoke-BackupRestore.ps1`, `Check-States.ps1` and `Check-Interactions.ps1` passed; new README screenshots. Not run at 100 %: the scaling is a setting of the owner's desktop. |
 
 # Done when
 

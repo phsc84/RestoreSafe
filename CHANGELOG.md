@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.3.0] - 2026-12-21
 
 ### Security
 - Before a backup reuses your keys, it checks them against the backup they were read from, with the keys it has just unlocked, and stops before it writes anything if that backup's header was changed. Before, someone who could write to the backup directory, without knowing your password, could damage the recovery code in the newest backup, and every later backup copied it: you would have learned of it only when you needed the code. The check needs no further password, YubiKey touch or time. If a backup stops this way, remove the backup it names or choose **New keys + full backup**.
@@ -25,12 +25,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When the YubiKey doesn't unlock your keys a second time in a row, the question adds that each wrong PIN counts and that after 8 the YubiKey locks its PIN, which only a reset undoes, and that makes the keys unusable.
 - When you create keys, a line under the password fields says when your password has a character that not every keyboard has, such as an accented letter, and asks you to make sure you can type it on the PC you'll restore on. The password is accepted as it is.
 - **Show log** follows a backup, restore or verification while it runs: it opens at the end of the log, about once a second adds the new lines and stays at the end, unless you scrolled up to read, and its title says how long the run has been going on. Before, it showed the lines that were there when it opened.
-
 - **Folders to back up** on Create backup shows the path of each folder instead of its name only, before and while a backup runs, so you see which drive and location it is on. A path that is too long is shortened before the folder's name (`M:\My super lon…\backup folder`); the tooltip has it in full.
 - The progress bar of a backup, restore or verification covers the whole step, all its folders, and the bytes under it count all of them; the Status column still shows each folder's percentage. Before, the bar repeated the Status column of the current folder.
 - The progress of a differential backup shows what it stores: the bar, the bytes and the speed count only new and changed files, against the estimate of the plan ("300 MB of about 1.2 GB"), and until the first one is found the card says "Checking for changes…". Before, they counted all files of the folders, also those that were only compared with the full backup, so the total was far too large and the speed too high.
 - A backup reads the folder lists of each source folder once less: the progress bar takes its total from the measurement that the plan made. A differential, which copies little, mostly walks the folders, so it starts copying sooner; for a folder of 100,000 files on an SSD, the walk takes about 4 seconds.
 - A restore sets the times of each file before it closes it, instead of opening it a second time for them. Restores to a NAS are about 11 % faster, to a local SSD about 3 %; the more small files, the more it saves.
+
 ### Fixed
 - A differential that replaced one you deleted by hand, and got its number, no longer shows "Verified" on Restore backup without having been verified. The logs now name each backup by its nonce too, and a result counts only for the backup it is about; logs of earlier versions are read as before.
 - The cleanup of old backups deletes an old chain from its newest differential down to its full backup, also when a clock that was set back dated a differential before its full backup. Before, it could delete the full backup first, and a cleanup that was interrupted then left differentials that can't be restored. Unfinished differentials of that chain are deleted with it, before its full backup.
