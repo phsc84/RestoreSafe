@@ -45,6 +45,20 @@ func TestDrawBadgeAndFillRectInACell(t *testing.T) {
 	expect(t, "right of the badge", px(118, 12), Light.Surface)
 }
 
+// OV-3: what comes before the folder's name has its own color, and the name
+// starts where it ends.
+func TestDrawPathInTwoColors(t *testing.T) {
+	th, _ := testTheme(t)
+	hdc, px := canvas(t, 200, 24)
+	cell := win32.Rect{Right: 200, Bottom: 24}
+	FillRect(hdc, cell, Light.Surface)
+	DrawPath(hdc, th, cell, "████", "████", Light.Success, Light.Error)
+	w, _ := th.Fonts.Measure("████", TextBody)
+	expect(t, "parent", px(w/2, 12), Light.Success)
+	expect(t, "name", px(w+w/2, 12), Light.Error)
+	expect(t, "right of the name", px(198, 12), Light.Surface)
+}
+
 func TestSplitterPaintsItsGrip(t *testing.T) {
 	th, host := testTheme(t)
 	s, err := NewSplitter(th, host, Light.Surface)

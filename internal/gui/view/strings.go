@@ -91,6 +91,7 @@ const (
 	cardStorage      = "Backup directory"
 	columnLastBackup = "Last backup"
 	columnNextBackup = "Next backup"
+	tipBackupName    = "Backup name: %s"
 	tipNextBackup    = "Next backup %s: %s"
 	columnPath       = "Path"
 	folderNoBackup   = "no backup yet"

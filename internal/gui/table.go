@@ -243,8 +243,8 @@ func (tb *table) row(i int) (view.TableRow, bool) {
 	return tb.v.Rows[i], true
 }
 
-// customDraw colors the cells by their tone and draws the badges over
-// their cells.
+// customDraw colors the cells by their tone and draws the badges and
+// paths over their cells.
 func (tb *table) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 	t := tb.theme
 	pal := t.Palette
@@ -262,14 +262,19 @@ func (tb *table) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 		}
 		c := r.Cells[col]
 		cd.ClrText = uint32(toneColor(pal, c.Tone))
-		if c.Badge != nil {
+		if c.Badge != nil || c.Path {
 			return win32.CDRF_NOTIFYPOSTPAINT
 		}
 	case win32.CDDS_ITEMPOSTPAINT | win32.CDDS_SUBITEM:
-		if !ok || col >= len(r.Cells) || r.Cells[col].Badge == nil {
+		if !ok || col >= len(r.Cells) {
 			return win32.CDRF_DODEFAULT
 		}
-		drawBadgeCell(cd.HDC, t, tb.hwnd, int(cd.ItemSpec), col, *r.Cells[col].Badge)
+		switch c := r.Cells[col]; {
+		case c.Badge != nil:
+			drawBadgeCell(cd.HDC, t, tb.hwnd, int(cd.ItemSpec), col, *c.Badge)
+		case c.Path:
+			drawPathCell(cd.HDC, t, tb.hwnd, int(cd.ItemSpec), col, c)
+		}
 	}
 	return win32.CDRF_DODEFAULT
 }

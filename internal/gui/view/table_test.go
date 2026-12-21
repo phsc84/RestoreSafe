@@ -48,6 +48,10 @@ func TestFoldersTable(t *testing.T) {
 		t.Fatalf("missing folder row %+v", pics)
 	}
 
+	if c := docs.Cells[0]; !c.Path || c.Text != o.Folders.Rows[0].Path || strings.Contains(docs.Tip, "Backup name") {
+		t.Fatalf("folder cell %+v, tip %q", c, docs.Tip)
+	}
+
 	running := o.Folders.Table(map[string]FolderProgress{"Docs": {Text: "Backing up, 29%", Badge: Badge{Kind: BadgeDiff, Text: "DIFF 2"}}})
 	checkTable(t, running, "Folder", "Type", "Status")
 	if r := running.Rows[0]; r.Cells[1].Badge == nil || r.Cells[1].Badge.Text != "DIFF 2" || r.Cells[2].Text != "Backing up, 29%" {
@@ -58,6 +62,22 @@ func TestFoldersTable(t *testing.T) {
 	}
 	if running.Signature() == tb.Signature() {
 		t.Fatal("the running table has other columns")
+	}
+}
+
+// OV-3: an alias is in the tooltip, and a folder without a path shows its
+// name.
+func TestFoldersTableNames(t *testing.T) {
+	t.Parallel()
+	card := FoldersCard{Rows: []FolderRow{{Name: "Docs__from__C_A", Path: "C:\\A\\Docs"}, {Name: "Pics"}}}
+	for _, states := range []map[string]FolderProgress{nil, {}} {
+		rows := card.Table(states).Rows
+		if rows[0].Tip != "C:\\A\\Docs\nBackup name: Docs__from__C_A" {
+			t.Fatalf("tip %q", rows[0].Tip)
+		}
+		if c := rows[1].Cells[0]; c.Path || c.Text != "Pics" || rows[1].Tip != "" {
+			t.Fatalf("a folder without a path: %+v", rows[1])
+		}
 	}
 }
 

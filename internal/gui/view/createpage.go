@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -274,15 +275,32 @@ func laterRunNote(s *health.Snapshot, after time.Time, now time.Time) (string, T
 	return "", ToneNeutral
 }
 
+// cell is the folder's path, or its backup name when the path is unknown.
+func (r FolderRow) cell() TableCell {
+	if r.Path == "" {
+		return TableCell{Text: r.Name}
+	}
+	return TableCell{Text: r.Path, Path: true}
+}
+
+// nameTip is the backup name when it differs from the folder's: the alias
+// of a folder whose name another one has too.
+func (r FolderRow) nameTip() string {
+	if r.Path == "" || filepath.Base(r.Path) == r.Name {
+		return ""
+	}
+	return fmt.Sprintf(tipBackupName, r.Name)
+}
+
 // Table is the Folders card as a table (GUI spec OV-3): each folder's newest
 // backup and the type of the next. While a backup runs, states holds each
 // folder's progress, and the table shows the type and state instead
 // (BR-4).
 func (c FoldersCard) Table(states map[string]FolderProgress) Table {
 	if states != nil {
-		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Width: 160}, {Title: columnType, Width: 80}, {Title: columnStatus, Fill: true}}}
+		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Fill: true}, {Title: columnType, Width: 80}, {Title: columnStatus, Width: 200}}}
 		for _, r := range c.Rows {
-			row := TableRow{Tip: r.Path, Cells: []TableCell{{Text: r.Name}}}
+			row := TableRow{Tip: joinTip(r.Path, r.nameTip()), Cells: []TableCell{r.cell()}}
 			if s, ok := states[r.Name]; ok {
 				b := s.Badge
 				row.Cells = append(row.Cells, TableCell{Badge: &b}, TableCell{Text: s.Text, Tone: s.Tone})
@@ -305,8 +323,8 @@ func (c FoldersCard) Table(states map[string]FolderProgress) Table {
 			reason = fmt.Sprintf(tipNextBackup, r.Next, r.NextReason)
 		}
 		t.Rows = append(t.Rows, TableRow{
-			Tip:   joinTip(r.Path, r.DateTip, reason),
-			Cells: []TableCell{{Text: r.Name}, {Text: last, Tone: r.Tone}, {Text: r.Next, Tone: ToneSecondary}},
+			Tip:   joinTip(r.Path, r.nameTip(), r.DateTip, reason),
+			Cells: []TableCell{r.cell(), {Text: last, Tone: r.Tone}, {Text: r.Next, Tone: ToneSecondary}},
 		})
 	}
 	return t
