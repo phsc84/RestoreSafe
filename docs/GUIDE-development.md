@@ -258,7 +258,11 @@ For manual testing between releases, build only the exe:
 .\scripts\build-dev.ps1
 ```
 
-`build-dev.ps1` writes `RestoreSafe.exe` to `sandbox\` with the same resources, flags, and version as `build-release.ps1`, and leaves `dist\` as it is, so the archive of the last release isn't replaced by a build of `dev` with the same version. It doesn't check `go.mod` and `go.sum`.
+`build-dev.ps1` writes `RestoreSafe.exe` to `sandbox\` with the same resources and flags as `build-release.ps1`, and leaves `dist\` as it is, so the archive of the last release isn't replaced. It doesn't check `go.mod` and `go.sum`.
+
+Its version names the build, for example `2.2.0+dev.56.a87e1ef.modified`: the version in `build\versioninfo.json`, the number of commits since the last release tag, the commit, and `.modified` when the working tree had uncommitted or untracked files. If the commit or the tag can't be read, it is `2.2.0+dev`. The version is in the window title, the first line of a new log, the technical details of the YubiKey page, `app_version` in the header of a backup, and the product version in the properties of the exe.
+
+`build-dev.ps1 -ReleaseVersion` stamps the plain version instead: use it for the README screenshots, which show the window title, and build again without it afterwards. The exe that `build-release.ps1` leaves in `sandbox\` is the release and has the plain version too.
 
 A plain `go build` of `./cmd/restoresafe` needs `cmd\restoresafe\resource.syso`, which only the two scripts generate (ignored by Git). Without it the exe has no manifest, and RestoreSafe shows an error instead of its window. `go build ./...` alone only checks that everything compiles; it writes no exe.
 

@@ -42,7 +42,8 @@ $cfg = "C:\dev\RestoreSafe\sandbox\gui-test\config.yaml"
 .\Accessibility.ps1 -Exe $exe -Config $cfg
 
 # The README screenshots, from a configuration whose backup directory
-# doesn't exist yet and with a source folder of about 1 GB.
+# doesn't exist yet and with a source folder of about 1 GB. Build with
+# build-dev.ps1 -ReleaseVersion first: the window title shows the version.
 .\README-Screenshots.ps1 -Exe $exe -Config C:\dev\RestoreSafe\sandbox\readme-demo\config.yaml `
     -Password "correct horse battery"
 ```

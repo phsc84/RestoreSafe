@@ -16,6 +16,9 @@
 # "Restore" next to config.yaml as destination, which must not exist;
 # nothing is restored.
 #
+# The window title shows the version: build the exe with
+# scripts\build-dev.ps1 -ReleaseVersion.
+#
 # .\README-Screenshots.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\config.yaml `
 #     -Password "correct horse battery" [-OutDir ..\..\docs\images] [-Scale 0.667]
 

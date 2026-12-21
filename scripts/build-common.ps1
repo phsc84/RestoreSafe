@@ -1,5 +1,5 @@
 # Shared steps of build-dev.ps1 and build-release.ps1, dot-sourced by both,
-# so the two builds use the same resources, flags and version.
+# so the two builds use the same resources and flags.
 # Compatible with Windows PowerShell 5.1 and PowerShell 7.
 
 Set-StrictMode -Version Latest
@@ -17,9 +17,13 @@ function Assert-Native([string]$Message) {
     if ($LASTEXITCODE -ne 0) { throw $Message }
 }
 
-function New-Resources {
+# $ProductVersion replaces the product version of $VersionInfo in the
+# properties of the exe; without it, $VersionInfo applies unchanged.
+function New-Resources([string]$ProductVersion) {
     Write-Step BUILD 'Generate resources (icon, manifest, version information)...'
-    go tool goversioninfo -64 -o cmd/restoresafe/resource.syso $VersionInfo
+    $options = @('-64', '-o', 'cmd/restoresafe/resource.syso')
+    if ($ProductVersion) { $options += "-product-version=$ProductVersion" }
+    go tool goversioninfo $options $VersionInfo
     Assert-Native 'goversioninfo failed'
 }
 

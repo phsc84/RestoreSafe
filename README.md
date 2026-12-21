@@ -474,7 +474,7 @@ Branches, commits, pull requests, and the rules every change keeps are in [docs/
 
 This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `build\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable is then moved to `sandbox\` for manual testing.
 
-`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is.
+`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the commit, for example `2.2.0+dev.56.a87e1ef`, so you can tell it from a release.
 
 ### Project layout
 
