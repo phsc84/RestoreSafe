@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// visual: the visual A/B comparison (SPEC-gui-automation V.1, V.7). Build
+// visual: the visual A/B comparison (SPEC-test 6). Build
 // A (base) and B (head) are built and run through the same flow, with the
 // scripts of the working tree, one after the other on this machine; then
 // tools/visualdiff compares their shots and writes the report.
@@ -49,7 +49,7 @@ func (r *runner) visual() {
 	// All runs use the same directory, so that the paths the windows show
 	// are equal; each run's directory is then moved to its name. A runs
 	// twice: what differs between its two runs is noise (the time of the
-	// run), which visualdiff masks (SPEC-gui-automation 7.2).
+	// run), which visualdiff masks (SPEC-test 6).
 	work := filepath.Join(r.jobDir, "work")
 	runs := []struct{ name, exe string }{{"A", "A"}, {"A-noise", "A"}, {"B", "B"}}
 	for _, b := range runs {

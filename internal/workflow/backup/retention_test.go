@@ -16,7 +16,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/testutil"
-	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 
 	"golang.org/x/sys/windows"
@@ -441,26 +440,5 @@ func TestApplyRetentionPolicyKeepsTheNewestCompleteDifferential(t *testing.T) {
 	}
 	if !kept[full] || kept[diffs[0]] || !kept[diffs[1]] || !kept[diffs[2]] || len(infos) != 3 {
 		t.Fatalf("expected the full, DIFF002 (newest complete) and DIFF003 (incomplete, higher), got %v", kept)
-	}
-}
-
-func TestDeleteSetFilesSkipsGoneFilesAndStopsAtALockedOne(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	paths := []string{filepath.Join(dir, "a.enc"), filepath.Join(dir, "gone.enc"), filepath.Join(dir, "b.enc")}
-	for _, p := range []string{paths[0], paths[2]} {
-		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	release := filelock.Hold(t, paths[2])
-	removed, err := deleteSetFiles(paths)
-	if err == nil || len(removed) != 1 || removed[0] != "a.enc" {
-		t.Fatalf("a locked part: removed %v, err %v", removed, err)
-	}
-	release()
-	if removed, err := deleteSetFiles(paths); err != nil || len(removed) != 1 || removed[0] != "b.enc" {
-		t.Fatalf("after the lock: removed %v, err %v", removed, err)
 	}
 }

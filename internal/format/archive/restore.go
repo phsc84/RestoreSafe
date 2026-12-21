@@ -15,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"golang.org/x/sys/windows"
 )
 
 // Action tells the extractor what to do with one TAR entry.
@@ -43,8 +44,24 @@ type Restorer struct {
 	target     *manifest.Manifest
 	done       map[string]bool
 	failures   []string
+	// noMetadata are the files and folders whose times or attributes the
+	// destination refused (core spec 7.2), with the reason.
+	noMetadata []MetadataFailure
 	buf        []byte
 }
+
+// MetadataFailure is a file or folder that was restored and checked, but
+// whose times or attributes the destination didn't take, as some network
+// shares refuse them.
+type MetadataFailure struct {
+	Path string // relative to the restore point, as in the manifest
+	Err  error
+}
+
+// testHookSetMetadata, nil outside tests, runs before the times of a
+// restored file or folder are set; an error it returns stands for the
+// destination refusing them.
+var testHookSetMetadata func(path string) error
 
 // ExpectOwnContentOnly makes Finish require only the files whose content is
 // in this set, e.g. to verify a differential's own data without its base.
@@ -214,6 +231,16 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		out = testHookRestoreWriter(f)
 	}
 	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
+	var hashErr, timesErr error
+	if copyErr == nil {
+		hashErr = r.checkHash(e, hasher.Sum(nil))
+	}
+	if copyErr == nil && hashErr == nil {
+		// On the handle that wrote the file, not by path after the close: a
+		// second open and close per file cost about 7 % of a restore of small
+		// files (refactoring 2.2 RF-144). The NAS keeps the times so set.
+		timesErr = timesWith(p, func() error { return setHandleTimes(windows.Handle(f.Fd()), p, e.CreationTime, e.ModTime) })
+	}
 	closeErr := f.Close()
 	err = nil
 	switch {
@@ -222,7 +249,7 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	case closeErr != nil:
 		err = problem.Errorf("%s can't be written: %w.", problem.Path(p), closeErr)
 	default:
-		err = r.checkHash(e, hasher.Sum(nil))
+		err = hashErr
 	}
 	if err != nil {
 		// No file with wrong or missing content stays under its real name
@@ -232,10 +259,33 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 		}
 		return err
 	}
-	if err := setTimes(p, e.CreationTime, e.ModTime); err != nil {
-		return err
+	r.finishMetadata(p, e, timesErr)
+	return nil
+}
+
+// timesWith sets the times of the restored file or folder p with set, unless
+// testHookSetMetadata stands for a destination that refuses them.
+func timesWith(p string, set func() error) error {
+	if testHookSetMetadata != nil {
+		if err := testHookSetMetadata(p); err != nil {
+			return err
+		}
 	}
-	return setAttributes(p, e.Attributes)
+	return set()
+}
+
+// finishMetadata sets the attributes of the restored file or folder p, whose
+// times were set with the result timesErr (core spec 7.6). A destination that
+// refuses either doesn't fail the restore: the content was checked already,
+// and the failure is recorded for a warning per file (core spec 7.2).
+func (r *Restorer) finishMetadata(p string, e *manifest.Entry, timesErr error) {
+	err := timesErr
+	if attrErr := setAttributes(p, e.Attributes); err == nil {
+		err = attrErr
+	}
+	if err != nil {
+		r.noMetadata = append(r.noMetadata, MetadataFailure{Path: e.Path, Err: err})
+	}
 }
 
 func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
@@ -284,18 +334,18 @@ func (r *Restorer) Finish() error {
 		if err != nil {
 			return err
 		}
-		if err := setTimes(p, d.CreationTime, d.ModTime); err != nil {
-			return err
-		}
-		if err := setAttributes(p, d.Attributes); err != nil {
-			return err
-		}
+		r.finishMetadata(p, &d, timesWith(p, func() error { return setTimes(p, d.CreationTime, d.ModTime) }))
 	}
 	return nil
 }
 
 // MissingFiles returns the files Finish reported as missing.
 func (r *Restorer) MissingFiles() []string { return r.failures }
+
+// MetadataFailures returns the files and folders that were restored, but
+// whose times or attributes the destination refused, in the order they were
+// restored.
+func (r *Restorer) MetadataFailures() []MetadataFailure { return r.noMetadata }
 
 // UnrestorableNames returns the files and folders of the restore point that
 // a restore doesn't create because Windows can't create them under their
@@ -341,6 +391,28 @@ func StaleFiles(m *manifest.Manifest) []string {
 		}
 	}
 	return out
+}
+
+// CheckBaseReferences checks, before anything is written, that every file
+// the differential's target takes from the full backup (origin "F", stale
+// ones included) is there with the same size and checksum, with content in
+// the full backup's data and not void (core spec 7.5 step 1). Otherwise
+// Finish would find it missing only after the full backup's data was read.
+func CheckBaseReferences(target, base *manifest.Manifest) error {
+	byPath := make(map[string]*manifest.Entry, len(base.Entries))
+	for i := range base.Entries {
+		byPath[base.Entries[i].Path] = &base.Entries[i]
+	}
+	for _, e := range target.Entries {
+		if e.Type != manifest.TypeFile || e.Origin != manifest.OriginFull {
+			continue
+		}
+		b, ok := byPath[e.Path]
+		if !ok || b.Type != manifest.TypeFile || b.Size != e.Size || b.Hash != e.Hash || !b.HasContentInSet() || b.Void {
+			return problem.Errorf("The differential takes %s from its full backup, which doesn't hold it as it should.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
+		}
+	}
+	return nil
 }
 
 // DecideFromBase returns the Decide function for the full backup's data

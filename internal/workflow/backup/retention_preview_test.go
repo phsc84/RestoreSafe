@@ -88,8 +88,8 @@ func (e *previewEnv) previewAndRun(t *testing.T, answer string) (previewed, dele
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := plan.ResolveSources(cfg.SourceDirectories, "")
-	keys := plan.KeysFor(&cfg, infos)
+	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
+	keys := plan.KeysFor(&cfg, infos, time.Now())
 	folders := plan.Folders(&cfg, infos, sources, keys, answer == "f", time.Now())
 	for _, info := range plan.RetentionPreview(&cfg, infos, sources, folders, time.Now()) {
 		previewed = append(previewed, info.Entry.String())

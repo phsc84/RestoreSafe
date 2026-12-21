@@ -559,7 +559,7 @@ func TestBackupPreflightIssuesWarnsForALargeDifferential(t *testing.T) {
 
 func TestSourceProblemCode(t *testing.T) {
 	t.Parallel()
-	missing := plan.ResolveSources([]string{filepath.Join(t.TempDir(), "gone")}, "")
+	missing := plan.ResolveSources([]string{filepath.Join(t.TempDir(), "gone")}, "", "")
 	if got := sourceProblemCode(missing); got != interact.CodeSourceMissing {
 		t.Fatalf("missing directory: got %s", got)
 	}

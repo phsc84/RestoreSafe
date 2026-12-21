@@ -328,3 +328,26 @@ func TestRestoreResultNamesNamesWindowsDoesntAllow(t *testing.T) {
 	}
 	checkWriting(t, r)
 }
+
+// TestRestoreResultNamesFilesWithoutTimes: a destination that refuses times
+// or attributes, as some network shares do, doesn't fail the restore; the
+// result says so per folder, as one warning (core spec 7.2, SF-21).
+func TestRestoreResultNamesFilesWithoutTimes(t *testing.T) {
+	t.Parallel()
+	m := restoreRun()
+	docs, pics := "Docs_ABC123_2026-09-30_DIFF002", "Pics_DEF456_2026-09-30_FULL"
+	facts := logging.RunFacts{Restored: map[string]logging.Fact{
+		docs: {Kind: logging.FactRestore, Set: docs, NoMetadata: 1},
+		pics: {Kind: logging.FactRestore, Set: pics, NoMetadata: 12},
+	}}
+	m.Done(flow.End{Result: &interact.Result{Warnings: 1}, Facts: facts, LogPath: "x.log"}, planNow.Add(18*time.Minute))
+	r := ResultCardOf(m.Current())
+	want := []string{
+		"Docs: 1 file or folder is restored and matched its checksum, but without its times or attributes, which the destination didn't take; the log names it.",
+		"Pics: 12 files or folders are restored and matched their checksums, but without their times or attributes, which the destination didn't take; the log names them.",
+	}
+	if r == nil || r.Tone != ToneWarning || strings.Join(r.Lines[1:], "|") != strings.Join(want, "|") {
+		t.Fatalf("lines %q\nwant  %q", r.Lines, want)
+	}
+	checkWriting(t, r)
+}

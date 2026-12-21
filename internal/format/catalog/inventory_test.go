@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/testutil"
@@ -105,7 +106,7 @@ func TestInventoryReportsCompleteAndIncompleteSets(t *testing.T) {
 	if complete != 1 || incomplete != 1 {
 		t.Fatalf("complete=%d incomplete=%d", complete, incomplete)
 	}
-	if ks := CurrentKeySet(infos); ks == nil || ks.ID != fx.KeySet.ID {
+	if ks := CurrentKeySet(infos, time.Now()); ks == nil || ks.ID != fx.KeySet.ID {
 		t.Fatal("CurrentKeySet must return the key set of the complete set")
 	}
 }

@@ -21,6 +21,9 @@ import (
 type Output struct {
 	Log  *logging.Logger
 	Done *atomic.Int64
+	// Check, when set, sees the target file list before anything is
+	// written; an error stops the restore there.
+	Check func(*manifest.Manifest) error
 }
 
 // reading is one pass over the data sections of a restore point.
@@ -37,31 +40,34 @@ type reading struct {
 // target state, files unchanged since the full backup come from base, and
 // new or changed files from the differential. Every file is checked against
 // its manifest hash. It returns the target manifest so the caller can report
-// skipped files, and stops when ctx is cancelled.
-func Restore(ctx context.Context, set, base *container.Set, master []byte, destDir string, out Output) (*manifest.Manifest, error) {
+// skipped files, and the files and folders whose times or attributes the
+// destination refused, which don't fail the restore (core spec 7.2). It
+// stops when ctx is cancelled.
+func Restore(ctx context.Context, set, base *container.Set, master []byte, destDir string, out Output) (*manifest.Manifest, []archive.MetadataFailure, error) {
 	return read(ctx, set, base, master, destDir, reading{out: out, name: set.Header.DirectoryName})
 }
 
 // Verify checks the restore point of set as Restore restores it, without
 // writing anything.
 func Verify(ctx context.Context, set, base *container.Set, master []byte, out Output) (*manifest.Manifest, error) {
-	return read(ctx, set, base, master, "", reading{out: out, name: set.Header.DirectoryName, verifyOnly: true})
+	m, _, err := read(ctx, set, base, master, "", reading{out: out, name: set.Header.DirectoryName, verifyOnly: true})
+	return m, err
 }
 
-func read(ctx context.Context, set, base *container.Set, master []byte, destDir string, rd reading) (*manifest.Manifest, error) {
+func read(ctx context.Context, set, base *container.Set, master []byte, destDir string, rd reading) (*manifest.Manifest, []archive.MetadataFailure, error) {
 	log := rd.out.Log
 	if set.Header.IsDiff() && base == nil {
-		return nil, problem.Errorf("The full backup that the differential of %s needs is missing.", set.Header.Date).WithRemedy(fmt.Sprintf("Put its files, [%s]_%s_*_FULL-*.enc, back into the backup directory.", set.Header.DirectoryName, set.Header.ChainID))
+		return nil, nil, problem.Errorf("The full backup that the differential of %s needs is missing.", set.Header.Date).WithRemedy(fmt.Sprintf("Put its files, [%s]_%s_*_FULL-*.enc, back into the backup directory.", set.Header.DirectoryName, set.Header.ChainID))
 	}
 	keys, err := set.SectionKeys(master)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer keys.Zero()
 
 	m, _, err := set.ReadManifest(keys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	var baseKeys *container.SectionKeys
@@ -69,22 +75,31 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 	if set.Header.IsDiff() {
 		baseKeys, err = base.SectionKeys(master)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		defer baseKeys.Zero()
 		var baseSum string
 		baseManifest, baseSum, err = base.ReadManifest(baseKeys)
 		if err != nil {
-			return nil, problem.Errorf("The full backup of %s can't be used: %w.", base.Header.Date, err)
+			return nil, nil, problem.Errorf("The full backup of %s can't be used: %w.", base.Header.Date, err)
 		}
 		if err := checkBaseLink(set.Header, base.Header, baseSum); err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if err := archive.CheckBaseReferences(m, baseManifest); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	if rd.out.Check != nil {
+		if err := rd.out.Check(m); err != nil {
+			return nil, nil, err
 		}
 	}
 
 	r := archive.NewRestorer(m, destDir, rd.verifyOnly)
 	if err := r.CreateDirectories(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	if set.Header.IsDiff() {
@@ -93,7 +108,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 			return r.ExtractSection(tarStream, archive.DecideFromBase(m, baseManifest))
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		log.Info("  Reading new and changed files from differential %03d (%s)", set.Header.DiffNumber, set.Header.Date)
 	}
@@ -101,15 +116,15 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 		return r.ExtractSection(tarStream, archive.DecideOwn(m))
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := r.Finish(); err != nil {
 		for _, p := range r.MissingFiles() {
 			log.Warn("  Missing in the backup data: %s", problem.Path(p))
 		}
-		return nil, err
+		return nil, nil, err
 	}
-	return m, nil
+	return m, r.MetadataFailures(), nil
 }
 
 // checkBaseLink confirms that base is exactly the full backup the
@@ -211,4 +226,18 @@ func SectionSize(set, base *container.Set) int64 {
 		total += base.Trailer.DataLength
 	}
 	return total
+}
+
+// ReportMetadataFailures logs the files and folders that were restored and
+// checked, but whose times or attributes the destination refused, as some
+// network shares do (core spec 7.2). It returns their count.
+func ReportMetadataFailures(failures []archive.MetadataFailure, directoryName string, log *logging.Logger) int {
+	if len(failures) == 0 {
+		return 0
+	}
+	log.Warn("  [%s] %d file(s) or folder(s) are restored and checked, but without their times or attributes, which the destination didn't take:", directoryName, len(failures))
+	for _, f := range failures {
+		log.Warn("    %s: %v", problem.Path(f.Path), f.Err)
+	}
+	return len(failures)
 }

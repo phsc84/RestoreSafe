@@ -59,7 +59,7 @@ type comObject uintptr
 
 // call calls vtable method index with the object as first argument. args
 // may be pointers converted at the call site, which the directive keeps
-// alive and in place until the call returns (SPEC-modernization PA-1).
+// alive and in place until the call returns (CONTRIBUTING section 6).
 //
 //go:uintptrescapes
 func (o comObject) call(index int, args ...uintptr) uintptr {

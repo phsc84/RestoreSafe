@@ -43,9 +43,11 @@ type ProgressCard struct {
 func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 	p := r.Progress
 	c := ProgressCard{
-		Title:    runTitle(r.Op),
-		Steps:    stepsOf(r),
-		Fraction: p.Fraction(),
+		Title: runTitle(r.Op),
+		Steps: stepsOf(r),
+		// The bar is the whole step, all its folders; the Status column has
+		// each folder's own percentage (BR-1, BR-4).
+		Fraction: p.StepFraction(),
 		Cancel:   Button{Text: buttonCancelRun, Action: ActionCancel, Enabled: true},
 		Log:      Button{Text: linkShowLog, Action: ActionShowLog, Enabled: true},
 	}
@@ -66,6 +68,9 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 		c.Cancel = Button{Text: buttonCancelling, Action: ActionCancel}
 		return c
 	}
+	if r.Op == flow.OpDelete {
+		return deleting(c, r, now)
+	}
 	switch p.Phase {
 	case interact.PhaseNone, interact.PhaseUnlocking:
 		c.Line, c.Fraction = unlockingLine(r), -1
@@ -85,9 +90,18 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 	default:
 		c.Line = p.Item
 	}
-	if p.Total > 0 {
+	switch {
+	case p.Comparing():
+		c.Bytes = progressComparing
+	case p.StepTotal > 0 && p.StepEstimated:
+		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.StepDone), Size(p.StepTotal))
+	case p.StepTotal > 0:
+		c.Bytes = fmt.Sprintf(progressBytes, Size(p.StepDone), Size(p.StepTotal))
+	case p.Total > 0 && p.Estimated:
+		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.Done), Size(p.Total))
+	case p.Total > 0:
 		c.Bytes = fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
-	} else if p.Done > 0 {
+	case p.Done > 0:
 		c.Bytes = Size(p.Done)
 	}
 	if rate := r.Speed.Rate(); rate > 0 {
@@ -102,6 +116,8 @@ func runTitle(op flow.Op) string {
 		return titleRestoring
 	case flow.OpVerify:
 		return titleVerifying
+	case flow.OpDelete:
+		return titleDeleting
 	}
 	return titleBackingUp
 }
@@ -139,6 +155,10 @@ func stepsOf(r *flow.Run) []Step {
 		unlock = stepCreateKeys
 	}
 	steps := []step{{interact.PhaseUnlocking, unlock}}
+	if r.Op == flow.OpDelete {
+		// A deletion unlocks no keys (core spec 9.1).
+		steps = []step{{interact.PhaseDeleting, stepDelete}}
+	}
 	switch r.Op {
 	case flow.OpBackup:
 		steps = append(steps, step{interact.PhaseBackingUp, stepBackUp})
@@ -280,6 +300,8 @@ func CancelConfirm(op flow.Op, closing bool) Confirm {
 		c = Confirm{Instruction: cancelRestore, Content: cancelRestoreContent, Yes: buttonCancelRestore, No: buttonKeepRestoring}
 	case flow.OpVerify:
 		c = Confirm{Instruction: cancelVerify, Content: cancelVerifyContent, Yes: buttonCancelVerify, No: buttonKeepRunning}
+	case flow.OpDelete:
+		c = Confirm{Instruction: cancelDelete, Content: cancelDeleteContent, Yes: buttonCancelDelete, No: buttonKeepRunning}
 	}
 	if closing {
 		c.Instruction, c.Yes, c.No = closeInstruction, buttonCancelAndClose, buttonKeepRunning
@@ -326,4 +348,26 @@ func PlanAgainText(lockWait string) string {
 		return lockWait
 	}
 	return planAgain
+}
+
+// deleting words a running deletion (BK-10): the wait for the lock, which
+// no window shows, then the set being deleted, with the bar by size.
+func deleting(c ProgressCard, r *flow.Run, now time.Time) ProgressCard {
+	p := r.Progress
+	if p.Phase != interact.PhaseDeleting {
+		c.Line, c.Fraction = progressPreparing, -1
+		if r.LockWait != "" {
+			c.Line = r.LockWait
+		}
+		return c
+	}
+	day := baseDay(p.Set, now)
+	c.Line = fmt.Sprintf(setFullOf, p.Item, day)
+	if p.Set.IsDiff() {
+		c.Line = fmt.Sprintf(setDiffOf, p.Item, p.Set.DiffNumber, day)
+	}
+	if p.Total > 0 {
+		c.Bytes = fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
+	}
+	return c
 }

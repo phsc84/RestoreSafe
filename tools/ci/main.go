@@ -4,7 +4,7 @@
 //	go run ./tools/ci fast        # static and test, before a push
 //	go run ./tools/ci all         # what CI runs, except the GUI smoke test
 //	go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboard)
-//	go run ./tools/ci visual      # the visual A/B comparison of two builds (SPEC-gui-automation)
+//	go run ./tools/ci visual      # the visual A/B comparison of two builds (SPEC-test 6)
 //
 // It imports nothing of RestoreSafe: it checks the code from outside, by
 // running go commands.

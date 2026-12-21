@@ -69,7 +69,9 @@ type Params struct {
 // Result describes a written set.
 type Result struct {
 	// Parts are the final part paths in order.
-	Parts    []string
+	Parts []string
+	// Header is the header of the new set.
+	Header   *container.Header
 	Write    *container.WriteResult
 	Manifest manifest.Footer
 	Stats    archive.BuildStats
@@ -190,7 +192,7 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Result{Parts: finalParts, Write: res, Manifest: mb.Footer(), Stats: stats}, nil
+	return &Result{Parts: finalParts, Header: h, Write: res, Manifest: mb.Footer(), Stats: stats}, nil
 }
 
 // FinalizeParts renames temporary parts to their final names in ascending

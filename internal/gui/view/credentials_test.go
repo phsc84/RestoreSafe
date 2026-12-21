@@ -69,6 +69,10 @@ func TestNewKeysDialogsCountTheSteps(t *testing.T) {
 	if !strings.HasSuffix(r.Note, "The copied code is removed from the clipboard when you continue.") {
 		t.Fatalf("recovery code note %q", r.Note)
 	}
+	// SF-19: after Copy, a line says until when the code is on the clipboard.
+	if r.Copied != "The code is on the clipboard until you click Continue. Paste it into your password manager first." {
+		t.Fatalf("recovery code copied line %q", r.Copied)
+	}
 	checkWriting(t, r)
 
 	only := interact.KeyPlan{New: true, Password: true}
@@ -124,4 +128,34 @@ func TestYubiKeyRefusalDialog(t *testing.T) {
 		t.Fatalf("with a recovery code: %q", d.Note)
 	}
 	checkWriting(t, d)
+}
+
+// GUI spec CR-5 (SF-11): from the second refusal in a row on, the dialog
+// warns that wrong PINs lock the YubiKey.
+func TestYubiKeyRefusalDialogWarnsAboutWrongPINs(t *testing.T) {
+	t.Parallel()
+	const warning = "Each wrong PIN counts. After 8 the YubiKey locks its PIN, and only a reset unlocks it, which makes these keys unusable."
+	if d := YubiKeyRefusalDialogOf(interact.YubiKeyRefusal{Refusals: 1}); d.Error != "" {
+		t.Fatalf("the first refusal: %q", d.Error)
+	}
+	for _, n := range []int{2, 3} {
+		if d := YubiKeyRefusalDialogOf(interact.YubiKeyRefusal{Refusals: n}); d.Error != warning {
+			t.Fatalf("refusal %d: %q", n, d.Error)
+		}
+	}
+}
+
+// Core spec 6.6 (SF-12): the new password dialog has a hint for characters
+// that not every keyboard has; it names none, as the password is never shown
+// (GUI spec 13.1).
+func TestNewPasswordDialogHasTheKeyboardHint(t *testing.T) {
+	t.Parallel()
+	d := NewPasswordDialogOf(interact.NewPasswordQuestion{MinLength: 12, Attempt: interact.Attempt{N: 1, Left: 3}}, interact.KeyPlan{New: true, Password: true})
+	if d.NonASCII != "Your password has a character that not every keyboard has. Make sure you can type it on the PC you'll restore on." {
+		t.Fatalf("hint %q", d.NonASCII)
+	}
+	checkWriting(t, d)
+	if u := UnlockDialogOf(interact.SecretQuestion{}); u.NonASCII != "" {
+		t.Fatalf("the unlock dialog has no such hint: %q", u.NonASCII)
+	}
 }

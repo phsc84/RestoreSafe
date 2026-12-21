@@ -237,6 +237,33 @@ func TestDataKeyCannotDecryptManifest(t *testing.T) {
 	}
 }
 
+func TestProveKeySetNeedsTheKeysOfTheHeader(t *testing.T) {
+	t.Parallel()
+
+	ks, master := newPasswordKeySet(t, "pw")
+	paths, _ := writeTestSet(t, t.TempDir(), ks, master, []byte("payload"), 1<<20)
+	set, err := Open(paths)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer set.Close()
+	keys, _ := set.SectionKeys(master)
+	if err := set.ProveKeySet(keys); err != nil {
+		t.Fatalf("the set's own keys must prove it: %v", err)
+	}
+	other := append([]byte(nil), master...)
+	other[0] ^= 1
+	otherKeys, _ := set.SectionKeys(other)
+	if err := set.ProveKeySet(otherKeys); !errors.Is(err, cryptox.ErrCorrupted) {
+		t.Fatalf("other keys must fail with ErrCorrupted, got %v", err)
+	}
+	set.HeaderHash[0] ^= 1 // a changed header
+	changed, _ := set.SectionKeys(master)
+	if err := set.ProveKeySet(changed); !errors.Is(err, cryptox.ErrCorrupted) {
+		t.Fatalf("a changed header must fail with ErrCorrupted, got %v", err)
+	}
+}
+
 func TestOpenDetectsIncompleteSets(t *testing.T) {
 	t.Parallel()
 

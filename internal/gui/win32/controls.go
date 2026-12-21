@@ -156,6 +156,23 @@ func ReadSecret(hwnd HWND) ([]byte, error) {
 	return out, nil
 }
 
+// HasNonASCII reports whether the text of an edit control has a character
+// outside printable ASCII, one that not every keyboard layout can type (core
+// spec 6.6). It reads the text into a buffer that it zeroes, as ReadSecret
+// does, and leaves the control's text as it is.
+func HasNonASCII(hwnd HWND) bool {
+	buf := textBuffer(hwnd)
+	found := false
+	for i, u := range buf {
+		if u < 0x20 || u > 0x7E {
+			found = true
+		}
+		buf[i] = 0
+	}
+	runtime.KeepAlive(buf)
+	return found
+}
+
 // OverwriteText replaces the text of a control with filler of the same
 // length before clearing it, so the control's own buffer does not keep the
 // previous text, and empties an edit control's undo buffer.

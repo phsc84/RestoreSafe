@@ -107,14 +107,6 @@ func TestRestorePageEmptyAndFilter(t *testing.T) {
 	if len(p.Groups) != 0 || len(p.Columns) == 0 {
 		t.Fatalf("empty page %+v", p)
 	}
-	// Refresh checks again, also on an empty page; not before the first check.
-	if r := p.Refresh; r.Action != ActionCheckAgain || !r.Enabled {
-		t.Fatalf("refresh %+v", r)
-	}
-	if r := RestorePageOf(nil, nil, nil, AllFolders, time.Now()).Refresh; r.Text == "" || r.Enabled {
-		t.Fatalf("refresh before the first check %+v", r)
-	}
-
 	sc := scenario.Build(t, scenario.Protected)
 	sc.Config.SourceDirectories = sc.Config.SourceDirectories[:1] // Pics is no longer configured
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
@@ -339,10 +331,10 @@ func TestRestoreBackupAccessKeysAreUnique(t *testing.T) {
 	lp := LogViewerOf()
 	m := RestoreMenu()
 	for _, set := range [][]string{
-		{buttonRestore, buttonVerify, buttonCancelRun},                                 // progress
-		{buttonRestore, buttonVerify, buttonDone, buttonShowRunLog, buttonOpenFolder2}, // result
-		{lp.All, lp.Warnings, lp.Open},                                                 // log window
-		{m.Restore, m.Verify, m.ShowLog, m.CopyName, m.OpenFolder},                     // menu
+		{buttonRestore, buttonVerify, buttonDelete, buttonCancelRun},                                 // progress
+		{buttonRestore, buttonVerify, buttonDelete, buttonDone, buttonShowRunLog, buttonOpenFolder2}, // result
+		{lp.All, lp.Warnings, lp.Open},                                                               // log window
+		{m.Restore, m.Verify, m.Delete, m.ShowLog, m.CopyName, m.OpenFolder},                         // menu
 	} {
 		keys := map[rune]string{}
 		for _, text := range set {

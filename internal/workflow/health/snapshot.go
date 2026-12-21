@@ -147,7 +147,7 @@ type Params struct {
 // directory and returns the snapshot. It may block on an unreachable drive
 // or share; Checker limits how long a caller waits.
 func TakeSnapshot(p Params) Snapshot {
-	in := inspect(p.Config, p.ExeDir, p.ConfigPath)
+	in := inspect(p.Config, p.ExeDir, p.ConfigPath, p.Now)
 	s := Snapshot{
 		BackupDir: in.backupDir,
 		Sets:      in.inventory.infos,
@@ -157,11 +157,11 @@ func TakeSnapshot(p Params) Snapshot {
 	}
 	s.readFacts()
 
-	keys := plan.KeysFor(p.Config, s.Sets)
+	keys := plan.KeysFor(p.Config, s.Sets, p.Now)
 	next := plan.Folders(p.Config, s.Sets, in.sources, keys, false, p.Now)
 	s.Folders = folderStatuses(in.sources, s.Sets, next)
 	s.Storage = storage(in.backupDir, s.Sets, s.Folders)
-	s.Keys = keysSummary(p.Config, s.Sets, keys, in.yubiKeyConnected)
+	s.Keys = keysSummary(p.Config, s.Sets, keys, in.yubiKeyConnected, p.Now)
 	s.Retention = plan.RetentionPreview(p.Config, s.Sets, in.sources, next, p.Now)
 
 	s.Problems, s.Notes = problems(p, in, &s)
@@ -222,6 +222,12 @@ func (s *Snapshot) readFacts() {
 	s.Facts = make(map[naming.BackupID]logging.RunFacts)
 	s.SetFacts = make(map[string]logging.Fact)
 	s.Verified = make(map[string]logging.Fact)
+	nonces := make(map[string]string)
+	for _, info := range s.Sets {
+		if info.Header != nil {
+			nonces[info.Entry.String()] = info.Header.FactNonce()
+		}
+	}
 	s.Logs = nil
 	entries, err := os.ReadDir(s.BackupDir)
 	if err != nil {
@@ -244,15 +250,34 @@ func (s *Snapshot) readFacts() {
 		}
 		s.Facts[runID] = facts
 		for set, fact := range facts.Sets {
-			s.SetFacts[set] = fact
+			if belongs(fact, nonces) {
+				s.SetFacts[set] = fact
+			}
 		}
 		for set, fact := range facts.Verify {
+			if !belongs(fact, nonces) {
+				continue
+			}
 			if known, ok := s.Verified[set]; !ok || fact.Time.After(known.Time) {
 				s.Verified[set] = fact
 			}
 		}
 	}
 	slices.SortFunc(s.Logs, func(a, b RunLog) int { return b.Modified.Compare(a.Modified) })
+}
+
+// belongs reports whether fact is about the set of its name that is in the
+// backup directory now (GUI spec 11.4): a fact with a nonce only if the set
+// has that nonce, so a differential deleted by hand doesn't lend its result
+// to the next one, which gets its number; a fact without one (logs of 2.2
+// and earlier) by its name. nonces maps the names of the sets to their
+// FactNonce.
+func belongs(fact logging.Fact, nonces map[string]string) bool {
+	if fact.Nonce == "" {
+		return true
+	}
+	nonce, ok := nonces[fact.Set]
+	return !ok || nonce == fact.Nonce
 }
 
 // LogOf returns the log of the run runID, or nil.
@@ -309,7 +334,7 @@ func storage(backupDir string, infos []catalog.SetInfo, folders []FolderStatus) 
 	return st
 }
 
-func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, connected *bool) KeysSummary {
+func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, connected *bool, now time.Time) KeysSummary {
 	k := KeysSummary{YubiKeyConnected: connected}
 	for _, info := range infos {
 		if info.Header != nil && info.Header.KeySet.AuthMode.UsesYubiKey() {
@@ -317,7 +342,7 @@ func keysSummary(cfg *config.Config, infos []catalog.SetInfo, keys plan.Keys, co
 			break
 		}
 	}
-	ks := catalog.CurrentKeySet(infos)
+	ks := catalog.CurrentKeySet(infos, now)
 	if ks == nil {
 		return k
 	}

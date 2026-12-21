@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living. Released with 2.1.0 (2026-10-18); the manual tests of [GUIDE-gui-test.md](GUIDE-gui-test.md) passed on 2026-10-18. 2.1.0 added the YubiKey page (10.2, decision 10), dropped the spare YubiKey (decision 11), allows one YubiKey for a backup (decision 12) and asks about an out-of-date config.yaml at start (decision 13). Reviewed 2026-10-24 together with SPEC-core; what the code doesn't do yet is marked "not built yet" with its item in [PLAN-spec-followups.md](PLAN-spec-followups.md). 2.2.0 reads a changed config.yaml without Reload (ST-2). |
+| Status | Living; describes 2.3.0 (2026-12-21). What the code doesn't do yet is marked "not built yet" with its item in [PLAN-next-release.md](PLAN-next-release.md). |
 | Planned | Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
 | Manual tests | [GUIDE-gui-test.md](GUIDE-gui-test.md) |
@@ -12,8 +12,8 @@
 
 This document specifies RestoreSafe's window application, a status-first interface over the workflows of [SPEC-core.md](SPEC-core.md). It is written for developers and coding agents.
 
-- **Requirement IDs** (`OV-1`, `BP-3`, `BK-5`, `RW-2`, `ST-4`) identify testable requirements. Reference them in commits, tests and questions; section 16 maps them to tests.
-- **Text wins over wireframes.** Wireframes show layout, content and states, not pixels. Colors, sizes and spacing are defined in section 3.3. If a wireframe and the text disagree, follow the text and flag the difference.
+- **Requirement IDs** (`OV-1`, `BP-3`, `BK-5`, `RW-2`, `ST-4`) identify testable requirements. Reference them in commits, tests and questions; tests name the requirement they cover.
+- **Text wins over figures.** The pages are shown as the screenshots of the README, which can be older than the text; dialogs and states are wireframes, which show layout and wording, not pixels. Colors, sizes and spacing are in section 3.3.
 - **Behavior does not change.** The UI is a frontend over the existing workflows (`backup.Run`, `restore.Run`, `verify.Run`, `health.TakeSnapshot`, `catalog.Inventory`). What a backup, restore or verify does, what it checks and when it fails stays as specified in [SPEC-core.md](SPEC-core.md). Section 11 lists what the workflows expose for the UI. When the UI needs more, add it there; don't guess and don't parse text meant for people.
 - **Keep what works.** The bridge (12.2), the secret handling in controls (13), the recovery-code dialog (13.3), the YubiKey parent window (13.4), cancellation and session end (12.4) are settled; change them only for a stated reason.
 - **Ask when something is unclear.** Section 18 lists the decisions taken. Do not silently pick a different answer.
@@ -40,7 +40,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 
 **Out of scope, permanently** (core spec 1.3): scheduled or unattended backups, a tray icon, background processes, start with Windows, stored credentials. Every backup, restore and verify needs the user to authenticate. Toast notifications are not used, because nothing runs while the user is away.
 
-**Not offered:** restoring single files or subfolders (core spec 13.5), deleting backups from the UI (decision 5), cloud destinations, more than one backup directory per configuration, a first-run wizard, localization.
+**Not offered:** restoring single files or subfolders (core spec 13.5), deleting a single folder of a backup run (decision 5), cloud destinations, more than one backup directory per configuration, a first-run wizard, localization.
 
 **What RestoreSafe does today, and the UI must represent:**
 
@@ -80,9 +80,16 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Common Controls | Version 6 via the application manifest `build/RestoreSafe.manifest`. Required for `TaskDialog`, ListView groups and themed controls. |
 | DPI | `PerMonitorV2` (application manifest). All metrics, fonts, icons and custom drawing scale with the window DPI and are recomputed on `WM_DPICHANGED`. |
 | Text | UTF-16 (`W` APIs) throughout. |
-| Theme | Light only (decision 4). High contrast mode uses system colors only. The title bar of every window takes the secondary surface color (3.3), in high contrast the color of Windows; the border keeps the color set in Windows, and task dialogs keep their title bar (SPEC-modernization.md, part B). |
+| Theme | Light only (decision 4). High contrast mode uses system colors only. The title bar of every window takes the secondary surface color (3.3), in high contrast the color of Windows (TB-1 to TB-4, below). |
 | Fonts | Segoe UI Variable Text (fallback: the system message font) for UI text. Icons are glyphs of Segoe Fluent Icons drawn with `DrawTextW`, so there are no image assets to scale (fallback: the text markers ✔ ⚠ ✖ ⓘ). Consolas for the log, IDs and the recovery code. |
 | State | RestoreSafe is portable and keeps no state outside the backup directory. The UI stores nothing: no registry, no settings file, no remembered window position or column widths. |
+
+| ID | Title bar (`widget.ApplyFrame`) |
+|---|---|
+| TB-1 | Every top-level window sets `DWMWA_CAPTION_COLOR` to the secondary surface and `DWMWA_TEXT_COLOR` to the text color, before it is shown, so it never appears with the default title bar first. A call that fails is ignored. |
+| TB-2 | In high contrast both are `DWMWA_COLOR_DEFAULT`. |
+| TB-3 | When high contrast is switched on or off, TB-1 or TB-2 is applied to every open window. |
+| TB-4 | The border color isn't set, so it follows the Windows setting. Task dialogs keep the default title bar; Windows owns them. |
 
 ### 3.2 Window and navigation
 
@@ -91,7 +98,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 - Layout: title bar, sidebar (160 DIP), content area, status bar (24 DIP).
 - Sidebar items: **Create backup** (section 5), **Restore backup** (section 7), **Settings** (10.1), and at the bottom, below a line, **YubiKey** (10.2) while YubiKeys are in use (YK-1). The sidebar names the pages by their action; YubiKey is a tool page and is named by its subject. The selected item has a filled row and a 3 DIP accent bar on its left edge. The sidebar is one tab stop with arrow-key navigation. The row under the mouse gets the selected row's fill, without its accent bar.
 - Keyboard: `Esc` closes the active dialog, `Enter` triggers its default button; there are no other shortcuts. Access keys (`&Back up now…`) on all buttons.
-- Status bar: a strip on the secondary surface without text. What is going on shows on the page itself (hero, progress card, Refresh disabled while a check runs); the free space is on the backup directory cards, the runs on Restore backup.
+- Status bar: a strip on the secondary surface without text. What is going on shows on the page itself (hero, progress card); the free space is on the backup directory cards, the runs on Restore backup.
 - While an operation runs, all pages stay available. Actions that would start a second operation are disabled (one worker at a time, 12.2).
 
 ### 3.3 Visual language
@@ -110,7 +117,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Text, secondary | `#5A6572` | Captions, hints |
 | Lines | `#D8DCE2` | Card borders, dividers |
 
-The accent is this fixed value, not the user's Windows accent color, whose contrast with white text isn't guaranteed (SPEC-modernization.md, C4). Semantic colors are fixed. Color is never the only carrier of meaning: every status has an icon and a text label (as the report view does today).
+The accent is this fixed value, not the user's Windows accent color, whose contrast with white text isn't guaranteed. Semantic colors are fixed. Color is never the only carrier of meaning: every status has an icon and a text label (as the report view does today).
 
 | Element | Size at 96 dpi |
 |---|---|
@@ -164,7 +171,7 @@ The hero on Create backup leaves out the problems of existing backups: a missing
 - Say what happened, then what to do, in one or two sentences. The workflow's full message, file names and `Remedy:` text go into "Show details" or the log.
 - An error names a path once, as Windows writes it, and its cause in plain words ("the drive is full", "another program is using it"), without the names of Windows functions or error numbers; the log has the same words and the number. The rules for writing one are in CONTRIBUTING section 6.
 - No exclamation marks, no "successfully", no "please". Relative dates ("today, 09:12", "Sun 27 Sep, 20:05") with the exact timestamp in a tooltip.
-- Folders are named by their backup name (`Documents`, or the alias `Documents__from__C_RootA` when two folders share a name) with the full path in the tooltip and on Settings.
+- Folders are named by their backup name (`Documents`, or the alias `Documents__from__C_RootA` when two folders share a name) with the full path in the tooltip and on Settings. The Folders card on Create backup shows the path instead (OV-3).
 - A backup set is referred to as "Documents, differential 3 of 27 Sep" in text; the set name (`Documents_ABC123_2026-09-27_DIFF003`) appears only in details, logs and tooltips.
 - Sizes use binary units labeled KB, MB, GB like Explorer, with one decimal below 10 (`view.Size`; the logs use `fsx.FormatBytesBinary`, which has the same labels).
 - Dates, times and numbers use fixed English formats, matching the English-only text: "today, 09:12", "yesterday, 18:40", "Sun 27 Sep, 20:05", "Tue 1 Sep 2025, 17:45", a 24-hour clock, and "1,240" (`view/format.go`).
@@ -188,76 +195,13 @@ The plan comes from the workflow (`ShowBackupPlan`, `ShowRestorePlan`, `ShowVeri
 
 Purpose: answer "are my folders safe?" and start a backup.
 
-**Figure 5.1: Create backup, state Protected.** The window frame shown here applies to all main-window wireframes; the strip at the bottom is the status bar. `════` is a splitter.
+**Figure 5.1: Create backup, state Protected.**
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0                                                                      _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ Create backup  [ Refresh ]                                                        │
-│ > Create backup  │                                                                                   │
-│   Restore backup │ (ok)  Your folders are protected                               [ Back up now... ] │
-│   Settings       │       3 folders · Last backup today, 09:12                                        │
-│                  │                                                                                   │
-│                  │ ┌─ Folders to back up ──────────────────────────────────────────────────────────┐ │
-│                  │ │ Folder                                      Last backup           Next backup │ │
-│                  │ ├───────────────────────────────────────────────────────────────────────────────┤ │
-│                  │ │ Documents                                   today, 09:12          DIFF        │ │
-│                  │ │ Projects                                    today, 09:12          DIFF        │ │
-│                  │ │ Pictures                                    today, 09:12          FULL        │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │                                       ════                                        │
-│                  │ ┌─ Backup directory ────────────────────────────────────────────────────────────┐ │
-│                  │ │ \\NAS\Backup\RestoreSafe                                530 GB of 900 GB used │ │
-│                  │ │ [###############==========================----------------------------------] │ │
-│                  │ │ Backups 186 GB             Other 344 GB               Free 370 GB             │ │
-│                  │ │                                                                               │ │
-│                  │ │ A full backup of all folders needs about 96 GB                                │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ Keys ────────────────────────────────────────────────────────────────────────┐ │
-│                  │ │ Password + YubiKey                                  (i) YubiKey not connected │ │
-│                  │ │ Created 1 Sep · recovery code                                                 │ │
-│                  │ │ ┌───────────────────────────────────────────────────────────────────────────┐ │ │
-│                  │ │ │ i Never reset your YubiKey. A reset erases the credential that unlocks    │ │ │
-│                  │ │ │   your keys; after that only your recovery code opens your backups.       │ │ │
-│                  │ │ └───────────────────────────────────────────────────────────────────────────┘ │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+![Create backup](images/create-backup.png)
 
 **Figure 5.2: Create backup while a backup runs.** The progress card replaces the hero; the Folders card shows each folder's progress.
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0                                                                      _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ Create backup  [ Refresh ]                                                        │
-│ > Create backup  │                                                                                   │
-│   Restore backup │ ┌───────────────────────────────────────────────────────────────────────────────┐ │
-│   Settings       │ │ Backing up                                                         [ Cancel ] │ │
-│                  │ │                                                                               │ │
-│                  │ │ v Unlock keys  >  [Back up 2 of 3]  >  Verify  >  Clean up                    │ │
-│                  │ │ Projects · differential 4                                                     │ │
-│                  │ │ [###############################################----------------------------] │ │
-│                  │ │ 0.7 GB of 1.1 GB · 86 MB/s                                           Show log │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ Folders to back up ──────────────────────────────────────────────────────────┐ │
-│                  │ │ Folder                    Type        Status                                  │ │
-│                  │ ├───────────────────────────────────────────────────────────────────────────────┤ │
-│                  │ │ Documents                 DIFF 4      Done, 210 MB                            │ │
-│                  │ │ Projects                  DIFF 4      Backing up, 62%                         │ │
-│                  │ │ Pictures                  FULL        Waiting                                 │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │                                       ════                                        │
-│                  │ ┌─ Backup directory ────────────────────────────────────────────────────────────┐ │
-│                  │ │ ...                                                                           │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+![Create backup while a backup runs](images/create-backup-running.png)
 
 **Figure 5.3: Hero variants.** The hero has no border; the boxes only separate the variants.
 
@@ -300,12 +244,12 @@ Purpose: answer "are my folders safe?" and start a backup.
 |---|---|
 | OV-1 | The hero shows the state from 3.5. The title is a short statement; the sub line carries facts (Empty has none). The hero has no link to the full health check report: it names the most urgent problem and its fix, and the pages show the rest (3.5). Each Warning and Error variant offers exactly one primary fix action; Error may add one secondary action. |
 | OV-2 | "Back up now…" opens the Create backup window (6.1). When the health check blocks a backup (`health.Result.BlocksBackup`), the hero names the reason and offers its fix actions (OV-1) instead of **Back up now…**: a disabled button next to them would be a third action that does nothing. A warning blocks nothing: **Back up now…** stays the primary action, and the fix (**Edit config**, **Show backups**) is next to it. There is no split button: the full-backup and new-keys overrides are offered in the plan, next to the reason for the planned type. |
-| OV-3 | The Folders card is a table of every configured source folder: **Folder** (backup name), **Last backup** (the date of its newest complete set) and **Next backup** (`DIFF` or `FULL`, the type the next backup would get). The row's tooltip has the path, the exact time and the plan's reason (e.g. "Next backup FULL: Full backup is 31 days old (limit 30)"). The card needs no password (core spec 6.1). A folder that is missing or unreadable shows the problem in red in place of the date. More than five folders scroll within the table. A splitter below the card sets the table's height (at least three rows; until it is dragged, three to five rows as the folders need); the cards below keep their height and move down, and the page scrolls when they no longer fit. The paths and their state are on Settings (ST-3). |
+| OV-3 | The Folders card is a table of every configured source folder: **Folder** (its path), **Last backup** (the date of its newest complete set) and **Next backup** (`DIFF` or `FULL`, the type the next backup would get). The path has the folder's name in the text color and what comes before it in the secondary color. A path wider than the column is cut before the name (`M:\My super lon…\backup folder`), so the name stays whole; only a name that is too wide on its own is cut at its end. A folder whose path is unknown shows its backup name. The row's tooltip has the full path, the backup name when it differs from the folder's name (an alias), the exact time and the plan's reason (e.g. "Next backup FULL: Full backup is 31 days old (limit 30)"). The card needs no password (core spec 6.1). A folder that is missing or unreadable shows the problem in red in place of the date. More than five folders scroll within the table. A splitter below the card sets the table's height (at least three rows; until it is dragged, three to five rows as the folders need); the cards below keep their height and move down, and the page scrolls when they no longer fit. The paths and their state are on Settings (ST-3). |
 | OV-4 | The backup directory card shows the path, a segmented bar (backups, other data, free) and a legend. Backups is the size of all 2.0 set parts in the directory; Other is used space minus Backups; Free comes from the file system. Each segment's tooltip shows exact bytes. The last line estimates a new full backup of all folders as the sum of each folder's newest full backup (trailer data length). |
 | OV-5 | The page shows only what a backup needs: the type, size and base of existing sets, and the size of runs, are on Restore backup. Below the folders, the Folders card says when the newest backup failed or was cancelled ("The backup of today, 09:12 failed; the Restore backup page has its log."), which the folders' dates alone don't show. |
 | OV-6 | The Keys card shows the current key set: unlock methods (from `authentication_mode` and the recovery code) and the creation date; for YubiKey modes whether a YubiKey is connected (information, not a warning). When the configuration no longer matches the keys, it shows (i) "Your next backup creates new keys and full backups" with the reason (`catalog.KeySetMismatch`). Without keys: "Your first backup creates your keys."; in YubiKey modes instead, in the order the first backup does it (the keys are wrapped with the YubiKey's secret): "Your first backup sets up your YubiKey, then creates your keys: follow the Windows Security prompts." (a YubiKey without a PIN gets one there, which the YubiKey help says, YK-8). Without keys, the YubiKey status sits at the right of the heading, as there is no methods line. In YubiKey modes, always, information, not a warning, since there is nothing to fix: in a box of the Selection tint, with an (i) icon: "Never reset your YubiKey. A reset erases the credential that unlocks your keys; after that only your recovery code opens your backups." Note and information wrap. "YubiKey connected" follows the key: a device change takes a new snapshot (YK-3). |
 | OV-7 | The page starts with its title "Create backup", like Restore backup; the hero or the progress and result cards sit below it. While a backup runs, the progress card (6.2) replaces the hero. After it ends, the result card (6.3) replaces the progress card until the user dismisses it or starts another operation; then the hero returns with the new state. A restore or verification shows these cards on the Restore backup page instead (BK-8, RW-9); meanwhile the hero stays, with "Back up now…" disabled. |
-| OV-8 | The health check runs at start, after each operation, on **Check again**, on **Refresh** (next to the page title on Create backup and Restore backup, centered on it; disabled while a check or an operation runs), and when the window is activated and the last check is older than 5 minutes. It runs on a worker goroutine; the hero keeps the last state meanwhile, and Refresh is disabled. Until the first check has finished, the hero reads "Checking your backups…". A check never blocks the UI thread, even when the backup directory is an unreachable network share. |
+| OV-8 | The health check runs at start, after each operation, on **Check again**, and each time the user returns to the window from another application (`WM_ACTIVATEAPP`), unless an operation runs, the Restore backup window is open or the YubiKey test runs: a drive or NAS that came back, backups deleted or copied in Explorer and a renamed source folder show without a button (SF-18; before, a return checked only after 5 minutes, and the pages had **Refresh**). A return while a check runs starts none. Check again stays where something can change while the window is in front: on the heroes of an unreachable backup directory, an unreadable backup and a config.yaml that can't be loaded, and on the YubiKey page. A return wakes a NAS that sleeps. The check runs on a worker goroutine; the hero keeps the last state meanwhile. A list that the check leaves as it was isn't rebuilt, so its selection and scroll position stay. Until the first check has finished, the hero reads "Checking your backups…". A check never blocks the UI thread, even when the backup directory is an unreachable network share. |
 
 ## 6. Create backup window and run
 
@@ -315,32 +259,7 @@ The Create backup window is the backup preflight (core spec 6.2). It opens immed
 
 **Figure 6.1: Create backup.**
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ Create backup                                                            [x] │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Back up 3 folders to \\NAS\Backup\RestoreSafe                                │
-│                                                                              │
-│ ┌──────────────────────────────────────────────────────────────────────────┐ │
-│ │ Folder      Type     Why                                           About │ │
-│ ├──────────────────────────────────────────────────────────────────────────┤ │
-│ │ Documents   DIFF 4   Based on the full backup of 1 Sep            210 MB │ │
-│ │ Projects    DIFF 4   Based on the full backup of 1 Sep            1.1 GB │ │
-│ │ Pictures    FULL     Full backup is 31 days old (limit 30)         54 GB │ │
-│ └──────────────────────────────────────────────────────────────────────────┘ │
-│                                     ════                                     │
-│ Space        (ok) About 55 GB needed, up to 56 GB · 370 GB free              │
-│ Unlock       One YubiKey touch, then your password                           │
-│ Afterwards   Verify each new backup. If the backup succeeds, remove 6 old    │
-│              backups (41 GB). Show what's removed                            │
-│                                                                              │
-│ (i) Differential sizes are estimates; moved or renamed files are stored      │
-│     again.                                                                   │
-│ Show details                                                                 │
-│                                                                              │
-│ [ Full backup instead ]  [ New keys + full backup... ] [ Start ]  [ Cancel ] │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+![Create backup window](images/create-backup-window.png)
 
 **Figure 6.2: Confirm new keys.** (`TaskDialog`)
 
@@ -372,10 +291,10 @@ The Create backup window is the backup preflight (core spec 6.2). It opens immed
 
 | ID | Requirement |
 |---|---|
-| BR-1 | The progress card shows a title ("Backing up", "Restoring", "Verifying"), the step trail, the current folder and its type, a progress bar, bytes done of the (estimated) total, speed, **Cancel** and "Show log". |
+| BR-1 | The progress card shows a title ("Backing up", "Restoring", "Verifying"), the step trail, the current folder and its type, a progress bar, bytes done of the total, speed, **Cancel** and "Show log". The bar, the bytes and the taskbar button cover the whole step, all its folders (Back up 1 of 5: the five folders by the bytes each is to read, BR-3; then Verify: all the sets); the Status column of the folders shows each folder's own percentage (BR-4). Owner test 2026-12-19: a bar of the current folder only repeated the Status column. When the sizes of the folders aren't known before the step starts, the bar is the current folder's. |
 | BR-2 | Step trail for a backup: **Unlock keys** › **Back up n of N** › **Verify** (only with `verify_after_backup`) › **Clean up** (retention). For verify: **Unlock keys** › **Verify n of N**. Completed steps show a check. While keys are unlocked (Argon2 takes seconds) or a Windows Security prompt is open, the bar is a marquee and the line under the title reads "Unlocking keys…" or "Follow the Windows Security prompt". |
-| BR-3 | The speed is computed by the UI from `Progress.Done` of the current folder over the last 5 seconds. There is no time left: an estimate would be unreliable, since network speed varies. The bytes line shows the current folder's total, which the workflow measures before it starts, so it carries no "about". |
-| BR-4 | While a backup runs, the Folders table has the columns **Folder**, **Type** (the badge the run gives the folder) and **Status**: done folders show "Done" and the size of the backup set written in green (the last progress report of the folder carries it, `Progress.Written`), the current folder its percentage, the others "Waiting"; a folder that failed or was skipped by `on_unreadable_file: fail` says so in red. A folder the run leaves out shows its problem. |
+| BR-3 | The speed is computed by the UI from `Progress.Done` of the current folder over the last 5 seconds. There is no time left: an estimate would be unreliable, since network speed varies. The bytes line shows the step's total, which the workflow measures before the step starts (a backup: the sources, which the plan measured; a restore or verification: the data of the sets, from their trailers), so it carries no "about", except for a differential. A differential counts only the files it reads: its total is the plan's estimate (the files changed since the full backup, BP-1), and files unchanged since the full backup add nothing to the bytes, the bar or the speed. While the step still has an unfinished differential, the line reads "300 MB of about 1.2 GB". Until the differential reads its first changed file, it reads "Checking for changes…", with a marquee when the step has read nothing yet. When more is read than estimated (moved or renamed files are stored again), the total grows with the bytes read, and the bar stays at 99 % at most until the folder is done; once a folder is done, the total counts what it read. A differential whose full backup can't be used becomes a full backup and counts all its files. |
+| BR-4 | While a backup runs, the Folders table has the columns **Folder** (the path, as in OV-3), **Type** (the badge the run gives the folder) and **Status**: done folders show "Done" and the size of the backup set written in green (the last progress report of the folder carries it, `Progress.Written`), the current folder its percentage, the others "Waiting"; a folder that failed or was skipped by `on_unreadable_file: fail` says so in red. A folder the run leaves out shows its problem. |
 | BR-5 | Progress is coalesced (12.2): at most one pending progress message; the workflows report four times per second. The taskbar button shows progress (`ITaskbarList3`): normal while running, indeterminate while unlocking, error on failure, paused (amber) when finished with warnings. |
 | BR-6 | **Cancel** asks with figure 6.3 (restore: figure 8.2). On confirmation the button shows "Cancelling…" and is disabled until the worker has finished (12.4). |
 
@@ -420,7 +339,7 @@ The Create backup window is the backup preflight (core spec 6.2). It opens immed
 
 | ID | Requirement |
 |---|---|
-| BR-7 | The result card maps the workflow result as in the table below: the first line is the outcome, the second what happened per folder and whether retention ran. "Show details" shows the workflow's message with its remedy. "Show log" opens the operation's log in the log window of BK-5, on every page; while the operation runs, its lines are still in a file in TEMP (`LogStarted`, 12.3), and the window shows the log file's earlier lines followed by them, and Open in Editor opens that file. "Open folder" opens the backup directory after a backup and the destination after a restore, once the operation has started. The same mapping applies to a restore (RW-8: "2 folders restored", then "About 92 GB to D:\Restore in 18 min. Every file matched its checksum.") and to verify, whose title answers what a verification is for: "The backup of today, 09:12 can be restored", then "Checked 3 folders in 1 min, including the full backups they're based on. Every file matched its checksum." (a differential is only checked together with its full backup, BK-7a). The title claims the whole backup only when every folder of it was verified; when some of its folders can't be verified (their full backup is missing), it names the folders that were: "Pictures from the backup of today, 09:12 can be restored". A verification that found damage: "Damage found in the backup of today, 09:12". The problem line ("Another backup has a problem…") is added only to a green card: the check vouches for what the run did, not for the other backups. |
+| BR-7 | The result card maps the workflow result as in the table below: the first line is the outcome, the second what happened per folder and whether retention ran. "Show details" shows the workflow's message with its remedy. "Show log" opens the operation's log in the log window of BK-5, on every page; while the operation runs, its lines are still in a file in TEMP (`LogStarted`, 12.3), and the window shows the log file's earlier lines followed by them, and Open in Editor opens that file. While the operation goes on, the window follows it as a terminal does: about once a second it adds the new lines and stays at the end; once the user scrolls up, it stays where they read until they scroll to the end again. The filter keeps working on the new lines, and the selection survives an update, so Copy copies what was selected. Its title says how long the run has been going on ("Log (….log) · running for 3:05"), so that a run that logs little for minutes, as with `log_level: info` in a large folder, doesn't look stuck. When the operation ends, the window shows the whole log at its end and stops following. "Open folder" opens the backup directory after a backup and the destination after a restore, once the operation has started. The same mapping applies to a restore (RW-8: "2 folders restored", then "About 92 GB to D:\Restore in 18 min. Every file matched its checksum.") and to verify, whose title answers what a verification is for: "The backup of today, 09:12 can be restored", then "Checked 3 folders in 1 min, including the full backups they're based on. Every file matched its checksum." (a differential is only checked together with its full backup, BK-7a). The title claims the whole backup only when every folder of it was verified; when some of its folders can't be verified (their full backup is missing), it names the folders that were: "Pictures from the backup of today, 09:12 can be restored". A verification that found damage: "Damage found in the backup of today, 09:12". The problem line ("Another backup has a problem…") is added only to a green card: the check vouches for what the run did, not for the other backups. |
 | BR-8 | If the window isn't in the foreground when an operation ends, the taskbar button flashes (`FlashWindowEx`, until the window is activated). No other notification is shown. |
 
 | Workflow result | Icon | First line |
@@ -445,34 +364,9 @@ Closing the window while an operation runs shows the cancel dialog of 6.2 with t
 
 Purpose: see every backup run, understand chains, act on a run or a set, read its log.
 
-**Figure 7.1: Restore backup page.**
+**Figure 7.1: Restore backup page.** The retention line of BK-7 and the lines of figure 7.2 stand above the list.
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0                                                                      _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ Restore backup  [ Refresh ]                                     [ All folders v ] │
-│   Create backup  │                                                                                   │
-│ > Restore backup │ ┌───────────────────────────────────────────────────────────────────────────────┐ │
-│   Settings       │ │ (i) If your next backup succeeds, it removes 6 old backups (41 GB): Pictures: │ │
-│                  │ │     full backup of 6 Jul and 5 differentials, 41 GB.                          │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌───────────────────────────────────────────────────────────────────────────────┐ │
-│                  │ │   Folder      Type     Based on          Size  Chain    Status                │ │
-│                  │ ├───────────────────────────────────────────────────────────────────────────────┤ │
-│                  │ │ v Today, 09:12 · 3 folders · 3.4 GB · 1 warning                      Show log │ │
-│                  │ │   Documents   DIFF 3   FULL of 1 Sep   210 MB  ABC123   1 skipped file        │ │
-│                  │ │   Projects    DIFF 3   FULL of 1 Sep   1.1 GB  ABC123   Complete              │ │
-│                  │ │   Pictures    DIFF 6   FULL of 3 Aug   2.1 GB  KLM456   Verified today, 09:16 │ │
-│                  │ │ > Sun 27 Sep, 20:05 · 3 folders · 1.9 GB                             Show log │ │
-│                  │ │ > Tue 1 Sep, 17:45 · 3 folders · 96 GB · new keys                    Show log │ │
-│                  │ │                                                                               │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ Backup of today, 09:12 (3 folders)                  [ Restore... ]  [ Verify... ] │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+![Restore backup](images/restore-backup.png)
 
 **Figure 7.2: Problem and information lines** (shown above the list, one per finding).
 
@@ -492,32 +386,7 @@ Purpose: see every backup run, understand chains, act on a run or a set, read it
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Figure 7.3: Verify.** Laid out and worded like the Create backup window (figure 6.1).
-
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ Verify                                                                   [x] │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Verify 3 folders from the backup of today, 09:12                             │
-│                                                                              │
-│ ┌──────────────────────────────────────────────────────────────────────────┐ │
-│ │ Folder                                            Type             About │ │
-│ ├──────────────────────────────────────────────────────────────────────────┤ │
-│ │ Documents                                         DIFF 3           38 GB │ │
-│ │ Projects                                          DIFF 3          5.0 GB │ │
-│ │ Pictures                                          DIFF 6           54 GB │ │
-│ └──────────────────────────────────────────────────────────────────────────┘ │
-│                                     ════                                     │
-│ Read         About 97 GB to read · nothing is written                        │
-│ Unlock       One YubiKey touch, then your password, or recovery code         │
-│                                                                              │
-│ (i) Every file is decrypted and checked against its checksum.                │
-│     Differentials are read with their full backups of 1 Sep and 3 Aug.       │
-│ Show details                                                                 │
-│                                                                              │
-│                                                        [ Start ]  [ Cancel ] │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+**Figure 7.3: Verify.** Laid out and worded like the Create backup window (figure 6.1); its content is BK-7a.
 
 ### Requirements
 
@@ -526,13 +395,43 @@ Purpose: see every backup run, understand chains, act on a run or a set, read it
 | BK-1 | The list has one group per backup run (`catalog.BackupRunSummaries`), newest first. The group header shows date, number of folders, total size, the number of warnings (section 11.4) and "new keys" when the run created a key set. Each row is one backup set. The newest run is expanded, the others collapsed. |
 | BK-2 | Columns: Folder (backup name, tooltip path), Type (`FULL` / `DIFF n` badge), Based on (for a differential: "FULL of <date>", tooltip the full's set name; for a full: "-"), Size (the set's parts on disk), Chain (chain ID in Consolas; it's what the user sees in Explorer), Status. Status values: Complete (green), Verified <time> (green, section 11.4), n skipped files (amber), Incomplete (red), Full backup missing (red), Damaged (red, verify failed), Running with progress. |
 | BK-3 | The folder filter offers "All folders" and each source folder, plus folders that only exist in the backup directory ("Old: Music" for folders no longer in the configuration). Filtering keeps the run grouping and hides empty runs. |
-| BK-4 | The selection is a run: clicking its header or any of its sets selects the run, shows only its header selected, not its sets. An incomplete set has no run and is selected by itself. The action bar shows the selection in words and its actions: **Restore…** (opens the Restore backup window on that run, section 8) and **Verify…** (opens the Verify window, figure 7.3; verifies all the run's sets, or only the filtered folder's when the folder filter shows one folder, and then names that folder in the result rather than the whole backup). A set whose full backup is missing or that is incomplete can't be restored or verified; the action bar says why. With no selection the action bar shows a hint. Double-click or `Enter` starts Restore. A context menu offers Restore…, Verify…, Show log, Copy set name, Open backup folder. |
+| BK-4 | The selection is a run: clicking its header or any of its sets selects the run, shows only its header selected, not its sets. An incomplete set has no run and is selected by itself. The action bar shows the selection in words and its actions: **Restore…** (opens the Restore backup window on that run, section 8) and **Verify…** (opens the Verify window, figure 7.3; verifies all the run's sets, or only the filtered folder's when the folder filter shows one folder, and then names that folder in the result rather than the whole backup), and **Delete…** (opens the Delete window, BK-10). A set whose full backup is missing or that is incomplete can't be restored or verified; the action bar says why, and Delete… stays offered for it. With no selection the action bar shows a hint. Double-click or `Enter` starts Restore. A context menu offers Restore…, Verify…, Delete…, Show log, Copy set name, Open backup folder. A run whose sets were deleted keeps its log in the list: header "1 Sep, 09:12 · Deleted on 18 Dec", the row "Its backups were deleted. The log says which.", and only Show log enabled. |
 | BK-5 | Each run's header ends with the link "Show log" (a list-view group task link); the context menu has "Show log" too, for the keyboard. It opens the run's log in a log window over the main window: title "Log of <date> (<log file>)", filter (All, Warnings and errors), **Open in Editor** (opens the file in the default application for log files, Notepad if there is none) and **Close**. The log is read from the backup directory when the window opens and doesn't follow a running operation. When "Warnings and errors" finds none, the window says "No warnings or errors in this log." in the secondary text color. Log lines are shown as the log file stores them, with WARN and ERROR lines colored and marked. Restore and verify append to the log of the run they read, so their entries appear in the same log. A group without a log (incomplete sets) has no link. The page has no log pane: the list fills the page above its action bar and the page scrolls when the list would be lower than 160 pixels at 100%. |
 | BK-6 | Problem lines (figure 7.2) sit above the list: health check errors and warnings about the inventory (missing full backup, incomplete sets, sets that can't be used) with their remedy, and information lines for 1.x backups and leftover `.tmp` files. Affected rows are marked in the list. Each line is complete in itself: it names the set and says why it can't be used (missing parts, renamed files, unreadable, damaged; `catalog.FaultOf`) with the remedy for that reason, as listed in 11.8; the page has no details for these lines. A full backup that is there but can't be used is reported once, in the line of its differentials (`BASE_MISSING`), not again on its own. |
 | BK-7 | The retention line (figure 7.1) names the backups the next backup would remove, from the same prediction as BP-2. It is shown only then: the rule itself is on Settings (`retention_keep`, `retention_keep_differentials`) and in the Create backup window's Afterwards line, so the page doesn't repeat it. Retention never runs from this page; it runs only after a successful backup. |
 | BK-7a | The Verify window (figure 7.3) is the verification's plan, laid out and worded like the Create backup window (6.1): same width, sized to its content. It opens when Verify… starts the workflow, with a marquee until the plan (`ShowVerifyPlan`) arrives; while the workflow waits for the lock (core spec 14), the line above the marquee is its text, as in the Create backup window (6.1). Heading: "Verify 3 folders from the backup of today, 09:12". Table: **Folder**, **Type** (badge), **About** (the size read, for a differential with its full backup); a set that can't be verified is red, with the reason as its tooltip; a splitter below the table sets its height, as in the Create backup window (BP-1). **Read** ("About 97 GB to read · nothing is written") and **Unlock** (the prompts that follow Start, worded as in BP-2, plus ", or recovery code"). The note says that every file is decrypted and checked against its checksum, and which full backups the differentials are read with. When the folder filter of Restore backup (BK-3) left folders of the backup out, a second note says so: "The folder filter on Restore backup hides 2 other folders of this backup. Choose All folders to verify them too." Issues as in BP-5, then **Show details**. Buttons at the bottom right: **Start** (default, primary) and **Cancel**, as in BP-4; Cancel answers no, and nothing is read. When the workflow finds a blocking issue, it ends before asking; the window stays open with the issues and only Cancel, as a blocked Create backup window does. |
 | BK-8 | Verify: **Start** closes the Verify window, the credential dialogs follow and the progress card appears at the top of the Restore backup page, above the problem lines; the page stays shown and shows the running set with progress in its Status cell. When verification ends, the result card (6.3) replaces the progress card until it is dismissed, and the Status cells of the verified sets show "Verified <time>" or "Damaged"; damage turns the hero red (3.5) and the log lists the affected files. |
 | BK-9 | No empty state: without backups the page shows the empty list with its columns and the action bar, as it does when a backup was cancelled or failed before it backed up a folder. |
+| BK-10 | **Delete…** opens the Delete window (figure 7.4) on the selection (BK-4), over the main window, with what core spec 9.1 deletes. Heading, semibold: "Delete the backup of today, 09:12?" (an incomplete set: "Delete the incomplete backup Documents_ABC123_2026-09-30_DIFF003?"). The sets are grouped by folder: the folder's name on a line of its own, semibold, so that a long name isn't cut, and below it one line per set in the order they are deleted, laid out as a table: Type (badge), Date, Size. A set from another run is marked "needs the full backup" in the secondary color, and one line below the heading says why, for all of them: "The 2 differentials marked below are from later backups. They can't be restored without their full backup, so they go too." Below, the total, semibold ("7 backups · 42 GB"). Owner test 2026-12-19: one sentence per folder and a table without groups were hard to read. When the folder filter (BK-3) hides folders of the run, a line in amber says that they are deleted too: "The folder filter on Restore backup hides 2 folders of this backup; they're deleted too." The note: "The files are deleted, not moved to the recycle bin; they can't be brought back. No password is needed: whoever can write to the backup directory can delete these files anyway." The field "Type ABC123 to delete:" asks for the chain ID of the first line, so the word comes from the backup and is not the same each time; it matches with any case and without spaces around it. Buttons at the bottom right: **Delete** and **Cancel**. Delete stays disabled, grey, until the field matches, and then turns blue, the primary style: it is the action the user came for (decided by the owner 2026-12-19). Neither is the default, so `Enter` presses neither; `Esc` cancels. Delete closes the window; the progress card ("Deleting", the step "Delete 3 of 7", "Documents, differential 3 of 2 Sep", the bar by size; while the deletion waits for a lock this PC left behind, the card shows that wait, since no window does) and then the result card show at the top of Restore backup, as for a verification (BK-8): "The backup of today, 09:12 is deleted" with "7 backups · 42 GB freed."; a deletion that stopped (failure or cancel, which takes effect between two sets) says how many were deleted and that every differential left still has its full backup. When the list changed since the window showed it, the result is "Deletion not started" with "The backups changed since this page showed them. Look at the list, then delete again." After the deletion, the page reads the backup directory again. |
+
+**Figure 7.4: Delete window.**
+
+```text
+┌ Delete backup ───────────────────────────────────────────────────────────────┐
+│ Delete the backup of 1 Sep, 09:12?                                           │
+│                                                                              │
+│ The 2 differentials marked below are from later backups. They can't be       │
+│ restored without their full backup, so they go too.                          │
+│                                                                              │
+│ Documents                                                                    │
+│   DIFF 2   15 Sep   1.2 GB   needs the full backup                           │
+│   DIFF 1    8 Sep   0.9 GB   needs the full backup                           │
+│   FULL      1 Sep    38 GB                                                   │
+│                                                                              │
+│ Pictures                                                                     │
+│   FULL      1 Sep   2.1 GB                                                   │
+│                                                                              │
+│ 4 backups · 42 GB                                                            │
+│                                                                              │
+│ The files are deleted, not moved to the recycle bin; they can't be brought   │
+│ back. No password is needed: whoever can write to the backup directory can   │
+│ delete these files anyway.                                                   │
+│                                                                              │
+│ Type ABC123 to delete:                                                       │
+│ [                                        ]                                   │
+│                                                      [ Delete ]  [ Cancel ]  │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
 
 ## 8. Restore backup window
 
@@ -544,37 +443,7 @@ Its layout and wording follow the Create backup window: a heading that says what
 
 **Figure 8.1: Restore backup.**
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ Restore backup                                                           [x] │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Restore 2 folders from the backup of today, 09:12                            │
-│                                                                              │
-│ To           [ D:\Restore                                   ]  [ Browse... ] │
-│              Restore into the backup directory                               │
-│                                                                              │
-│ ┌──────────────────────────────────────────────────────────────────────────┐ │
-│ │     Folder                        Type        About    Check             │ │
-│ ├──────────────────────────────────────────────────────────────────────────┤ │
-│ │ [x] Documents                     DIFF 3      38 GB    New folder        │ │
-│ │ [ ] Projects                      DIFF 3      1.0 GB   -                 │ │
-│ │ [x] Pictures                      DIFF 6      54 GB    Already exists    │ │
-│ └──────────────────────────────────────────────────────────────────────────┘ │
-│                                     ════                                     │
-│ Space        (ok) About 92 GB needed · 212 GB free                           │
-│ Unlock       One YubiKey touch, then your password, or recovery code         │
-│                                                                              │
-│ (i) Whole folders are restored, and every file is checked against its        │
-│     checksum. To get a single file back, restore its folder to a new         │
-│     place and copy the file.                                                 │
-│ (!) Projects can't be restored: its full backup is missing.                  │
-│ (x) Choose another place, or rename or move the folder that already          │
-│     exists.                                                                  │
-│ Show details                                                                 │
-│                                                                              │
-│                                                        [ Start ]  [ Cancel ] │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+![Restore backup window](images/restore-backup-window.png)
 
 **Figure 8.2: Restore progress at the top of the Restore backup page (RW-9), and cancel.**
 
@@ -629,7 +498,7 @@ Its layout and wording follow the Create backup window: a heading that says what
 | RW-6a | The checks run when the window opens, when a folder is checked or unchecked, and 300 ms after the path stops changing, on a worker goroutine. They use `restore.PlanDestination`, the plan `restore.Run` shows (including whether a YubiKey is connected), so the window and the restore cannot disagree. A checked folder that already exists, or whose "<name> (incomplete)" folder an earlier restore left (core spec 7.2.1; the tooltip names the one that exists), or that can't be created, and an error of the plan, disable Start; warnings don't. |
 | RW-6b | **Start** starts the restore with the checked folders and the destination. The workflow checks again (`ShowRestorePlan`); the window shows that plan and answers its start question (`ConfirmStart`) itself, because Start was the confirmation, and the credential dialogs (section 9) follow. If the workflow finds a blocking issue (something changed since the check), it ends before asking for anything, nothing is written, and the window shows the issue in place of the check. While the workflow waits for the lock (core spec 14), its text is an information line below the table, and **Cancel** ends the wait. Once the workflow asks to start, the window closes and the credential dialogs follow, as after Start in the Verify window (BK-8). Cancelling a credential dialog ends the restore before anything is written; the page shows no result card for it. |
 | RW-7 | Progress card on Restore backup (RW-9): step trail (**Unlock keys** › **Restore n of N**; every file is checked against its checksum while it is written, so there is no separate check step), current folder and its type ("differential 3, with its full backup of 1 Sep"), bar, bytes, speed (as BR-3), taskbar progress. Cancel asks with figure 8.2. |
-| RW-8 | Result card on Restore backup (RW-9): success with folder count, size, time and "Every file matched its checksum"; skipped and stale files from the backup (core spec 7.7: "not in this backup", "restored in an older version from <date>") and names Windows doesn't allow, in a backup made before 2.2 (core spec 5.2.1: "4 files or folders weren't restored because Windows doesn't allow their names. Their content in the backup is intact; the log names them.") as amber lines per folder, counted from the restore's `restore` fact (11.4); the restore's log names the files, so there is no separate file list; failure as **Restore incomplete** in red (never amber), naming the folder that stopped, stating that it's incomplete and keeps the name "<backup name> (incomplete)", and which folders weren't restored. "Open folder" opens the destination in Explorer. "Show log" shows the log in the log window of BK-5. |
+| RW-8 | Result card on Restore backup (RW-9): success with folder count, size, time and "Every file matched its checksum"; skipped and stale files from the backup (core spec 7.7: "not in this backup", "restored in an older version from <date>") and names Windows doesn't allow, in a backup made before 2.2 (core spec 5.2.1: "4 files or folders weren't restored because Windows doesn't allow their names. Their content in the backup is intact; the log names them."), and files and folders whose times or attributes the destination refused (core spec 7.2: "12 files or folders are restored and matched their checksums, but without their times or attributes, which the destination didn't take; the log names them.") as amber lines per folder, counted from the restore's `restore` fact (11.4); the restore's log names the files, so there is no separate file list; failure as **Restore incomplete** in red (never amber), naming the folder that stopped, stating that it's incomplete and keeps the name "<backup name> (incomplete)", and which folders weren't restored. "Open folder" opens the destination in Explorer. "Show log" shows the log in the log window of BK-5. |
 | RW-9 | While a restore runs, the progress card is at the top of the Restore backup page, then the result card until it is dismissed, as for a verification (BK-8); the main window stays usable for reading; starting another operation is disabled. |
 
 ## 9. Credential dialogs
@@ -688,6 +557,10 @@ The dialogs keep the behavior and secret handling of 12.3 and 13. This section o
 │                                                    │
 │ Keep it in a safe place, never next to your        │
 │ backups or unencrypted on this computer.           │
+│                                                    │
+│ ⓘ The code is on the clipboard until you click     │
+│   Continue. Paste it into your password manager    │
+│   first.                       (after Copy)        │
 ├────────────────────────────────────────────────────┤
 │ [ Copy ]                              [ Continue ] │
 └────────────────────────────────────────────────────┘
@@ -721,7 +594,7 @@ The dialogs keep the behavior and secret handling of 12.3 and 13. This section o
 | CR-1 | Unlock (`Password`, `ChooseUnlockMethod`): when the selection uses more than one key set, the notice above the field names the backup that needs other keys and their creation date, which the question carries (`interact.OtherKeys`). After a failed try, the reason and the attempts left, which the question also carries (`interact.Attempt`), are shown under the field. The YubiKey touch comes before the password (the workflow derives the YubiKey secret first), so while the keys are unlocked in a YubiKey mode the progress card reads "Unlocking keys… Follow the Windows Security prompt."; in YubiKey-only mode there is no password dialog at all. "Use your recovery code instead" appears only when the key set has a recovery slot and answers `ChooseUnlockMethod` with true; the dialog then asks for the code (unmasked, grouped as it's printed). |
 | CR-2 | New keys (`NewPassword`, YubiKey registration, `ShowRecoveryCode`): the password dialog is titled "Create your keys". YubiKey registration has no dialog of its own (the Windows Security prompt) and the recovery code dialog asks nothing; when there is more than one step, the "Steps:" line names them all. Mismatch and length errors from the workflow appear under the fields. In modes 2 and 3 the recovery code always follows (core spec 4.4.2). |
 | CR-3 | Recovery code: 13.3 applies (static control, **Copy** button kept out of the clipboard history, overwritten on close, no retype step, **Continue** disabled until **I have stored my recovery code** is ticked). It has no Cancel button, but closing it (title bar ×, Esc) cancels the backup before anything is written. |
-| CR-5 | YubiKey refused (`YubiKeyRefused`, figure 9.4): when the YubiKey doesn't unlock the keys a backup reuses, the backup asks instead of ending. Windows reports a reset or different YubiKey, wrong PINs and a cancel with the same `0x800704C7` (YK-7), so the text covers a cancel and a reset. **Try again** asks Windows again; **Create new keys + full backup** reopens the Create backup window with the plan with new keys (BP-3, reason "Your YubiKey didn't unlock the current keys"), which the user starts or cancels, so no second confirmation (figure 6.2) is asked; **Cancel** ends the backup with the YubiKey error, nothing written. The note says what the older backups need: "Your older backups keep opening with your recovery code." when the keys have a recovery slot, otherwise "These keys have no recovery code: if this YubiKey was reset, your older backups can't be opened any more." Restore and verify don't ask: they offer the recovery code (CR-1). From the second refusal in a row on, the dialog adds: "Each wrong PIN counts. After 8 the YubiKey locks its PIN, and only a reset unlocks it, which makes these keys unusable." RestoreSafe can't tell a wrong PIN from a cancel (YK-7), so it warns instead of counting. **(not built yet: SF-11)** |
+| CR-5 | YubiKey refused (`YubiKeyRefused`, figure 9.4): when the YubiKey doesn't unlock the keys a backup reuses, the backup asks instead of ending. Windows reports a reset or different YubiKey, wrong PINs and a cancel with the same `0x800704C7` (YK-7), so the text covers a cancel and a reset. **Try again** asks Windows again; **Create new keys + full backup** reopens the Create backup window with the plan with new keys (BP-3, reason "Your YubiKey didn't unlock the current keys"), which the user starts or cancels, so no second confirmation (figure 6.2) is asked; **Cancel** ends the backup with the YubiKey error, nothing written. The note says what the older backups need: "Your older backups keep opening with your recovery code." when the keys have a recovery slot, otherwise "These keys have no recovery code: if this YubiKey was reset, your older backups can't be opened any more." Restore and verify don't ask: they offer the recovery code (CR-1). From the second refusal in a row on, the dialog adds: "Each wrong PIN counts. After 8 the YubiKey locks its PIN, and only a reset unlocks it, which makes these keys unusable." RestoreSafe can't tell a wrong PIN from a cancel (YK-7), so it warns instead of counting; the warning stands under the hint in the color of an error. |
 | CR-6 | Short of memory for the keys (`MemoryShort`, SPEC-kdf 4.4), a task dialog before the derivation: "Opening these keys needs 4 GB of memory, but Windows can provide only 3.1 GB right now (memory and page file). Close other programs and try again." with **Try again** and **Cancel**; or, when the PC has little more than the keys need, "… this PC has 5.9 GB in all. Close other programs and try again, or continue." with **Continue** too, asked once per unlock. Cancel ends the operation with nothing written. When Windows only has to make room, there is no question; the progress line says "Windows is making room in memory; this takes a few seconds longer." |
 | CR-4 | While a Windows Security prompt is open, the RestoreSafe window shows "Follow the Windows Security prompt" (progress card or dialog line) and doesn't steal focus (13.4). |
 
@@ -731,63 +604,12 @@ The dialogs keep the behavior and secret handling of 12.3 and 13. This section o
 
 Purpose: show what RestoreSafe is configured to do and where to change it. The configuration is `config.yaml` (or the file given with `-config`). The page is **read-only**; editing in the app follows later (decision 1). Each card shows the effective values in plain words, with the `config.yaml` key in the tooltip, so a user knows what to change in the file.
 
-**Figure 10.1: Settings.**
-
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0 · home-backup.yaml                                                   _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ Settings                                                                          │
-│   Create backup  │                                                                                   │
-│   Restore backup │ ┌─ Configuration file ──────────────────────────────────────────────────────────┐ │
-│ > Settings       │ │ D:\Configs\home-backup.yaml                  [ Edit config.yaml ]  [ Reload ] │ │
-│                  │ │ Changes you save in the editor apply when you return to this window.          │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ Folders to back up ──────────────────────────────────────────────────────────┐ │
-│                  │ │ Folder        Path                                           Status           │ │
-│                  │ ├───────────────────────────────────────────────────────────────────────────────┤ │
-│                  │ │ Documents     C:\Users\Alex\Documents                        Found            │ │
-│                  │ │ Projects      D:\Projects                                    Found            │ │
-│                  │ │ Pictures      E:\Photos                                      Not found        │ │
-│                  │ │                                                                               │ │
-│                  │ │ Leave out          *.tmp, ~$*, Thumbs.db, node_modules                        │ │
-│                  │ │ Unreadable files   Stop the backup of that folder                             │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │                                       ════                                        │
-│                  │ ┌─ Backup directory ────────────────────────────────────────────────────────────┐ │
-│                  │ │ \\NAS\Backup\RestoreSafe    (ok) Reachable, 370 GB free  [ Open in Explorer ] │ │
-│                  │ │ Split files        At 4.0 GB                                                  │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ Full and differential ──────────────┐ ┌─ Retention ──────────────────────────┐ │
-│                  │ │ Differential backups  On             │ │ Keep           3 chains per folder   │ │
-│                  │ │ New full backup after 30 days        │ │ Differentials  All of a chain        │ │
-│                  │ │ or when               a differential │ │ Runs after each successful backup;   │ │
-│                  │ │                       reaches 50% of │ │ skipped after a failed verification  │ │
-│                  │ │                       its full       │ │ or when the newest backup has        │ │
-│                  │ │                       backup         │ │ skipped files.                       │ │
-│                  │ └──────────────────────────────────────┘ └──────────────────────────────────────┘ │
-│                  │ ┌─ Checks ─────────────────────────────┐ ┌─ Keys and unlocking ─────────────────┐ │
-│                  │ │ Verify each backup    Off            │ │ Unlock with    Password + YubiKey    │ │
-│                  │ │ after it's written                   │ │ Recovery code  Always on with a      │ │
-│                  │ │ Reminder              After 7 days   │ │                YubiKey, so a lost    │ │
-│                  │ │                       without a      │ │                YubiKey doesn't lose  │ │
-│                  │ │                       backup         │ │                your backups          │ │
-│                  │ │                                      │ │ New passwords  At least 12           │ │
-│                  │ │                                      │ │                characters            │ │
-│                  │ │                                      │ │ Key derivation (Argon2id)            │ │
-│                  │ └──────────────────────────────────────┘ └──────────────────────────────────────┘ │
-│                  │ ┌─ Logging ─────────────────────────────────────────────────────────────────────┐ │
-│                  │ │ Log level          Info                                                       │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+The cards, from the top: Configuration file, Folders to back up, Backup directory; Full and differential beside Retention; Checks beside Keys and unlocking; Logging.
 
 | ID | Requirement |
 |---|---|
-| ST-1 | Configuration file: the loaded path, **Edit config.yaml** (opens it in its default application, `ShellExecuteW`) and **Reload**. |
-| ST-2 | **Reload** reads the file again, validates it and runs the health check; on success every page shows the new values. A file that doesn't load keeps the previous configuration and shows the error with its line and remedy on this card (the app keeps running). Reload is disabled while an operation runs. This replaces "restart RestoreSafe" (section 11.6). **Without Reload**, a changed file (time or size) is read again in the same way when the window is activated, when an operation ends, and before **Back up now…**, **Restore…** and **Verify…** open their window, so a plan always follows the file. A file that doesn't load opens no Create backup window: the hero shows the error. Restore and verify go on with the previous configuration, but open nothing when the file now names another backup directory: the list then changes. A change while the Create backup window is open plans the backup again, when the user returns to it or clicks **Start**: the window stays open and says "config.yaml has changed. Updating the plan…" over the previous plan, its buttons disabled except **Cancel**, until the new plan takes its place. A backup so never starts with settings the file no longer has; choices such as **Full backup instead** have to be made again. The main window behind it keeps what it shows ("Check the plan, then start the backup." over an empty progress bar) and is refreshed once when the Create backup window closes. With a file that doesn't load, the window closes and the hero shows the error. While an operation runs or the Restore backup window is open, nothing is read again. |
+| ST-1 | Configuration file: the loaded path, **Edit config.yaml** (opens it in its default application, `ShellExecuteW`), and the note "Changes you save in the editor apply when you return to this window." There is no **Reload** (SF-18). |
+| ST-2 | The file is read again, validated and the health check run when it has changed (time or size): when the user returns to the window (OV-8), when an operation ends, and before **Back up now…**, **Restore…** and **Verify…** open their window, so a plan always follows the file. On success every page shows the new values. A file that doesn't load keeps the previous configuration and shows the error with its line and remedy on this card (the app keeps running), and on the Create backup hero with **Edit config.yaml** and **Check again**; such a file is read again on every return, changed or not, so a file that was locked or couldn't be read needs no button, and Check again reads it while the window stays in front. A file that doesn't load opens no Create backup window: the hero shows the error. Restore and verify go on with the previous configuration, but open nothing when the file now names another backup directory: the list then changes. A change while the Create backup window is open plans the backup again, when the user returns to it or clicks **Start**: the window stays open and says "config.yaml has changed. Updating the plan…" over the previous plan, its buttons disabled except **Cancel**, until the new plan takes its place. A backup so never starts with settings the file no longer has; choices such as **Full backup instead** have to be made again. The main window behind it keeps what it shows ("Check the plan, then start the backup." over an empty progress bar) and is refreshed once when the Create backup window closes. With a file that doesn't load, the window closes and the hero shows the error. While an operation runs or the Restore backup window is open, nothing is read again. |
 | ST-3 | Folders to back up: a table of backup name (including the generated alias for duplicate names), resolved path, and status from the health check (Found, Not found, Can't be read). Exclude patterns (they apply to all folders, core spec 6.4) and the unreadable-file rule ("Stop the backup of that folder" / "Skip the file and warn") are part of this card. A splitter below the card sets the table's height, as on Create backup (OV-3). |
 | ST-4 | Backup directory: path, reachability and free space (from the health check), split size, **Open in Explorer**. |
 | ST-5 | Full and differential: `differential.enabled`, `full_backup_interval_days`, `max_size_percent`, in words. |
@@ -799,103 +621,9 @@ Purpose: show what RestoreSafe is configured to do and where to change it. The c
 
 ### 10.2 YubiKey page
 
-Purpose: answer "will my YubiKey open my backups?" and help a user set one up. The page replaces the console tool `yubidiag` (decision 10): its checks, its live test and its technical details are here, for users and for bug reports. The page needs no password, writes nothing to disk and never changes the backups or the keys.
+Purpose: answer "will my YubiKey open my backups?" and help a user set one up. Its technical details are also meant for bug reports (decision 10). The page needs no password, writes nothing to disk and never changes the backups or the keys.
 
-**Figure 10.2: YubiKey, after a test.** The sidebar shows the page at its bottom, below a line (YK-1).
-
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0                                                                      _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ YubiKey  [ Check again ]                                                          │
-│   Create backup  │                                                                                   │
-│   Restore backup │ (ok)  Your YubiKey opens your backups                         [ Test YubiKey... ] │
-│   Settings       │       Tested today, 08:52                                                         │
-│                  │                                                                                   │
-│                  │ ┌─ Checks ──────────────────────────────────────────────────────────────────────┐ │
-│                  │ │ (ok) Windows        Ready for YubiKeys                                        │ │
-│                  │ │                     RestoreSafe uses the security key support built into      │ │
-│                  │ │                     Windows (WebAuthn), from Windows 11 version 22H2 on.      │ │
-│                  │ │ (ok) YubiKey        Connected                                                 │ │
-│                  │ │                     Works: YubiKey 5 Series and Security Key Series, firmware │ │
-│                  │ │                     5.2 or later. Doesn't work: YubiKey 4 and YubiKey NEO.    │ │
-│                  │ │ (ok) FIDO2          On                                                        │ │
-│                  │ │ (ok) Firmware       5.7.4 (RestoreSafe needs 5.2 or later)                    │ │
-│                  │ │ (ok) Your keys      Password + YubiKey, created Tue 1 Sep 2026: your YubiKey  │ │
-│                  │ │                     answered                                                  │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ YubiKey help ────────────────────────────────────────────────────────────────┐ │
-│                  │ │ PIN and reset                                                                 │ │
-│                  │ │   - Windows asks for the PIN at every backup and restore. A new YubiKey gets  │ │
-│                  │ │     one at its first test or backup.                                          │ │
-│                  │ │   - Change the PIN or reset the YubiKey in Windows Settings.                  │ │
-│                  │ │   - After too many wrong PINs, only a reset unlocks the YubiKey. It then      │ │
-│                  │ │     forgets your keys: open your backups with your recovery code and create   │ │
-│                  │ │     new keys.                                                                 │ │
-│                  │ │   [ Open Windows settings... ]                                                │ │
-│                  │ │                                                                               │ │
-│                  │ │ Turn on FIDO2                                                                 │ │
-│                  │ │   - Needed when Checks shows FIDO2 as off.                                    │ │
-│                  │ │   - Yubico Authenticator turns it on; Windows asks for administrator          │ │
-│                  │ │     permission.                                                               │ │
-│                  │ │   - Not installed? The button opens its download page.                        │ │
-│                  │ │   [ Open Yubico Authenticator... ]                                            │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│──────────────────│ ┌───────────────────────────────────────────────────────────────────────────────┐ │
-│ > YubiKey        │ │ Technical details v                                                           │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-**Figure 10.3: YubiKey with FIDO2 turned off and no keys yet.**
-
-```text
-┌──────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ RestoreSafe 2.0.0                                                                      _    [ ]    x │
-├──────────────────┬───────────────────────────────────────────────────────────────────────────────────┤
-│                  │ YubiKey  [ Check again ]                                                          │
-│   Create backup  │                                                                                   │
-│   Restore backup │ (x)   This YubiKey can't protect your backups                                     │
-│   Settings       │       Its FIDO2 function is turned off. YubiKey help below shows how to           │
-│                  │       turn it on.                                                                 │
-│                  │                                                                                   │
-│                  │ ┌─ Checks ──────────────────────────────────────────────────────────────────────┐ │
-│                  │ │ (ok) Windows        Ready for YubiKeys                                        │ │
-│                  │ │                     RestoreSafe uses the security key support built into      │ │
-│                  │ │                     Windows (WebAuthn), from Windows 11 version 22H2 on.      │ │
-│                  │ │ (ok) YubiKey        Connected                                                 │ │
-│                  │ │                     Works: YubiKey 5 Series and Security Key Series, firmware │ │
-│                  │ │                     5.2 or later. Doesn't work: YubiKey 4 and YubiKey NEO.    │ │
-│                  │ │ (x)  FIDO2          Off or missing: YubiKey help below shows how to turn it on│ │
-│                  │ │ (ok) Firmware       5.7.4 (RestoreSafe needs 5.2 or later)                    │ │
-│                  │ │ ( )  Your keys      None yet. Your first backup registers your YubiKey.       │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│                  │ ┌─ YubiKey help ────────────────────────────────────────────────────────────────┐ │
-│                  │ │ PIN and reset                                                                 │ │
-│                  │ │   - Windows asks for the PIN at every backup and restore. A new YubiKey gets  │ │
-│                  │ │     one at its first test or backup.                                          │ │
-│                  │ │   - Change the PIN or reset the YubiKey in Windows Settings.                  │ │
-│                  │ │   - After too many wrong PINs, only a reset unlocks the YubiKey. It then      │ │
-│                  │ │     forgets your keys: open your backups with your recovery code and create   │ │
-│                  │ │     new keys.                                                                 │ │
-│                  │ │   [ Open Windows settings... ]                                                │ │
-│                  │ │                                                                               │ │
-│                  │ │ Turn on FIDO2                                                                 │ │
-│                  │ │   - Needed when Checks shows FIDO2 as off.                                    │ │
-│                  │ │   - Yubico Authenticator turns it on; Windows asks for administrator          │ │
-│                  │ │     permission.                                                               │ │
-│                  │ │   - Not installed? The button opens its download page.                        │ │
-│                  │ │   [ Open Yubico Authenticator... ]                                            │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-│──────────────────│ ┌───────────────────────────────────────────────────────────────────────────────┐ │
-│ > YubiKey        │ │ Technical details v                                                           │ │
-│                  │ └───────────────────────────────────────────────────────────────────────────────┘ │
-├──────────────────┴───────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                                      │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
+The page, from the top: title with **Check again**, the hero (figure 10.4), the cards **Checks**, **YubiKey help** and **Technical details**.
 
 **Figure 10.4: Hero variants of the YubiKey page.** The hero has no border; the boxes only separate the variants.
 
@@ -984,14 +712,14 @@ WINDOWS
 
 | ID | Requirement |
 |---|---|
-| YK-1 | The sidebar shows **YubiKey** at its bottom, below a line, when the configuration uses a YubiKey (`authentication_mode` 2 or 3) or any key set in the backup directory has a YubiKey slot (`Keys.YubiKeyInBackups`, 11.1), so a user who changed to password-only still finds it when restoring older backups. Otherwise the item is hidden. Visibility is recomputed with every snapshot and after Reload; when the page is hidden while it is shown, Settings is selected. The sidebar stays one tab stop; the arrow keys reach the item like the others. |
-| YK-2 | The page starts with its title "YubiKey" and **Check again** (as Refresh on the other pages, OV-8), then the hero (figure 10.4), the **Checks** card, the setup guide (YK-8) and the technical details (YK-9). The hero is the page's own verdict: it never changes the state of 3.5 or the hero on Create backup, where a YubiKey that isn't connected stays information. |
-| YK-3 | **Automatic checks** run without any Windows Security prompt: when the page is shown, on **Check again** (besides the health check of OV-8), after Reload, and 500 ms after the last `WM_DEVICECHANGE` (a YubiKey plugged in or pulled out). They call `yubikey.Diagnose` on a worker goroutine and post the result (12.2); a result that arrives after a newer request is dropped. Until the first result, the hero reads "Checking your YubiKey…". |
+| YK-1 | The sidebar shows **YubiKey** at its bottom, below a line, when the configuration uses a YubiKey (`authentication_mode` 2 or 3) or any key set in the backup directory has a YubiKey slot (`Keys.YubiKeyInBackups`, 11.1), so a user who changed to password-only still finds it when restoring older backups. Otherwise the item is hidden. Visibility is recomputed with every snapshot and after config.yaml was read again; when the page is hidden while it is shown, Settings is selected. The sidebar stays one tab stop; the arrow keys reach the item like the others. |
+| YK-2 | The page starts with its title "YubiKey" and **Check again** next to it, centered on it (a YubiKey is plugged in while the window is in front, OV-8), then the hero (figure 10.4), the **Checks** card, the setup guide (YK-8) and the technical details (YK-9). The hero is the page's own verdict: it never changes the state of 3.5 or the hero on Create backup, where a YubiKey that isn't connected stays information. |
+| YK-3 | **Automatic checks** run without any Windows Security prompt: when the page is shown, on **Check again** (besides the health check of OV-8), after config.yaml was read again, and 500 ms after the last `WM_DEVICECHANGE` (a YubiKey plugged in or pulled out). They call `yubikey.Diagnose` on a worker goroutine and post the result (12.2); a result that arrives after a newer request is dropped. Until the first result, the hero reads "Checking your YubiKey…". |
 | YK-4 | Checks card, one line per check, icon, label and text (3.3), in the same words as the summary of the technical details (YK-9); a small note under a line explains it. **Windows**: "Ready for YubiKeys", or "Not ready: needs Windows 11 version 22H2 or later" (the WebAuthn error of `yubikey.Diagnose`); its note: "RestoreSafe uses the security key support built into Windows (WebAuthn), from Windows 11 version 22H2 on." **YubiKey**: "Connected", "Not connected", or with two or more an error, "2 connected: connect only the one you back up with; backups wait until then", as they block backups (decision 12); its note says which YubiKeys work: "Works: YubiKey 5 Series and Security Key Series, firmware 5.2 or later. Doesn't work: YubiKey 4 and YubiKey NEO." **FIDO2**: "On", "Off or missing: YubiKey help below shows how to turn it on" (error) when no connected Yubico device has a FIDO interface, or "Unknown: no YubiKey connected". The FIDO interface is found by its HID usage page `0xF1D0`, not by the `MI_xx` part of the device path, which single-function keys don't have. **Firmware**, from the USB device version (`bcdDevice`, which equals the firmware, YK-11), of the YubiKey with FIDO2: "5.7.4 (RestoreSafe needs 5.2 or later)", or an error "4.3.7: too old, RestoreSafe needs 5.2 or later", with the hero "Error: firmware too old" of figure 10.4 and no **Test YubiKey…**; no line when no YubiKey is connected. The page never names a model (YubiKey 4 and 5 share their product IDs) and doesn't show the YubiKey's other USB functions (OTP, smart card), which don't matter to RestoreSafe. **Your keys**: with a YubiKey slot in the current keys, the registration the YubiKey must hold and the test (YK-6): "Password + YubiKey, created Tue 1 Sep 2026: not tested", "…: your YubiKey answered", "…: the test was cancelled" or "…: the test didn't work" (error); without, "None yet. Your first backup registers your YubiKey." or "Your current keys use no YubiKey; older backups do." |
 | YK-5 | **Test YubiKey…** is the hero's action whenever a YubiKey with a FIDO interface is connected and Windows is ready. It shows Windows Security prompts, so it runs only when the user clicks. There are two kinds, chosen from the current key set (`catalog.CurrentKeySet`, the keys the next backup and the newest backups use): **Match** when it has a YubiKey slot: one request for that slot (`yubikey.DeriveFIDO2Secret` with its challenge from the plaintext header, as unlock does), PIN and one touch. **Capability** when there is no such key set: a registration and one hmac-secret request with a random salt (`yubikey.ProbeCapability`): the PIN twice and two touches. A YubiKey without a PIN gets one here, because Windows asks for a new PIN in the registration (YK-11). The credential is non-resident, so nothing stays on the YubiKey. In both kinds the derived secret is zeroed as soon as its length is checked; it is never combined with a password, used to unwrap a key, shown or logged. Older key sets with other YubiKeys are not tested; the Restore backup window asks for their YubiKey when one of their sets is restored. |
-| YK-6 | While the test runs, the hero reads "Follow the Windows Security prompt" (CR-4) and **Test YubiKey…**, **Check again** and every action that would start an operation are disabled: the test takes the one worker slot of 12.2, without a progress card or a log. It is not offered while an operation runs. The Windows Security dialog has the main window as parent (13.4). The result is kept in memory for the session only (3.1) and is cleared when a YubiKey is plugged in or pulled out, after Reload, and after a backup that created new keys; "Your keys" then reads "Not tested" again. |
+| YK-6 | While the test runs, the hero reads "Follow the Windows Security prompt" (CR-4) and **Test YubiKey…**, **Check again** and every action that would start an operation are disabled: the test takes the one worker slot of 12.2, without a progress card or a log. It is not offered while an operation runs. The Windows Security dialog has the main window as parent (13.4). The result is kept in memory for the session only (3.1) and is cleared when a YubiKey is plugged in or pulled out, after config.yaml was read again, and after a backup that created new keys; "Your keys" then reads "Not tested" again. |
 | YK-7 | Test results map to the hero variants of figure 10.4: Match answered: "Your YubiKey opens your backups" with the time. Capability passed: "Your YubiKey is ready". Cancelled (`HRESULTError.Cancelled`: `ERROR_CANCELLED` as an HRESULT, 0x800704C7, which Windows returns, and `NTE_USER_CANCELLED`, 0x80090036, which it might): "The test was cancelled", with two hints, an unknown key and a PIN entered wrong too often. Windows shows both in its own dialog and then returns only the cancel (YK-11). Any other failure: "The test didn't work", with the HRESULT in the technical details. |
-| YK-8 | **YubiKey help**, a card that is always shown, with two parts (figures 10.2, 10.3), each a bold title, three short points as a list (a bullet, the text wrapping under itself) and a button; the points are short so that users read them. **PIN and reset**: Windows asks for the PIN at every backup and restore, and a new YubiKey gets one at its first test or backup (YK-11); the PIN is changed and the YubiKey reset in Windows Settings; after too many wrong PINs only a reset unlocks the YubiKey, which then forgets the keys, so the recovery code opens the backups and new keys are needed. **Open Windows settings…** (`ShellExecuteW` on `ms-settings:signinoptions`), Accounts > Sign-in options > Security key > Manage. **Turn on FIDO2**, the one case Windows can't fix: needed when Checks shows FIDO2 as off; Yubico Authenticator turns it on, and Windows asks for administrator permission; without it, the button opens its download page. **Open Yubico Authenticator…** starts Yubico Authenticator as administrator (`runas`; it needs that to turn FIDO2 on), from where its installers put it (`%ProgramFiles%\Yubico\Yubico Authenticator\authenticator.exe`, or `yubioath-desktop.exe` of older versions); when it isn't there, its download page `https://www.yubico.com/products/yubico-authenticator/` opens instead, and when the user refuses the permission, nothing opens. Setting up a new YubiKey needs no help here: Windows asks for its PIN, and the first backup registers it (OV-6, which also says never to reset the YubiKey). **Open Windows Update…** in the hero "Error: Windows" opens `ms-settings:windowsupdate`. Links open in the default browser; RestoreSafe itself makes no network request. All texts are in `view/strings.go` (3.6). |
+| YK-8 | **YubiKey help**, a card that is always shown, with two parts, each a bold title, three short points as a list (a bullet, the text wrapping under itself) and a button; the points are short so that users read them. **PIN and reset**: Windows asks for the PIN at every backup and restore, and a new YubiKey gets one at its first test or backup (YK-11); the PIN is changed and the YubiKey reset in Windows Settings; after too many wrong PINs only a reset unlocks the YubiKey, which then forgets the keys, so the recovery code opens the backups and new keys are needed. **Open Windows settings…** (`ShellExecuteW` on `ms-settings:signinoptions`), Accounts > Sign-in options > Security key > Manage. **Turn on FIDO2**, the one case Windows can't fix: needed when Checks shows FIDO2 as off; Yubico Authenticator turns it on, and Windows asks for administrator permission; without it, the button opens its download page. **Open Yubico Authenticator…** starts Yubico Authenticator as administrator (`runas`; it needs that to turn FIDO2 on), from where its installers put it (`%ProgramFiles%\Yubico\Yubico Authenticator\authenticator.exe`, or `yubioath-desktop.exe` of older versions); when it isn't there, its download page `https://www.yubico.com/products/yubico-authenticator/` opens instead, and when the user refuses the permission, nothing opens. Setting up a new YubiKey needs no help here: Windows asks for its PIN, and the first backup registers it (OV-6, which also says never to reset the YubiKey). **Open Windows Update…** in the hero "Error: Windows" opens `ms-settings:windowsupdate`. Links open in the default browser; RestoreSafe itself makes no network request. All texts are in `view/strings.go` (3.6). |
 | YK-9 | **Technical details**, a card whose heading opens and closes it: the title in the style of a card heading, with a chevron after it (down: closed, up: open), one tab stop, opened by a click, Enter or Space, and announced as collapsed or expanded (`widget.Expander`); **Copy details** shows only while it is open. Open, a read-only rich edit in Consolas like the report view (3.4), without word wrap (it scrolls sideways): the RestoreSafe version, then sections from the overview to the raw data, each a heading in capitals and lines of a label and a value, the values in one column (figure 10.5). **SUMMARY**, for an overview at a glance: the lines of the Checks card (YK-4) in the same words, without their notes; Your keys only when the current keys use a YubiKey, as it names the registration the YubiKey must hold; before the first check, Windows and YubiKey read "Not checked yet". Lines that diagnose nothing are left out: keys without a YubiKey, whether older backups need one (that only explains the sidebar item), and a summary of the last test (LAST TEST has it). **YUBIKEY n**, one per connected YubiKey: product ID; firmware with the USB device version; the USB device's instance ID; per HID interface its function (FIDO, OTP, other), usage page and usage, write access (a refused FIDO interface is noted as normal: Windows keeps it for itself) and its path. **LAST TEST**, after a test of this session: what its kind asks for, the exact time, the result, the error code with its meaning where RestoreSafe knows it (the codes of YK-11 among them), Windows' message, and the WebAuthn trace (`yubikey.SetDebugOutput` with an in-memory buffer for the duration of the test; the writes are serialized, as the health check may log at the same time). **WINDOWS**: the version with its name (build 22000 and later is Windows 11), the WebAuthn API version and the minimum, a WebAuthn or listing error, and the HID driver entries of `VID_1050` from `HKLM\SYSTEM\CurrentControlSet\Enum\HID`. Sections without data (no YubiKey, no test, before the first check) are left out. It never contains a PIN, a secret, a salt or a credential ID. **Copy details** copies it as plain text for a bug report; the text holds no secret, so the clipboard protection of 13.3 is not used. Nothing is written to a file. |
 | YK-10 | (retired 2026-10-16) Links to the page from the Keys cards of Create backup and Settings; the sidebar is the way to the page. The number isn't reused. |
 | YK-11 | **Confirmed with a real key** on 2026-10-16: a YubiKey 5 (product ID 0x0407, firmware 5.7.4), WebAuthn API version 9, with the manual tests of `internal/security/yubikey/hardware_test.go`. (1) An unknown credential, wrong PINs, the soft block after 3 wrong PINs (unplug and plug in again), the blocked PIN and a cancel in either dialog all return `ERROR_CANCELLED` (0x800704C7). Windows explains each in its own dialog ("this security key doesn't look familiar", "too many wrong PINs", a typed challenge phrase, a warning before the last attempt), so RestoreSafe can't tell them apart and they read as YK-7 says; there is no variant "This YubiKey doesn't open your backups". (2) Windows asks for a new PIN during the registration when a reset YubiKey has none, so the guide's step 2 says so (YK-8). (3) The USB device version (`bcdDevice`, REV_0574) equals the firmware Yubico Authenticator shows, so the Connected line shows the firmware (YK-4); not checked on a Security Key. (4) The HID hardware IDs carry the usage page (`HID_DEVICE_UP:F1D0_U:0001`), and Windows denies opening the FIDO interface for writing without administrator rights. (5) A WebAuthn call with no parent window fails with `NTE_INVALID_PARAMETER` (0x80090027), before any dialog (13.4). (6) Capability asks for the PIN twice with two touches; the request of Match for the PIN once with one touch. Not covered with one key: two YubiKeys connected, a FIDO-only Security Key, FIDO2 turned off. |
@@ -1080,17 +808,17 @@ The workflows fill the plan from the values they already compute (`plan.Folders`
 
 ### 11.4 Run facts from the log
 
-The Restore backup page needs, per run, the warning count and the verification results; the result card also shows the duration. The run's log carries them as structured, machine-readable lines (one per fact, for example `FACT  - {"kind":"backup","result":"ok","warnings":2,"seconds":252}`, `FACT  - {"kind":"verify","result":"ok","set":"Documents_ABC123_2026-09-30_DIFF003"}`) written by backup and verify through `Logger.Fact`, and `logging.ReadFacts`, which extracts them; missing or unknown lines give zero values, never an error. The log file is the right place: it lives in the backup directory next to the sets and retention deletes it with them (decision 3). The backup also writes a `set` fact per folder with the number of files it could not read, skipped and stale (a differential keeps a stale file in its older version) counted apart (`{"kind":"set","set":"Documents_ABC123_2026-09-30_DIFF003","skipped":2,"stale":1}`): the plaintext header and trailer do not record them, and SKIPPED_FILES needs them without a password. A restore writes a `restore` fact with the same two counts per set that has any, from the decrypted manifest, for its result page (RW-8). Both facts count the names Windows can't restore apart (`"bad_names"`, core spec 5.2.1): the files and folders a backup left out, or a restore didn't create. The set fact also carries the size of the set's part files (`"bytes"`), and retention writes one `cleanup` fact with the number of sets and bytes it removed (`{"kind":"cleanup","result":"ok","removed":6,"bytes":44040192000}`; `failed` or `warnings` with the reason when it could not remove or held back); the result card (BR-7) reads them.
+The Restore backup page needs, per run, the warning count and the verification results; the result card also shows the duration. The run's log carries them as structured, machine-readable lines (one per fact, for example `FACT  - {"kind":"backup","result":"ok","warnings":2,"seconds":252}`, `FACT  - {"kind":"verify","result":"ok","set":"Documents_ABC123_2026-09-30_DIFF003"}`) written by backup and verify through `Logger.Fact`, and `logging.ReadFacts`, which extracts them; missing or unknown lines give zero values, never an error. The log file is the right place: it lives in the backup directory next to the sets and retention deletes it with them (decision 3). The backup also writes a `set` fact per folder with the number of files it could not read, skipped and stale (a differential keeps a stale file in its older version) counted apart (`{"kind":"set","set":"Documents_ABC123_2026-09-30_DIFF003","skipped":2,"stale":1}`): the plaintext header and trailer do not record them, and SKIPPED_FILES needs them without a password. A restore writes a `restore` fact with the same two counts per set that has any, from the decrypted manifest, for its result page (RW-8). Both facts count the names Windows can't restore apart (`"bad_names"`, core spec 5.2.1): the files and folders a backup left out, or a restore didn't create. The restore fact also counts the files and folders whose times or attributes the destination refused (`"no_metadata"`, core spec 7.2). A deletion (core spec 9.1) writes a `delete` fact with the number of sets and bytes it deleted, and the reason when it stopped (`{"kind":"delete","result":"failed","removed":3,"bytes":2147483648,"error":"…"}`). The set fact also carries the size of the set's part files (`"bytes"`), and retention writes one `cleanup` fact with the number of sets and bytes it removed (`{"kind":"cleanup","result":"ok","removed":6,"bytes":44040192000}`; `failed` or `warnings` with the reason when it could not remove or held back); the result card (BR-7) reads them.
 
-A `set` and a `verify` fact also carry the set's `set_nonce` from its header (`"nonce":"<first 16 hex digits>"`). A fact with a nonce attaches only to the set with that nonce; a fact without one (logs of 2.1 and earlier) attaches by name. Otherwise a differential that the user deleted by hand, and whose number the next one reuses, would lend its verification result to the new, unverified set. Facts are unauthenticated text in the backup directory: they decide what the pages show, never what a workflow writes or deletes (core spec 10). **(not built yet: SF-6)**
+A `set` and a `verify` fact also carry the set's `set_nonce` from its header (`"nonce":"<first 16 hex digits>"`). A fact with a nonce attaches only to the set with that nonce; a fact without one (logs of 2.1 and earlier) attaches by name. Otherwise a differential that the user deleted by hand, and whose number the next one reuses, would lend its verification result to the new, unverified set. Facts are unauthenticated text in the backup directory: they decide what the pages show, never what a workflow writes or deletes (core spec 10).
 
 ### 11.5 Session result
 
 The result of the last backup and verify (`ShowResult`, the returned error, and which sets failed verification) is kept in memory for this session and feeds the Error triggers of 3.5. After a restart, the state comes from the backup directory only.
 
-### 11.6 Reload
+### 11.6 Reading config.yaml again
 
-A function that loads and validates the configuration again, returning the same errors as at start. The GUI swaps the configuration only when no operation runs. It is `config.Load` itself, run on a worker goroutine; a file read while an operation runs is used once the operation has finished. `-config` stays the way to select a different file. Whether the file has changed is told by its time and size (`config.Stamp`), taken before each reading; also after one that failed, so a broken file is read again only once it changes or the user clicks Reload.
+A function that loads and validates the configuration again, returning the same errors as at start. The GUI swaps the configuration only when no operation runs. It is `config.Load` itself, run on a worker goroutine; a file read while an operation runs is used once the operation has finished. `-config` stays the way to select a different file. Whether the file has changed is told by its time and size (`config.Stamp`), taken before each reading; also after one that failed. A file whose reading failed is read again on every return to the window and on Check again, changed or not (ST-2).
 
 `config.Load` is strict about names and lenient about omissions (decision 9):
 
@@ -1101,7 +829,7 @@ A function that loads and validates the configuration again, returning the same 
 
 ### 11.7 Progress
 
-`interact.Progress` gains two fields; `Step` and `Item` stay for the log and the tests:
+`interact.Progress` gains these fields; `Step` and `Item` stay for the log and the tests:
 
 ```go
 type Progress struct {
@@ -1110,6 +838,8 @@ type Progress struct {
     Done, Total int64
     Phase       Phase // Unlocking, BackingUp, Verifying, CleaningUp, Restoring, Checking
     Index, Count int  // folder n of N in this run (1-based), 0 when not applicable
+    StepDone, StepTotal int64 // the whole step, all its folders (BR-1)
+    Estimated, StepEstimated bool // Total, StepTotal hold the estimate of a differential (BR-3)
 }
 ```
 
@@ -1121,19 +851,19 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 
 | Code | Severity | Message (UI) | Hint and action |
 |---|---|---|---|
-| `CONFIG_INVALID` | Blocking at start | RestoreSafe can't read its configuration | Shown in a message box at start; after Reload on the Settings card. Includes unknown keys, not retired ones (11.6). |
+| `CONFIG_INVALID` | Blocking at start | RestoreSafe can't read its configuration | Shown in a message box at start; after a reading again, on the Settings card and the Create backup hero. Includes unknown keys, not retired ones (11.6). |
 | `BACKUP_DIR_UNREACHABLE` | Error | The backup directory isn't reachable | Check the drive or network connection. Actions: Check again, Edit config. |
 | `BACKUP_DIR_NOT_WRITABLE` | Error | RestoreSafe can't write to the backup directory | Check the permissions. Action: Open in Explorer. |
 | `SOURCE_MISSING` | Error | A folder to back up can't be found | Connect the drive, or remove the folder from config.yaml. Actions: Check again, Edit config. |
-| `SOURCE_INVALID` | Error | A folder to back up can't be used | It isn't a folder, can't be read, or its backup name collides with another folder's. The detail says which. |
+| `SOURCE_INVALID` | Error | A folder to back up can't be used | It isn't a folder, can't be read, lies inside the backup directory, or its backup name collides with another folder's. The detail says which. |
 | `BASE_MISSING` | Error | Backups of a folder can't be restored | Their full backup (chain X) is missing, or is there and says why it can't be used (as for `SET_INCOMPLETE`: "is incomplete", "is missing part 003"). Restore its FULL files from your copy, or delete the DIFF files of that chain. Action: Open backup folder. |
-| `SET_INCOMPLETE` | Error | A backup of <folder> can't be used (can't be read, when unreadable) | Names the set ("The full backup of 5 Oct (chain X)", "Differential 2 of 5 Oct (chain X)") and why, with its remedy: "is missing part 003" or "is missing 34 parts (001 to 034)", "is damaged": Restore its files from your copy, or delete them. "has renamed files": Restore the original file names. "can't be read": Check the drive, then click Refresh. Not shown for a full backup that a `BASE_MISSING` line names. |
+| `SET_INCOMPLETE` | Error | A backup of <folder> can't be used (can't be read, when unreadable) | Names the set ("The full backup of 5 Oct (chain X)", "Differential 2 of 5 Oct (chain X)") and why, with its remedy: "is missing part 003" or "is missing 34 parts (001 to 034)", "is damaged": Restore its files from your copy, or delete them. "has renamed files": Restore the original file names. "can't be read": Check the drive, then click Check again (the hero offers it). Not shown for a full backup that a `BASE_MISSING` line names. |
 | `LAST_BACKUP_FAILED` | Error (session) | Your last backup failed | The reason from the workflow. Action: Back up now. |
 | `VERIFY_FAILED` | Error (session or log) | A backup is damaged | Create a new backup; don't rely on the damaged one. Action: Back up now. |
 | `OVERDUE` | Warning | Your last backup is N days old | Action: Back up now. (Decision 2.) |
 | `SKIPPED_FILES` | Warning | N files in <folder> weren't backed up | Older backups are kept until a backup without skipped files succeeds. Action: Back up now. |
 | `INCOMPLETE_NEWEST` | Warning | An unfinished backup of <folder> is newer than its last complete one | Probably a crash. Look at the log of that run. Action: Show backups. |
-| `SET_FUTURE_DATE` | Warning | A backup of <folder> is dated in the future | Names the set and its date. Check the clock of the PC that made it; the set isn't used for new keys or differentials, and retention keeps it (core spec 6.1.1). Action: Show backups. **(not built yet: SF-2)** |
+| `SET_FUTURE_DATE` | Warning | A backup of <folder> is dated in the future | Names the set and its date. Check the clock of the PC that made it; the set isn't used for new keys or differentials, and retention keeps it (core spec 6.1.1). Action: Show backups. |
 | `SPACE_LOW` | Warning | The backup directory is running out of space | A full backup of all folders needs about N GB. |
 | `ARGON2_BELOW_RECOMMENDED` | Warning | A key setting in config.yaml should be changed | Outside the enrollment limits (SPEC-kdf 4.2, 5.1), below or above. Names the key, its value and the limit, e.g. "argon2.memory_mb is 2048; new keys should use at least 4096. It matters only when new keys are created." New keys are still created with it; the plan of a backup that creates new keys repeats the warning. While it is shown, the Keys card and the plan don't point out weak current keys: new ones would be just as weak. Actions: Back up now, Edit config. |
 | `CONFIG_ADJUSTED` | Warning | A setting in config.yaml was changed for safety | A setting whose value in the file would be unsafe is used with a safe one, and the file still loads (refactoring after 2.1.0 RF-123; today `retention_keep` 1, used as 2, core spec 9). The line names each: "retention_keep: 1 is used as 2. Set 2 or more in config.yaml."; the setting's row on Settings shows the same warning; each backup's log records the value used. The argon2 settings are never adjusted (`ARGON2_OUT_OF_RANGE`). Actions: Back up now, Edit config. |
@@ -1146,6 +876,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `LEGACY_1X` | Info | RestoreSafe 1.x backups found | Keep RestoreSafe 1.0.2 to restore them. |
 | `LEFTOVER_TMP` | Info | Leftovers of an interrupted backup | Removed by the next backup. |
 | `SOURCE_DUPLICATE` | Info | A folder is listed twice | It is backed up once. Remove the duplicate from config.yaml. |
+| `SOURCE_NESTED` | Info | A folder lies inside another one | It is backed up twice, once in each (core spec 6.4.2). Remove it from config.yaml, or exclude it on purpose. |
 | `FOLDER_NOT_BACKED_UP` | Warning | <folder> has no backup yet | Action: Back up now. |
 | `BACKUP_DIR_NEW`, `NO_BACKUPS` | (health check only) | The backup directory is new or empty | The snapshot shows this as the Empty state, not as a problem. |
 | `BASE_MISSING`, `SET_INCOMPLETE` | Error (preflight) | This backup can't be used | Its full backup is missing, or the set is incomplete. |
@@ -1154,6 +885,8 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `PART_LIMIT` | Error (preflight) | A folder is too large for the split size | Increase `split_size_mb`. |
 | `FREE_SPACE_UNKNOWN` | Error (preflight) | The free space at the destination is unknown | Check the destination. |
 | `RESTORE_TARGET_EXISTS`, `RESTORE_TARGET_INVALID` | Error (preflight) | The folder to restore into exists already, or its name isn't valid | Choose another place, or rename or move that folder. |
+| `RESTORE_TIMES_ROUNDED` | Warning (preflight) | The destination is a FAT32 (exFAT) drive: it keeps the times only to 2 seconds (10 milliseconds) and has no change time | The restore still checks every checksum; an NTFS drive keeps the times exactly (core spec 7.2). |
+| `RESTORE_FILE_TOO_LARGE` | Warning (preflight), error (restore) | <folder> may hold a file of 4 GiB or more, which a FAT32 drive can't store | Before the unlock, only the size of the restore point is known; once the file list is read, a file of 4 GiB or more stops the restore before it writes, naming the file. Restore to an NTFS or exFAT drive. |
 | `BACKUP_DIR_NOT_LOCKED` | Warning (restore and verify preflight) | RestoreSafe can't lock the backup directory | Don't start a backup in it while this runs (e.g. on a read-only medium, where no lock file can be created). |
 
 ### 11.9 State computation
@@ -1172,7 +905,7 @@ else                                                        -> Protected
 
 | Package | Content |
 |---|---|
-| `cmd/restoresafe` | Starts the GUI (section 14). It is the only command; `cmd/yubidiag` is removed (decision 10). |
+| `cmd/restoresafe` | Starts the GUI (section 14). It is the only command. |
 | `internal/gui` | Composition root and Win32 screens: `Run`, the app, the message loop, the shell (sidebar, status bar strip), one file per page and dialog. Page files only render views and forward input. |
 | `internal/gui/flow` | Operation lifecycle without Win32: the bridge (12.2), the `interact.UI` implementation (questions go to a `Dialogs` interface the `gui` package implements), the state machine of section 4, the speed. |
 | `internal/gui/view` | View models without Win32: plain functions from snapshot, plans and state to what each page and dialog shows; every user-visible string (`strings.go`) and all formatting (`format.go`). |
@@ -1188,7 +921,7 @@ else                                                        -> Protected
 Imports point downward only; `internal/architecture` checks it (its package documentation lists the layers and rules). Two rules shape this layout:
 
 - No workflow package may import `backup`, `restore`, `verify` or `health`. Therefore the backup type planning and the retention selection live in `workflow/plan`, which `backup` and `health` both import. The "next" type on Create backup, the Create backup window, the retention preview and the retention the run performs share one implementation (11.2, 11.3).
-- `gui/flow` and `gui/view` import neither `gui/widget` nor `gui/win32` nor `golang.org/x/sys/windows`; `gui/widget` imports only `gui/win32`. Everything that decides what the user sees is testable without a window (16.1).
+- `gui/flow` and `gui/view` import neither `gui/widget` nor `gui/win32` nor `golang.org/x/sys/windows`; `gui/widget` imports only `gui/win32`. Everything that decides what the user sees is testable without a window (SPEC-test 4).
 
 ### 12.2 Threads and the bridge
 
@@ -1205,11 +938,11 @@ message loop                           backup.Run(ctx, guiUI, cfg, exeDir)
   │  Cancel button → cancel(ctx)         │  stops, cleans up
   │  ◄── PostMessage(WM_APP_DONE) ────── returns error
   │
-  │  ◄── PostMessage(WM_APP_STATUS) ──── health.Snapshot (11.1), destination checks, Reload
+  │  ◄── PostMessage(WM_APP_STATUS) ──── health.Snapshot (11.1), destination checks, config.yaml read again (11.6)
 ```
 
 - `main` calls `runtime.LockOSThread` before creating any window; all Win32 UI calls happen on that thread. `IsDialogMessageW` in the message loop gives standard dialog navigation in the main window too.
-- At most one operation worker runs at a time. Status computation, restore destination checks and Reload run on their own short-lived goroutines and post their results; a result that arrives after a newer request was made is dropped.
+- At most one operation worker runs at a time. Status computation, restore destination checks and the reading of config.yaml (11.6) run on their own short-lived goroutines and post their results; a result that arrives after a newer request was made is dropped.
 - **Questions:** the bridge puts a request (kind, parameters, reply channel) into a queue and posts `WM_APP_QUESTION`. The UI thread shows the dialog and sends exactly one reply. If the window is closing or the operation is cancelled, pending and later questions are answered with `interact.ErrCancelled`.
 - **Progress:** the latest `interact.Progress` is stored under a mutex; `WM_APP_PROGRESS` is posted only when no progress message is pending. The workflows report four times per second, which bounds the repaints.
 - **Plans:** the `Show*Plan` calls of 11.2 are questions without an answer: the worker waits until the Create backup window shows them, so the plan and the following `ConfirmBackupStart` / `ConfirmStart` appear together.
@@ -1223,13 +956,13 @@ message loop                           backup.Run(ctx, guiUI, cfg, exeDir)
 | `ShowVerifyPlan` | Verify window (figure 7.3); its `Details` for "Show details". |
 | `ShowResult` | Result card (6.3). |
 | `LogStarted` | The log file of the run, reported as soon as it is open: "Show log" of the progress and result cards, also after a failure (the workflows call it after opening the log). With it comes the file in TEMP that holds the run's lines until the run ends and adds them to the log file, which "Show log" reads while the run lasts. |
-| `LogFailed` | A problem with the log file itself, which the log can't record (refactoring after 2.1.0 RF-109): not opened, lines missing, or the run's lines left in a copy in TEMP because they couldn't be added to the log in the backup directory. A completed run reports it before `ShowResult` and counts it as one warning. The result card adds a line for it (6.3), "Show log" and the card's facts use the copy in TEMP. |
+| `LogFailed` | A problem with the log file itself, which the log can't record: not opened, lines missing, or the run's lines left in a copy in TEMP because they couldn't be added to the log in the backup directory. A completed run reports it before `ShowResult` and counts it as one warning. The result card adds a line for it (6.3), "Show log" and the card's facts use the copy in TEMP. |
 | `ConfirmStart` | **Start** in the Verify window (BK-8); answered by the Restore backup window itself after its **Start** (RW-6b). |
 | `ConfirmBackupStart` | **Start**, **Full backup instead**, **New keys + full backup…**, **Cancel** (BP-4). |
-| `ChooseUnlockMethod`, `Password` | Unlock dialog (9.1). |
-| `YubiKeyRefused` | The YubiKey didn't unlock (9.4, CR-5); new keys reopen the Create backup window. |
+| `ChooseUnlockMethod`, `Password` | Unlock dialog (figure 9.1). |
+| `YubiKeyRefused` | The YubiKey didn't unlock (figure 9.4, CR-5); new keys reopen the Create backup window. |
 | `MemoryShort` | This PC is short of memory for the keys (CR-6): try again, continue, or cancel. |
-| `NewPassword`, `ShowRecoveryCode` | New-keys dialogs (9.2, 9.3). |
+| `NewPassword`, `ShowRecoveryCode` | New-keys dialogs (figures 9.2, 9.3). |
 | `Progress` | Progress card (6.2). |
 
 The user's choice is not a question: the GUI passes it when it starts the workflow, `restore.Run(ctx, u, cfg, exeDir, restore.Request{Sets, Destination})` and `verify.Run(ctx, u, cfg, exeDir, verify.Request{Sets})`. `interact.UI` has no question for choosing sets or a destination.
@@ -1264,7 +997,7 @@ As 13.1 for both fields. The dialog returns both entries; `guiUI.NewPassword` ch
 ### 13.3 Recovery code
 
 - Shown once in its own dialog (figure 9.3), in large bold Consolas on one line (one code, so one line; the font is one and a half times the message font, so all six groups fit). The code is a static control, so it cannot be selected; there is no Print or Save button. A task dialog is never used, because task dialogs copy their text to the clipboard on `Ctrl+C` without the protection below.
-- **Copy** puts the whole code on the clipboard as one line with dashes, e.g. for a password manager, and then reads **Copied**. The clipboard data carries the formats `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0, so Windows keeps it out of the clipboard history and the cloud clipboard. When the dialog closes, the clipboard is emptied if it still holds the code (its `GetClipboardSequenceNumber` is still the one after **Copy**), so the code doesn't stay readable by every program; something the user copied since is left alone. The dialog's note says so: "The copied code is removed from the clipboard when you continue."
+- **Copy** puts the whole code on the clipboard as one line with dashes, e.g. for a password manager, and then reads **Copied**. The clipboard data carries the formats `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 and `CanUploadToCloudClipboard` = 0, so Windows keeps it out of the clipboard history and the cloud clipboard. When the dialog closes, the clipboard is emptied if it still holds the code (its `GetClipboardSequenceNumber` is still the one after **Copy**), so the code doesn't stay readable by every program; something the user copied since is left alone. The dialog's note says so: "The copied code is removed from the clipboard when you continue." After **Copy**, a line in the Information color (ⓘ) above the buttons adds: "The code is on the clipboard until you click Continue. Paste it into your password manager first." Its place is kept from the start, so the dialog doesn't change its size. There is no time limit, so no countdown, and the code isn't left on the clipboard after **Continue** for longer: a code lost this way can't be shown again, so the line asks to paste it first.
 - Under the code, the checkbox **I have stored my recovery code** is unticked, and has the focus, when the dialog opens. **Continue** is disabled, and Enter does nothing, until it is ticked, so a habitual click on the blue button doesn't lose the code. **Continue** (or closing the dialog) overwrites the displayed code and closes the dialog; the backup continues. There is no retype step: like the recovery codes of other services, the user is trusted to store it. The code reaches the GUI as a `[]byte` (`ShowRecoveryCode`), is converted to the static control's UTF-16 text in a buffer the GUI zeroes, and the `[]byte` is zeroed when the dialog closes; as for passwords (13.1), no Go string holds it.
 
 ### 13.4 YubiKey and Windows Security dialogs
@@ -1274,10 +1007,9 @@ The WebAuthn calls take a parent window: `yubikey.SetParentWindow(hwnd)` is set 
 ## 14. Build and start
 
 - `cmd/restoresafe/main.go` starts the GUI. It keeps the `-config=<absolute path>` flag.
-- A configuration that cannot be loaded at start (or an invalid `-config` argument) shows an error message box with the message; closing it ends RestoreSafe. After start, Reload (ST-2) keeps the app running instead.
+- A configuration that cannot be loaded at start (or an invalid `-config` argument) shows an error message box with the message; closing it ends RestoreSafe. After start, a file read again that doesn't load (ST-2) keeps the app running instead.
 - The executable uses the Windows GUI subsystem (`-ldflags "-H=windowsgui"`); no console window opens. There is no console frontend and no hidden console mode; the scripted text UI the tests use is `interacttest.Script`, which the release binary does not import.
 - `build/versioninfo.json` references the application manifest `build/RestoreSafe.manifest`: common controls 6, `PerMonitorV2` DPI awareness, `asInvoker`, supported OS Windows 11.
-- There is no separate diagnostic tool. `cmd/yubidiag` and the `RESTORESAFE_FIDO2_DEBUG` environment switch are removed; the YubiKey page (10.2) shows what they showed, and its technical details carry the WebAuthn trace (YK-9).
 
 ## 15. Non-functional requirements
 
@@ -1289,114 +1021,15 @@ The WebAuthn calls take a parent window: `yubikey.SetParentWindow(hwnd)` is set 
 | Accessibility | All functions reachable by keyboard with a logical tab order and visible focus; access keys on all buttons, unique per page and dialog. Controls on hidden pages are disabled, so their access keys can't fire. Text is in standard controls; painted controls (step trail, badges, bars) set an accessible name (3.4), so the hero's title and the current step are read out. Contrast at least 4.5:1 for text. Status never conveyed by color alone. Works in high contrast; switching it on or off rebuilds the pages at once, while a dialog open at that moment keeps its colors until it closes. |
 | DPI | Verified at 100%, 125%, 150% and 200%, and when moving between monitors with different scaling. |
 | Robustness | If the backup directory disappears during an operation, the operation ends as the workflow defines it, the result card explains it, and the hero turns red. |
-| Testability | Every page and dialog is rendered from a view model computed by plain Go functions (16.1). Every interactive control has a fixed control ID, exposed as its UI Automation `AutomationId`, so test scripts don't depend on texts. |
+| Testability | Every page and dialog is rendered from a view model computed by plain Go functions (SPEC-test 4). Every interactive control has a fixed control ID, exposed as its UI Automation `AutomationId`, so test scripts don't depend on texts. |
 | Persistence | None (3.1). |
 | Size | No new modules; the binary grows by at most a few hundred KB. |
 
-## 16. Test plan
+## 16. Tests
 
-The UI is only as trustworthy as the backups it describes. The tests therefore focus on three risks, in this order:
+How the window is tested, and what a release needs, is in [SPEC-test.md](SPEC-test.md).
 
-1. **The UI says something that isn't true.** A hero that shows green while a full backup is missing, a plan that promises a differential and the run writes a full, a retention preview that names the wrong chain. These are the most dangerous defects and get the most tests.
-2. **The UI loses or leaks something.** A cancelled operation that leaves parts behind, a password in a Go string, a question answered twice.
-3. **The UI is hard to use.** Missing states, unreachable controls, unreadable layouts at other DPIs.
-
-Every test names the requirement it covers (`// OV-3` in Go tests, the ID column in the checklist), so coverage per requirement can be read off with a search.
-
-### 16.1 Testable structure
-
-- **View models.** For each page and dialog, a plain Go function computes what is shown from its inputs: `(Status, session, now) → CreatePage`, `(BackupPlan) → PlanView`, `(Status, filter, selection) → RestorePage`, `(restore choices, check) → RestoreView`, and so on. A view holds the texts, icons, badge kinds, enabled states and actions, but no Win32 handles. The window code only renders views and forwards input. Tests call the functions directly.
-- **Operation state machine.** The lifecycle of section 4 (choose, plan, unlock, run, result, and cancel or close at each step) is a state machine without windows, driven through an interface for the window side.
-- **Clock and file system.** The status model, the view models and the speed calculation take `now` and a clock as parameters. Tests never sleep and never depend on today's date.
-- **Fixtures.** `internal/testutil/scenario` builds backup directories with real sets (written through `setwriter`, like the `testutil` fixtures, with password-only keys and injectable creation times) and then damages them on purpose: delete the FULL parts of a chain, truncate the last part, add an `.enc.tmp` leftover, add 1.x file names, back up a file held open without sharing (skipped with `on_unreadable_file: skip`), and set the configuration so that the next backup needs new keys. Each condition of 3.5 and 11.8 has one fixture.
-
-### 16.2 Workflow data for the UI (Go tests, `go test ./...`)
-
-| Area | Tests | Covers |
-|---|---|---|
-| Status model | One table-driven test of `health.Snapshot` over all fixtures of 16.1: expected `State`, the problem codes in order, "and N more", `Folders` with next type and reason, `Keys`, `Storage`. Includes: YubiKey not connected is information only; 1.x and leftovers are notes; Empty wins over Warning but Error problems are still listed; an unreachable backup directory returns within the 5-second timeout. | 3.5, 11.1, 11.9, OV-1, OV-3 to OV-6 |
-| Problem codes | Every health finding and every preflight issue carries a code from 11.8 (a test runs all fixtures and fails on an empty or unknown code). Message and Hint are non-empty and contain no `Remedy:`, no Go error text and no file names with IDs. | 11.8, 3.6 |
-| Plan is what happens | End-to-end per scenario (first backup with new keys; differential; full because the full is too old, with an injected clock; full because the last differential exceeded `max_size_percent`; forced full; new keys; differentials disabled; a missing source folder): the plan's type per folder equals the sets the run writes, and the plan and the text report come from the same values. | 11.2, BP-1 to BP-4 |
-| Retention preview is what happens | End-to-end: the sets named by the preview are exactly the sets the run deletes, for a new chain with `retention_keep` 1, 2 and 3; a new differential with `retention_keep_differentials` 1 and 2; both limits together; an old incomplete set; and nothing to remove (retention off, below the limits). The hold after skipped files or a failed verification is tested at `applyRetentionPolicy`. | 11.3, BP-2, BK-7 |
-| Run facts | Backup (also when it fails or is cancelled) and verify (also after a backup) write the facts of 11.4 into the right run log; the reader returns duration, warnings and verify results. A log without such lines (older 2.0 runs, a hand-edited or truncated log) yields "unknown" and never an error. | 11.4, BK-1, BK-2, BK-8 |
-| Progress | A recording UI checks per workflow: phases in the order of BR-2, `Index` from 1 to `Count`, `Done` never decreasing within a step, a final report per step. | 11.7, BR-2, RW-7 |
-| Reload | A valid file replaces the configuration; an invalid file keeps the previous one and returns the error; Reload during an operation is refused. `reminder_days` bounds and default. | 11.6, ST-2, decision 2 |
-| Config keys | An unknown key, top level and in a block, fails with its name and line; every key of `Config` and every key of `config-SAMPLE.yaml` is known, and every key with a default can be reported missing. `MissingKeys` for an empty block, a partial block and a minimal file. A retired key loads, is listed in `RetiredKeys` with its line, and the keys after it are read; next to an unknown key, the error names only the unknown one. `Update` on the minimal file, a partial block, a CRLF file and a file without a final newline: the result loads, lists nothing missing, has the same effective configuration, keeps every original line, and the copy equals the old file; on a retired key with its comment block, a list value, CRLF, at the end without a final newline, and two at the end: the result is the file without them; a flow-style file is refused and left unchanged. The dialog's text for missing, retired and both, and the messages after an update. | 11.6, ST-10, decisions 9, 13 |
-| YubiKey diagnosis and test | `yubikey.Diagnose` with injected HID enumeration, attributes and registry: FIDO found by usage page also without `MI_xx`, no Yubico device, two YubiKeys, an interface that can't be opened, WebAuthn missing and too old. `keycheck` with fakes for the WebAuthn calls: Match when the current key set has a YubiKey slot, Capability without, cancel and other HRESULTs, the secret zeroed in every path, the trace captured and the debug output reset afterwards. | YK-3 to YK-7, YK-9 |
-| Unchanged workflows | The workflow and e2e tests pass without the window. | 17.1 (criterion 6) |
-
-### 16.3 GUI logic without windows (Go tests)
-
-| Area | Tests | Covers |
-|---|---|---|
-| Create backup view | Every hero variant of figure 5.3 plus Protected and Running, from fixtures: title, sub line, icon, primary and secondary action, "Back up now…" or, when the check blocks a backup, the fix actions in its place (OV-2). The page title; the Folders card (dates, next type, the note on a failed or cancelled backup), the backup directory and Keys cards per fixture. | OV-1 to OV-7 |
-| Operation state machine | Every transition of section 4: cancel in the plan, in each credential dialog, during the run and during cleanup; close during a question and during a run; session end; a workflow error in each phase. After each path: exactly one worker ran, no question is left unanswered, the right result card is shown, "Back up now…" is enabled again. | 4, 6.4, 12.4, BR-6, BR-7 |
-| Backup plan view | The button matrix of BP-4 (differential planned or not, keys reused or new, blocking issues present or not), the Unlock line for every authentication mode with and without a recovery code, the Afterwards line with and without removals. | BP-1 to BP-6 |
-| Restore backup view | Grouping per run, newest first; status per set for every fixture; folder filter including folders that are no longer configured; which actions are available for a run, a set, a set with a missing full and an incomplete set. | BK-1 to BK-9 |
-| Restore backup window | Preselection from a run and from a set, Start enablement (no folder checked; an existing target folder; a space warning, which doesn't block), the heading, Check column and issue lines, checks debounced with a fake timer, stale check results dropped. | RW-1 to RW-6b |
-| YubiKey view | Sidebar visibility for each `authentication_mode` with and without YubiKey key sets in the backup directory, and the switch to Settings when it disappears. Every hero variant of figure 10.4 from a diagnosis and a test result; the Checks lines; when the guide is expanded; actions disabled while a test or an operation runs; results cleared on a device change, Reload and new keys; the technical details contain no secret, salt or credential ID. | YK-1 to YK-10 |
-| Speed | Synthetic progress sequences: the rate over the last 5 seconds, a new folder starts a new rate, bytes going back start over. | BR-3 |
-| Formatting | Relative dates across midnight, weekdays and years with an injected clock; binary sizes with one decimal below 10; set names in text ("Documents, differential 3 of 27 Sep"). | 3.6 |
-| Strings | All user-visible strings from the string table: no "!", no "successfully", no "please"; buttons start with a verb; "…" on buttons that open a dialog; format verbs match their arguments. | 3.6 |
-| Access keys and names | Per page and dialog: access keys are unique, and every interactive control has an accessible name. (This test once found a real defect: a hidden page's access key started a backup.) | 15 |
-| Layout | Every page and dialog at its minimum and default size at 96, 120, 144 and 192 dpi: no control overlaps another or leaves the client area, and every text fits its measured width. | 3.2, 15 |
-| Bridge and secrets | The bridge tests (questions answered exactly once, cancellation, output order, progress coalescing, plan messages) and secret tests (buffers zeroed). | 12.2, 13 |
-
-### 16.4 Window automation (`scripts/gui-test`)
-
-The PowerShell scripts drive the real window. They find controls by `AutomationId` (15), not by text.
-
-| Script | Purpose |
-|---|---|
-| `New-TestCondition.ps1` | Turns a backup directory made by the smoke test into one of the conditions of 3.5 and 11.8 by moving, truncating and adding files, e.g. `-Condition BaseMissing`. The condition names are those of the Go fixtures (`internal/testutil/scenario`). `Overdue` has no script variant (a header date can't be faked); the checklist uses a backup from the day before. |
-| `Check-States.ps1` | For each condition: start RestoreSafe, wait for the status, read the hero's accessible name and primary action, compare them with the expected values, save a screenshot. |
-| `Smoke-BackupRestore.ps1` | Back up through the Create backup window, restore one folder of the newest run through the Restore backup window, verify the run; compare the restored files with the sources. Optionally a screenshot of every step, for the visual review against 3.3 and the wireframes (16.5). |
-| `Check-Interactions.ps1` | On the smoke test's backups: **Full backup instead** and **Back to plan** switch every folder's type (BP-4), Cancel in the plan writes no backup file (BP-6), a wrong password shows the attempts left and the right one continues (CR-1), **Reload** after a valid and after an invalid change of `config.yaml`, and **Back up now…** after both without Reload (ST-2). |
-| `README-Screenshots.ps1` | The five screenshots of the README: the backup while it runs, the Create backup window, the Create backup page, the Restore backup page and the Restore backup window. |
-| `Accessibility.ps1` | Role, name, `AutomationId` and access key of every control on every page and dialog. |
-
-They run on every release candidate at 100% and 150% scaling.
-
-### 16.5 Manual tests
-
-[GUIDE-gui-test.md](GUIDE-gui-test.md) holds what automation can't judge: YubiKey prompts with real keys (including the YubiKey page with the registered key, an unregistered key, a key without a PIN, a FIDO-only Security Key, and the findings of YK-11 again with new firmware or a new Windows build), listening with Narrator, high contrast, moving between monitors, pulling a USB drive or network cable during an operation, logging off during a backup, the visual review of the screenshots against 3.3 and the wireframes, and a short usability session (16.6). It is a guide of what to test, not a record of results.
-
-### 16.6 Usability session
-
-Before a major release or a redesign of the window, give one person who hasn't seen the window a test configuration and these tasks, without further help, and write down where they hesitate or go wrong:
-
-1. "Are your folders protected? How do you know?"
-2. "Back up now. What kind of backup will Documents get, and why?"
-3. "Get your Documents folder back as it was last Sunday, into D:\Restore."
-4. "One file you need is in Pictures. Get it back." (Expected: restore the folder to a new place, then copy the file. The note in the Restore backup window should get them there.)
-5. "Something is wrong with your backups (condition BaseMissing). What is it and what should you do?"
-
-A task that fails or needs help is a defect in the UI or its texts, not in the user.
-
-### 16.7 Release gate
-
-A release that changes the window ships only when:
-
-- `go test ./...` passes, including `internal/architecture` and `internal/e2e`;
-- `Check-States.ps1`, `Smoke-BackupRestore.ps1` and `Check-Interactions.ps1` pass at 100% and 150%;
-- every row of the checklist is tested by hand, or accepted with a reason;
-- the usability session, when one is due (16.6), found no task that failed.
-
-## 17. Acceptance criteria
-
-### 17.1 Acceptance criteria
-
-1. All wireframes in this document are implemented with the described states, texts and behaviors.
-2. The hero shows the correct state for every trigger in 3.5, and each Warning and Error variant offers its fix action.
-3. A user can back up, see the planned type and reason per folder and what retention removes, force a full backup, create new keys, watch progress, cancel, and read the result and log without opening a file.
-4. A user can restore one folder of a differential run to a new folder using only the Restore backup window; nothing is written before **Start**, and a checksum mismatch is reported as "Restore incomplete".
-5. A user can verify a run or a set and see the result in the backups list.
-6. The window doesn't change what the workflows do ([SPEC-core.md](SPEC-core.md)); the e2e tests drive the workflows without it and pass.
-7. All interactions work with keyboard only. Narrator announces the sidebar, hero, lists, buttons, progress and credential fields.
-8. The UI stays responsive during every operation and while the backup directory is unreachable.
-9. No user-visible string shows raw OS or workflow text outside "Show details" and the log.
-10. The release gate of 16.7 is met.
-11. A user with a YubiKey mode can see on the YubiKey page whether Windows and the connected YubiKey are ready, find out with one test whether it opens the current backups, and set up a new YubiKey with the guide, without another tool.
+(Section 17, the acceptance criteria of the redesign, was met with 2.0.0 and is gone; the number isn't reused.)
 
 ## 18. Decisions
 
@@ -1406,11 +1039,11 @@ A release that changes the window ships only when:
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | Editing the configuration in the app | 2.0.0: read-only with **Edit config.yaml** and **Reload** instead of a restart. Later (moved out of 2.1.0 on 2026-10-18): editing in the app; it needs a YAML writer that keeps the comments of `config.yaml`, validation per field, and a Save / Discard flow. The Settings cards are laid out so their values can become controls. |
+| 1 | Editing the configuration in the app | 2.0.0: read-only with **Edit config.yaml** and **Reload** instead of a restart; since SF-18 (2026-12-19) without Reload: the file is read again when the user returns to the window. Later (moved out of 2.1.0 on 2026-10-18): editing in the app; it needs a YAML writer that keeps the comments of `config.yaml`, validation per field, and a Save / Discard flow. The Settings cards are laid out so their values can become controls. |
 | 2 | Backup reminder | New configuration key `reminder_days` (default 7, 0 = off), added to `config-SAMPLE.yaml`, the config validation and the README's option table. The hero turns amber when the newest complete backup is older. It's only evaluated while RestoreSafe is open; there is no background check (1). |
 | 3 | Verification history | Verify results are written as structured lines into the run's log (11.4), so "Verified <time>" and "Damaged" survive a restart and disappear with the run. |
-| 4 | Dark mode | Revised 2026-12-04: not planned, light only (SPEC-modernization.md, C2). RestoreSafe is opened now and then for a backup, restore or verification, not looked at for hours, so a light window in a dark Windows costs little. Win32 common controls have no supported dark mode: it would take custom drawing of check boxes, links and the progress bar, own dialogs instead of every `TaskDialog` (none has a dark mode), including the password and recovery-code prompts, and undocumented `uxtheme.dll` exports for menus and scroll bars, which a Windows update can break: a regression risk in security-critical dialogs for a cosmetic gain. High contrast stays supported. |
-| 5 | Deleting backups in the app | Not offered. Retention removes chains safely after each backup; manual deletion stays in Explorer, and the health check reports what it breaks. |
+| 4 | Dark mode | Revised 2026-12-04: not planned, light only. RestoreSafe is opened now and then for a backup, restore or verification, not looked at for hours, so a light window in a dark Windows costs little. Win32 common controls have no supported dark mode: it would take custom drawing of check boxes, links and the progress bar, own dialogs instead of every `TaskDialog` (none has a dark mode), including the password and recovery-code prompts, and undocumented `uxtheme.dll` exports for menus and scroll bars, which a Windows update can break: a regression risk in security-critical dialogs for a cosmetic gain. High contrast stays supported. No Mica either: the client area is painted opaque with GDI, so it would show only in the title bar. |
+| 5 | Deleting backups in the app | Revised 2026-12-18 (SF-17): offered on Restore backup, one run at a time (BK-10, core spec 9.1). In Explorer nothing says which full backup a differential needs; the window names everything that goes, a full backup with its differentials. The confirmation is the chain ID typed in, not a checkbox or the same word each time, which would become a habit. No password: whoever can write to the backup directory can delete the files anyway. No stronger warning for the last backup of a folder (confirmed by the owner 2026-12-19, after the tests): whoever types the whole chain ID, which can't be pasted, knows what they delete. |
 | 6 | Single-file restore | Not offered (core spec 13.5). It needs the manifest, which is encrypted, so browsing would require unlocking first. |
 | 7 | Damaged backups | A damaged backup can't be restored beyond the first mismatch (core spec 7.7). Recovery mode (core spec 13.6) isn't offered. |
 | 8 | (retired) | The target release of the redesign; it shipped with 2.0.0. The number isn't reused. |
@@ -1418,13 +1051,13 @@ A release that changes the window ships only when:
 | 10 | YubiKey diagnostics in the app (decided 2026-10-14) | `cmd/yubidiag` is removed; its checks become the YubiKey page (10.2). A separate console tool that isn't part of the release doesn't reach the users who have the problems, and it duplicated code the app already has. The page sits at the bottom of the sidebar and only while YubiKeys are in use, so password-only users never see it. A page, not a dialog, because it updates live when a key is plugged in and holds the setup guide. Its live test checks the current keys instead of registering a throwaway credential, because that answers the user's real question without a password. Windows asks for a PIN when a fresh YubiKey has none, and changes it in Windows Settings, which is built in and needs no administrator rights, so a fresh YubiKey needs no other software; Yubico Authenticator appears only in a footnote, for a YubiKey whose FIDO2 function was turned off. |
 | 11 | No spare YubiKey (decided 2026-10-16) | A key set has one YubiKey; `yubikey_spare` is gone. Few users have two YubiKeys, and the recovery code covers a lost or broken one, so RestoreSafe creates a recovery code with every YubiKey key set, whatever `recovery_code` says. The spare cost a second registration with a swap step, a shared salt, an unlock request over several credentials and a line on the YubiKey page, and couldn't be tested on hardware with one key. Format 2 is unchanged; the reader accepts exactly one YubiKey slot (core spec 4.4). A configuration file that still has `yubikey_spare` loads; the setting is ignored and the dialog of ST-10 offers to remove it (11.6, decision 13). |
 | 12 | One YubiKey for a backup (decided 2026-10-16) | With two or more YubiKeys connected, no backup starts: the health check reports `YUBIKEYS_CONNECTED` as an error (a scope of its own that blocks backups only, so Back up now is disabled and the hero says why), and the backup preflight blocks with the same issue before any prompt (`yubikey.CountConnected`, `yubikey.SeveralError`). New keys would register the YubiKey the user touches, and nothing would say which one; existing keys would work with either, but the rule stays simple. Restore and verify are not blocked: only the registered YubiKey can answer there, so nothing can be confused. The YubiKey page shows it in red on Connected (YK-4). |
-| 13 | An out-of-date config.yaml is asked about at start (decided 2026-10-17) | A setting RestoreSafe no longer has (`config.retiredKeys`) no longer blocks the start: it is ignored, because a key goes on that list only when ignoring it is harmless (a renamed setting would need its value carried over instead). Retired and missing settings are named in one dialog at start and after each Reload, with **Update config.yaml** and **Not now** (ST-10); it comes back until the file is up to date, so a file left as it is stays visible without stopping anyone. The card on the Settings page that did this before is gone: it was found only by those who opened that page. The file is still written only on request (decision 9). Unknown keys and invalid values still block the start, with the key and its line. |
+| 13 | An out-of-date config.yaml is asked about at start (decided 2026-10-17) | A setting RestoreSafe no longer has (`config.retiredKeys`) no longer blocks the start: it is ignored, because a key goes on that list only when ignoring it is harmless (a renamed setting would need its value carried over instead). Retired and missing settings are named in one dialog at start and after each reading again, with **Update config.yaml** and **Not now** (ST-10); it comes back until the file is up to date, so a file left as it is stays visible without stopping anyone. The card on the Settings page that did this before is gone: it was found only by those who opened that page. The file is still written only on request (decision 9). Unknown keys and invalid values still block the start, with the key and its line. |
 
 ### 18.2 Foundations (decided 2026-09-26)
 
 | # | Decision | Rationale |
 |---|---|---|
-| G1 | Native Win32 controls through `golang.org/x/sys/windows`, with a small in-house wrapper. No GUI framework, no WebView. | No new dependency, pure Go, instant start, low memory. Secrets can be read from controls into buffers that are zeroed (13); a WebView keeps them as immutable JavaScript strings in another process. WinUI 3 was reviewed on 2026-12-04 and rejected (SPEC-modernization.md, C1). |
+| G1 | Native Win32 controls through `golang.org/x/sys/windows`, with a small in-house wrapper. No GUI framework, no WebView. | No new dependency, pure Go, instant start, low memory. Secrets can be read from controls into buffers that are zeroed (13); a WebView keeps them as immutable JavaScript strings in another process. WinUI 3 was reviewed on 2026-12-04 and rejected: Win32 isn't being retired (WinUI 3 apps run on it themselves), WinUI 3 supports only C# and C++, and a switch would mean a second language and toolchain, an interop layer to the Go core, the Windows App SDK runtime in the download, and secrets in strings of another runtime. |
 | G2 | The GUI implements `interact.UI`; the workflows report their result through `ShowResult`. | The workflows keep their tests; the e2e tests drive them through `interacttest.Script`. |
 | G4 | The worker blocks on each question; the bridge posts it to the UI thread and waits for the answer. | Matches the synchronous `interact.UI` contract; the UI thread never blocks on the worker. |
 | G5 | Progress is coalesced: at most one pending progress message. | The window stays responsive regardless of how often progress arrives. |

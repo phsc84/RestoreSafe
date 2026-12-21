@@ -5,6 +5,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -96,6 +98,23 @@ func TestDifferentialDetectsChanges(t *testing.T) {
 	}
 }
 
+// The progress of a differential counts the files it reads, not those
+// unchanged since the full backup (GUI spec BR-3).
+func TestDifferentialProgressLeavesOutUnchangedFiles(t *testing.T) {
+	t.Parallel()
+
+	src := t.TempDir()
+	mustWrite(t, filepath.Join(src, "same.bin"), bytes.Repeat([]byte{1}, 3000))
+	base, _ := build(t, src)
+	mustWrite(t, filepath.Join(src, "new.txt"), []byte("new"))
+
+	var progress atomic.Int64
+	buildDiff(t, BuildOptions{SourceDir: src, Base: base, Progress: &progress})
+	if got := progress.Load(); got != 3 {
+		t.Fatalf("progress = %d, want the 3 bytes of new.txt", got)
+	}
+}
+
 func TestDifferentialKeepsOlderVersionOfLockedChangedFile(t *testing.T) {
 	t.Parallel()
 
@@ -129,5 +148,68 @@ func TestDifferentialKeepsOlderVersionOfLockedChangedFile(t *testing.T) {
 	}
 	if len(stale) != 1 || stats.Stale != 1 || stats.Skipped != 1 || m.Footer.Stale != 1 {
 		t.Fatalf("unexpected report: stale=%v stats=%+v footer=%+v", stale, stats, m.Footer)
+	}
+}
+
+// Core spec D6 (SF-8): on FAT and exFAT, without a change time (0), a file
+// whose creation time or attributes changed is stored again.
+func TestUnchangedComparesCreationTimeAndAttributes(t *testing.T) {
+	t.Parallel()
+
+	base := &manifest.Entry{Size: 10, ModTime: 1000, ChangeTime: 0, CreationTime: 500, Attributes: 0}
+	same := basicInfo{ModTime: 1000, ChangeTime: 0, CreationTime: 500, Attributes: 0}
+	if !unchanged(base, 10, same) {
+		t.Fatal("equal metadata must count as unchanged")
+	}
+	hidden := same
+	hidden.Attributes = manifest.AttrHidden
+	readOnly := same
+	readOnly.Attributes = manifest.AttrReadOnly
+	created := same
+	created.CreationTime = 600
+	for name, meta := range map[string]basicInfo{"hidden": hidden, "read-only": readOnly, "creation time": created} {
+		if unchanged(base, 10, meta) {
+			t.Errorf("%s changed: must be stored again", name)
+		}
+	}
+}
+
+// Core spec 7.5 step 1 (SF-9): every file a differential takes from its
+// full backup must be there, as it is in the target, before anything is
+// written.
+func TestCheckBaseReferencesFindsABrokenReference(t *testing.T) {
+	t.Parallel()
+
+	off := int64(0)
+	baseFile := manifest.Entry{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa", Offset: &off}
+	base := &manifest.Manifest{Entries: []manifest.Entry{{Path: "dir", Type: manifest.TypeDir}, baseFile}}
+	ref := manifest.Entry{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa", Origin: manifest.OriginFull}
+	own := manifest.Entry{Path: "b.txt", Type: manifest.TypeFile, Size: 1, Hash: "bb", Origin: manifest.OriginDiff, Offset: &off}
+	stale := ref
+	stale.Stale = true
+
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{ref, own}}, base); err != nil {
+		t.Fatalf("a sound reference: %v", err)
+	}
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{stale}}, base); err != nil {
+		t.Fatalf("a stale file refers to the full backup too: %v", err)
+	}
+	for name, mutate := range map[string]func(e *manifest.Entry){
+		"missing":        func(e *manifest.Entry) { e.Path = "other.txt" },
+		"another size":   func(e *manifest.Entry) { e.Size = 4 },
+		"another hash":   func(e *manifest.Entry) { e.Hash = "ab" },
+		"a folder there": func(e *manifest.Entry) { e.Path = "dir" },
+	} {
+		target := ref
+		mutate(&target)
+		err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{target}}, base)
+		if err == nil || !strings.Contains(err.Error(), target.Path) {
+			t.Errorf("%s: expected an error naming %s, got %v", name, target.Path, err)
+		}
+	}
+	noContent := *base
+	noContent.Entries = []manifest.Entry{{Path: "a.txt", Type: manifest.TypeFile, Size: 3, Hash: "aa"}}
+	if err := CheckBaseReferences(&manifest.Manifest{Entries: []manifest.Entry{ref}}, &noContent); err == nil {
+		t.Error("a base entry without content in the full backup's data must be refused")
 	}
 }

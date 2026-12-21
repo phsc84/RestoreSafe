@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"regexp"
@@ -63,6 +64,13 @@ type Header struct {
 	ChunkSize          uint32 `json:"chunk_size"`
 	Compression        string `json:"compression"`
 	KeySet             KeySet `json:"key_set"`
+}
+
+// FactNonce returns the first 16 hex digits of the set's nonce, which the
+// set and verify facts of a log carry: a fact with a nonce belongs to this
+// set only, not to a later set with the same name (GUI spec 11.4).
+func (h *Header) FactNonce() string {
+	return hex.EncodeToString(h.SetNonce[:min(8, len(h.SetNonce))])
 }
 
 // IsDiff reports whether the header describes a differential backup.

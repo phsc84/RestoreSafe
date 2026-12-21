@@ -2,7 +2,7 @@
 
 |          |                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------- |
-| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 8. Implemented in RestoreSafe 2.2.0 (2026-12-12, not released yet); MountSafe 1.0 implements it. Earlier drafts (0.1–0.7): git history. |
+| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 8. Implemented in RestoreSafe 2.2.0 (released 2026-12-13); MountSafe 1.0 implements it. Earlier drafts (0.1–0.7): git history. |
 | Applies  | RestoreSafe (key sets, RestoreSafe SPEC-core 4.4) and MountSafe (vault header, MountSafe SPEC-core 5.1) |
 | Origin   | Review of SPEC-refactoring 5.4, refactoring round after 2.1.0                                      |
 | Sources  | RFC 9106 sections 4 and 7; OWASP Password Storage Cheat Sheet                                       |
@@ -177,7 +177,7 @@ The format does not change: the slot's `kdf` object already carries `time`, `mem
 
 ### 5.3 Code
 
-- `cryptox`: two sets of bounds, `Enroll…` and `Read…`, replacing `MinArgon…`/`MaxArgon…`; `ValidateArgon2Params` takes which set applies. `DefaultArgon2Params` = 4 GiB, t=2, p=4.
+- `cryptox`: two sets of bounds: the read limits keep the names `MinArgon…`/`MaxArgon…`, the enrollment limits are `EnrollMinArgon…`/`EnrollMaxArgon…`; `ValidateArgon2Params` takes which set applies. `DefaultArgon2Params` = 4 GiB, t=2, p=4.
 - Package config validates the argon2 values against the read set (outside: `ARGON2_OUT_OF_RANGE`) and compares them with the enrollment set (outside: `ARGON2_BELOW_RECOMMENDED`); it neither caps nor rejects (5.1).
 - A memory check (4.4) in `fsx`, as in MountSafe (MountSafe SPEC-core, package table), called by unlock and enrollment.
 

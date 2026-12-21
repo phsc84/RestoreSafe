@@ -263,3 +263,14 @@ func TestSetDayWithoutHeader(t *testing.T) {
 		t.Fatalf("day %q", got)
 	}
 }
+
+// Core spec 6.4.2 (SF-7): how a folder overlaps another is information in
+// its row, not a warning.
+func TestPlanRowNotesAnOverlap(t *testing.T) {
+	t.Parallel()
+	f := interact.FolderPlan{Name: "Photos", Path: `D:\Docs\Photos`, Reason: "no complete full backup found", Note: `it lies inside D:\Docs and is backed up there too`}
+	row := planRow(f, time.Now())
+	if !strings.Contains(row.Why, `It lies inside D:\Docs and is backed up there too`) || row.Tone == ToneWarning {
+		t.Fatalf("row %+v", row)
+	}
+}

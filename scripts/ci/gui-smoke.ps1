@@ -7,8 +7,8 @@
 # .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke [-Binary C:\...\RestoreSafe.exe] [-ShotNames stable]
 #
 # -Binary runs a given binary instead of building one (the visual A/B job runs
-# build A and B through the same scripts, SPEC-gui-automation V.1);
-# -ShotNames stable names the smoke test's shots by step (VC-5).
+# build A and B through the same scripts, SPEC-test 6);
+# -ShotNames stable names the smoke test's shots by step.
 #
 # Exit code 0 when all three pass; screenshots are in $Work\shots and
 # $Work\states.

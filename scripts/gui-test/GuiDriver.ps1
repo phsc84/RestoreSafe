@@ -91,6 +91,7 @@ $Ids = [ordered]@{
   BackupsList      = 602
   BackupsRestore   = 603
   BackupsVerify    = 604
+  BackupsDelete    = 611
   RestoreStart     = 701
   RestoreCancel    = 702
   RestoreList      = 703
@@ -99,7 +100,6 @@ $Ids = [ordered]@{
   RestoreBackupDir = 706
   RestoreDetails   = 707
   SettingsEdit     = 801
-  SettingsReload   = 802
   SettingsOpen     = 803
   SettingsMore     = 804
 }
@@ -128,6 +128,15 @@ function Find-Control($parent, [string]$name, [switch]$Enabled) {
 # including the & of its access key. Prefer Find-Control.
 function Find-Button($parent, [string]$text) {
   [U]::Children($parent) | Where-Object { [U]::Class($_) -eq "Button" -and [U]::Text($_) -eq $text -and [U]::IsWindowVisible($_) -and [U]::IsWindowEnabled($_) } | Select-Object -First 1
+}
+
+# Return-To tells the main window that the user came back to it from
+# another application (WM_ACTIVATEAPP, as Windows sends it), without taking
+# the foreground, which Windows refuses a script: the window reads a changed
+# config.yaml and checks the backups again (GUI spec OV-8, ST-2).
+function Return-To($main) {
+  [U]::PostMessage($main, 0x001C, [IntPtr]1, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 300
 }
 
 # Click posts BM_CLICK, so it also works when the click opens a modal dialog.
@@ -289,7 +298,7 @@ function Test-Overlaps([IntPtr]$parent, [string]$where) {
 }
 
 # Save-StableShot saves a shot as Save-Shot does, once the window has
-# finished painting (SPEC-gui-automation V.3): the mouse is parked in the
+# finished painting (SPEC-test 6): the mouse is parked in the
 # screen's corner, so no control shows its hover state; focus outlines and
 # access-key underlines are hidden and the frame is drawn inactive, as
 # both depend on timing and on keys pressed before (R2); the window and its

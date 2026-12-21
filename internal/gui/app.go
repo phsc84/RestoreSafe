@@ -59,10 +59,6 @@ const (
 	appIconIDFallback = 1
 )
 
-// recheckAfter is how old a snapshot may get before activating the window
-// checks again (GUI spec OV-8).
-const recheckAfter = 5 * time.Minute
-
 // app is the main window. There is one per process; the window procedure
 // reaches it through the registry of windows (registry.go).
 type app struct {
@@ -376,10 +372,7 @@ func (a *app) message(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) uintp
 		return win32.DefWindowProc(hwnd, msg, wparam, lparam)
 	case win32.WM_ACTIVATEAPP:
 		if wparam != 0 {
-			a.followConfig()
-		}
-		if wparam != 0 && a.run == nil && a.snapshot != nil && time.Since(a.snapshot.Checked) > recheckAfter {
-			a.startCheck()
+			a.returned()
 		}
 		return 0
 	case win32.WM_COMMAND:

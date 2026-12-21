@@ -148,7 +148,9 @@ func TestEnrollKeySetRequiresConnectedYubiKey(t *testing.T) {
 }
 
 func TestObtainKeysReusesExistingKeySet(t *testing.T) {
-	ks, master := testutil.NewPasswordKeySet(t, []byte("pw"))
+	env := newRetentionEnv(t)
+	source := env.writeFull(t, "Docs", "AAA001", "2026-09-01")
+	ks, master := env.ks, env.master
 	prev := unlockKeySetFn
 	t.Cleanup(func() { unlockKeySetFn = prev })
 	unlockKeySetFn = func(_ interact.UI, got *container.KeySet, opts unlock.Options, _ *logging.Logger) ([]byte, error) {
@@ -158,8 +160,63 @@ func TestObtainKeysReusesExistingKeySet(t *testing.T) {
 		return append([]byte(nil), master...), nil
 	}
 
-	gotKS, gotMaster, err := obtainKeys(&interacttest.Script{}, &config.Config{}, plan.Keys{Existing: ks}, nil)
+	gotKS, gotMaster, err := obtainKeys(&interacttest.Script{}, &config.Config{}, env.dir, plan.Keys{Existing: ks, Source: source}, nil)
 	if err != nil || gotKS.ID != ks.ID || !bytes.Equal(gotMaster, master) {
 		t.Fatalf("existing keys not reused: %v", err)
+	}
+}
+
+// Core spec 6.3 step 4: the recovery slot is proved with the code read from
+// the text the user saw, so a fault between the code and its display stops
+// the enrollment before any backup is written (SF-3).
+func TestEnrollKeySetProvesTheRecoveryCodeAsShown(t *testing.T) {
+	other, _ := recovery.Generate()
+	for name, display := range map[string]func(recovery.Code) []byte{
+		"one character differs": func(c recovery.Code) []byte {
+			d := c.Display()
+			if d[0] == 'A' {
+				d[0] = 'B'
+			} else {
+				d[0] = 'A'
+			}
+			return d
+		},
+		"another valid code": func(recovery.Code) []byte { return other.Display() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+			stubEnrollment(t, s)
+			prev := displayRecoveryCodeFn
+			t.Cleanup(func() { displayRecoveryCodeFn = prev })
+			displayRecoveryCodeFn = display
+			cfg := &config.Config{AuthenticationMode: config.AuthModePassword, RecoveryCode: true, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
+
+			ks, master, out, err := enroll(t, s, cfg)
+			if !errors.Is(err, errShownCodeDoesntUnlock) || ks != nil || master != nil {
+				t.Fatalf("expected the enrollment to stop, got %v\n%s", err, out)
+			}
+			testutil.CheckMessage(t, err)
+			if len(s.ui.RecoveryCodes) != 1 || s.ui.RecoveryCodes[0] == s.code {
+				t.Fatalf("the faulty display wasn't shown: %q", s.ui.RecoveryCodes)
+			}
+		})
+	}
+}
+
+func TestEnrollKeySetAcceptsTheRecoveryCodeAsShown(t *testing.T) {
+	s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+	stubEnrollment(t, s)
+	cfg := &config.Config{AuthenticationMode: config.AuthModePassword, RecoveryCode: true, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
+
+	ks, master, out, err := enroll(t, s, cfg)
+	if err != nil {
+		t.Fatalf("enrollKeySet: %v\n%s", err, out)
+	}
+	code, err := recovery.Parse([]byte(s.ui.RecoveryCodes[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ks.Unlock(1, code.Secret()); err != nil || !bytes.Equal(got, master) {
+		t.Fatalf("the code as shown doesn't unlock: %v", err)
 	}
 }

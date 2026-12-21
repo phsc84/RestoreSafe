@@ -100,6 +100,12 @@ func setTimes(path string, creation, modTime int64) error {
 		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
 	defer windows.CloseHandle(h) //nolint:errcheck
+	return setHandleTimes(h, path, creation, modTime)
+}
+
+// setHandleTimes sets creation and last-write time through h, an open handle
+// of path with the right to write attributes; path names it in the error.
+func setHandleTimes(h windows.Handle, path string, creation, modTime int64) error {
 	var ctime, wtime *windows.Filetime
 	if creation != 0 {
 		ft := unixNanoToFiletime(creation)

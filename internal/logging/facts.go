@@ -11,12 +11,17 @@ import (
 // log file as one line (never to the user's output), so the results of a
 // backup run stay with its backup sets and are deleted with them.
 type Fact struct {
-	// Kind is FactBackup, FactSet, FactVerify, FactCleanup or FactRestore.
+	// Kind is FactBackup, FactSet, FactVerify, FactCleanup, FactRestore or
+	// FactDelete.
 	Kind string `json:"kind"`
 	// Result is ResultOK, ResultWarnings, ResultFailed or ResultCancelled.
 	Result string `json:"result"`
 	// Set is the backup set a set, verify or restore fact is about.
 	Set string `json:"set,omitempty"`
+	// Nonce is the first 16 hex digits of the set nonce of Set (set and
+	// verify facts since 2.3): a set that a later one replaced under the same
+	// name keeps its facts to itself. Logs of 2.2 and earlier have none.
+	Nonce string `json:"nonce,omitempty"`
 	// Warnings counts the warnings of a backup run.
 	Warnings int `json:"warnings,omitempty"`
 	// Skipped counts the files a backup set misses because they could not
@@ -32,13 +37,17 @@ type Fact struct {
 	// restore (core spec 5.2.1): left out of a backup set, or not created
 	// by a restore of a set made before 2.2.
 	BadNames int `json:"bad_names,omitempty"`
+	// NoMetadata counts the files and folders a restore wrote and checked,
+	// but whose times or attributes the destination refused (core spec 7.2;
+	// since 2.3).
+	NoMetadata int `json:"no_metadata,omitempty"`
 	// Kept is the folder of a restore that completed but couldn't be renamed
 	// from its "(incomplete)" name (core spec 7.2.1).
 	Kept string `json:"kept,omitempty"`
 	// Bytes is what a backup set takes in the backup directory, or what a
-	// cleanup removed.
+	// cleanup or a deletion removed.
 	Bytes int64 `json:"bytes,omitempty"`
-	// Removed counts the backup sets a cleanup removed.
+	// Removed counts the backup sets a cleanup or a deletion removed.
 	Removed int `json:"removed,omitempty"`
 	// Seconds is the duration of a backup run, rounded up to whole seconds.
 	Seconds int64 `json:"seconds,omitempty"`
@@ -55,6 +64,7 @@ const (
 	FactSet     = "set"
 	FactCleanup = "cleanup"
 	FactRestore = "restore"
+	FactDelete  = "delete"
 
 	ResultOK        = "ok"
 	ResultWarnings  = "warnings"
@@ -85,6 +95,9 @@ type RunFacts struct {
 	// Restored holds what a restore found per backup set name: the files
 	// the set lacks or holds in an older version.
 	Restored map[string]Fact
+	// Delete is the newest deletion by hand of the log's sets (core spec
+	// 9.1), nil when there was none.
+	Delete *Fact
 }
 
 // Unread counts the files a backup set could not read when it was made:
@@ -119,6 +132,8 @@ func ReadFacts(path string) (RunFacts, error) {
 			}
 		case FactCleanup:
 			facts.Cleanup = &fact
+		case FactDelete:
+			facts.Delete = &fact
 		case FactVerify:
 			if fact.Set != "" {
 				facts.Verify[fact.Set] = fact

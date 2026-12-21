@@ -36,6 +36,9 @@ type TableCell struct {
 	Text  string
 	Tone  Tone
 	Badge *Badge
+	// Path marks Text as a path: what comes before the folder's name is in
+	// the secondary tone and shortened first (GUI spec OV-3).
+	Path bool
 }
 
 // Signature identifies the table's columns: a table whose signature

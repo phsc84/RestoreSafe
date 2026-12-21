@@ -85,7 +85,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 
 ### Usability
 - Portable, standalone `.exe` - no runtime dependencies
-- Windows application: a Create backup page that shows at a glance whether your folders are protected and what to do if not, a Create backup window with the plan before every backup, progress with speed, Cancel at any time, a Restore backup page with every run, its log, restore and verification, a Settings page with Reload, and a YubiKey page that checks and tests your YubiKey without any other tool
+- Windows application: a Create backup page that shows at a glance whether your folders are protected and what to do if not, a Create backup window with the plan before every backup, progress with speed, Cancel at any time, a Restore backup page with every run, its log, restore, verification and deletion, a Settings page that follows config.yaml, and a YubiKey page that checks and tests your YubiKey without any other tool
 - Operable by keyboard (access keys, Enter, Esc) and readable by screen readers
 - Custom config path via `-config` argument
 - One password entry and at most one YubiKey touch per backup run
@@ -110,7 +110,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    Optional, for checking that the download is unchanged: download `SHA256SUMS.txt` of the same release into the same folder as the ZIP and run this in PowerShell there (it prints `True`):
 
    ```powershell
-   (Get-FileHash .\RestoreSafe-2.2.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+   (Get-FileHash .\RestoreSafe-2.3.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
    ```
 2. Rename `config-SAMPLE.yaml` to `config.yaml`.
 
@@ -120,7 +120,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    "C:\Tools\RestoreSafe\RestoreSafe.exe" -config="D:\Configs\home-backup.yaml"
    ```
 
-   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window; **Reload** on the Settings page reads the file at once.
+   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window.
 3. In `config.yaml` edit at least parameters `source_directories` and `backup_directory`.
 
    For any other parameters you may keep the default values or adjust them according to your needs. Every parameter is explained in `config-SAMPLE.yaml`.
@@ -177,10 +177,10 @@ Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar,
 
 - **Create backup** - whether your folders are protected, and **Back up now…**. The status at the top is green when every folder has a recent complete backup, amber for a warning (e.g. your last backup is older than `reminder_days`), and red for an error (e.g. the backup directory is not reachable); it names the problem and offers the action that fixes it. Below: your folders with the date of their newest backup and the type of the next one (and a note when the last backup failed or was cancelled); the backup directory and its free space; and your keys.
 - **Restore backup** - every backup run with its backup sets and a **Show log** link, and **Restore…** and **Verify…** for the selected run. Clicking a run or any of its folders selects the run; to act on a single folder, choose it in the folder filter at the top.
-- **Settings** - what `config.yaml` says, in words; **Edit config.yaml** and **Reload**.
+- **Settings** - what `config.yaml` says, in words, and **Edit config.yaml**.
 - **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
-RestoreSafe checks your backups when it starts, after every operation, with **Refresh** (on Create backup and Restore backup; it also reads `config.yaml` again), and when you return to it after five minutes or after changing `config.yaml`.
+RestoreSafe checks your backups when it starts, after every operation, and each time you return to its window from another program, so a drive you connected or backups you deleted in Explorer show without a button; a changed `config.yaml` is read again then too. Where something can change while the window stays in front, such as a drive that is plugged in again, the message offers **Check again**.
 
 ### Create a backup
 Click **Back up now…**. The Create backup window shows, for every folder, whether it gets a full or a differential backup and why, the space needed (for a differential an estimate of the files changed since the full backup), how you will unlock, and what retention removes afterwards (see [Screenshots](#screenshots)). Then choose:
@@ -207,6 +207,9 @@ Every backup is a restore point. Restoring a differential needs the full backup 
 
 ### Verify a backup
 On the Restore backup page, select a backup run and click **Verify…**; it verifies all folders of the run, or only the one the folder filter shows. The Verify window shows the folders, how much is read, and how you unlock them; click **Start**. RestoreSafe decrypts everything and checks every file against its checksum - without writing any files to disk. Verifying a differential checks the complete restore point, including the unchanged files in its full backup. The progress and then the result appear at the top of the page, and the Status column shows the result ("Verified" or "Damaged") for each backup set.
+
+### Delete a backup
+The cleanup after each backup (`retention_keep`) is all most people need. To delete a backup yourself, select its run on the Restore backup page and click **Delete…**; an unfinished backup can be deleted on its own. The Delete window lists everything that goes: all folders of the run, also those the folder filter hides, and for a full backup every differential that needs it, also those of later runs. Type the chain ID it names and click **Delete**. No password is needed, and the files don't go to the recycle bin. The run's log stays, so the run keeps its **Show log** link until the next cleanup. This is safer than deleting files in Explorer, where nothing says which full backup a differential needs.
 
 ### Excluding files and unreadable files
 Use `exclude` in `config.yaml` to leave out files and directories (case-insensitive):
@@ -292,7 +295,7 @@ With a YubiKey, RestoreSafe always creates a recovery code, whatever `recovery_c
 
 1. You choose a password (at least `password_min_length` characters, 12 by default) and enter it twice.
 2. You register your YubiKey (two Windows Security prompts). If it has no PIN yet, Windows asks you to create one.
-3. With a YubiKey or `recovery_code: true`: RestoreSafe shows your recovery code once. Click **Copy** to put it in your password manager, or write it down on paper. Windows keeps the copied code out of the clipboard history and the cloud clipboard.
+3. With a YubiKey or `recovery_code: true`: RestoreSafe shows your recovery code once. Click **Copy** to put it in your password manager, or write it down on paper. Windows keeps the copied code out of the clipboard history and the cloud clipboard. Paste it before you click **Continue**: Continue takes it off the clipboard, and the code is never shown again.
 4. Then every source directory gets a full backup.
 
 **Every backup after that.** Enter your password once and/or touch your YubiKey once. RestoreSafe reuses your keys automatically, for differential **and** new full backups.
@@ -471,7 +474,7 @@ Branches, commits, pull requests, and the rules every change keeps are in [docs/
 
 This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `build\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable is then moved to `sandbox\` for manual testing.
 
-`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is.
+`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the commit, for example `2.2.0+dev.56.a87e1ef`, so you can tell it from a release.
 
 ### Project layout
 

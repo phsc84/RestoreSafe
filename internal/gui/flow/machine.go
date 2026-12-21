@@ -15,6 +15,9 @@ const (
 	OpBackup Op = iota
 	OpRestore
 	OpVerify
+	// OpDelete deletes a backup by hand (core spec 9.1): no keys, no plan
+	// window; the Delete window confirmed it before it starts.
+	OpDelete
 )
 
 // Stage is where a run is in its lifecycle (spec section 4).
@@ -44,10 +47,16 @@ type Run struct {
 	Plan    *interact.BackupPlan
 	Verify  *interact.VerifyPlan
 	Restore *interact.RestorePlan
-	// What names the backup a verification reads: "today, 09:12"; Whole is
-	// set when it reads every folder of it.
+	// What names the backup a verification reads or a deletion deletes:
+	// "today, 09:12"; Whole is set when a verification reads every folder of
+	// it.
 	What  string
 	Whole bool
+	// Delete is what a deletion deletes, as the Delete window showed it.
+	Delete *DeletePlan
+	// LockWait is the text of a wait for the lock that no window shows: a
+	// deletion's; its progress card shows it.
+	LockWait string
 	// Progress is the latest report, Speed the rate of its folder.
 	Progress interact.Progress
 	Speed    Speed
@@ -284,4 +293,13 @@ func (m *Machine) RestorePlanShown(p interact.RestorePlan) {
 	if m.run != nil {
 		m.run.Restore = &p
 	}
+}
+
+// DeletePlan is what the Delete window listed (GUI spec BK-10): the number
+// of sets and their size; Alone is set for one incomplete set, which
+// belongs to no run.
+type DeletePlan struct {
+	Sets  int
+	Bytes int64
+	Alone bool
 }

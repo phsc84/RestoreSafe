@@ -6,7 +6,7 @@
 //
 //	cmd             restoresafe
 //	gui             gui, gui/win32
-//	workflow        interact, plan, backup, restore, verify, health, unlock, restorepoint, job, keycheck
+//	workflow        interact, plan, backup, restore, verify, deletion, health, unlock, restorepoint, job, keycheck
 //	format          archive, container, manifest, catalog, naming, setwriter
 //	config, logging config -> security/cryptox (Argon2 bounds); logging -> buildinfo, fsx
 //	security        cryptox, recovery, yubikey (recovery and yubikey -> cryptox)
@@ -18,8 +18,8 @@
 //
 // Additional rules:
 //
-//   - No workflow package imports backup, restore, verify, or health; only the
-//     frontend starts workflows.
+//   - No workflow package imports backup, restore, verify, deletion, or
+//     health; only the frontend starts workflows.
 //   - workflow/interact (and interacttest) imports no other workflow package:
 //     the contract does not depend on workflow code.
 //   - workflow/plan imports no other workflow package: backup and health

@@ -18,6 +18,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
@@ -75,6 +76,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	defer masters.Zero()
 
 	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	op.fat32 = strings.EqualFold(destinationFileSystem(restorePath), "FAT32")
 	return op.run(ctx, u, sel.Warnings)
 }
 
@@ -91,6 +93,9 @@ type operation struct {
 	logPath     string
 	masters     unlock.MasterKeys
 	log         *logging.Logger
+	// fat32 is set when the destination is a FAT32 drive, which can't
+	// store a file of 4 GiB or more (checkFAT32Sizes).
+	fat32 bool
 }
 
 // run restores the selected sets; u receives the progress and the summary.
@@ -124,8 +129,9 @@ func (o *operation) run(ctx context.Context, u interact.UI, warningCount int) er
 // and reports its progress to rep.
 func (o *operation) restoreAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
+	sizes := job.RestorePointSizes(o.selected, o.inventory)
 	err := job.EachRestorePoint(o.selected, o.inventory, func(n int, info catalog.SetInfo, base *naming.BackupEntry) error {
-		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected)), info.Entry, base, o.masters[info.Header.KeySet.ID])
+		missing, err := o.restoreEntry(ctx, job.Stamp(rep, interact.PhaseRestoring, n, len(o.selected), sizes), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			return problem.Errorf("%s wasn't restored: %w.", info.Entry.DirectoryName, err)
 		}
@@ -186,8 +192,22 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 
 	var done atomic.Int64
 	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Restoring", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
-	m, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, restorepoint.Output{Log: o.log, Done: &done})
+	out := restorepoint.Output{Log: o.log, Done: &done}
+	refused := false
+	if o.fat32 {
+		out.Check = func(m *manifest.Manifest) error {
+			err := checkFAT32Sizes(m)
+			refused = err != nil
+			return err
+		}
+	}
+	m, noMetadata, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
 	stopReport()
+	if refused {
+		// Nothing was written into it.
+		os.Remove(workDir) //nolint:errcheck
+		return 0, err
+	}
 	if err != nil {
 		// A cancel is the user's choice, not a failure.
 		incomplete := o.log.Error
@@ -206,12 +226,13 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	stale := restorepoint.ReportStaleFiles(m, entry.DirectoryName, o.log)
 	skipped := restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log)
 	badNames := restorepoint.ReportUnrestorableNames(m, entry.DirectoryName, o.log)
-	warnings := skipped + stale + badNames
+	metadata := restorepoint.ReportMetadataFailures(noMetadata, entry.DirectoryName, o.log)
+	warnings := skipped + stale + badNames + metadata
 	if kept != "" {
 		warnings++
 	}
 	if warnings > 0 {
-		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, Kept: kept})
+		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, NoMetadata: metadata, Kept: kept})
 	}
 	return warnings, nil
 }

@@ -70,6 +70,47 @@ func TestProgressCardFollowsTheSteps(t *testing.T) {
 	checkWriting(t, c)
 }
 
+// TestProgressCardShowsTheWholeStep: the bar and the bytes cover all
+// folders of the step; the Status column keeps the folder's own percentage
+// (GUI spec BR-1, BR-4).
+func TestProgressCardShowsTheWholeStep(t *testing.T) {
+	t.Parallel()
+	m, _ := runningBackup()
+	r := m.Current()
+	m.Progressed(interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Documents", Done: 600, Total: 1000, StepDone: 600, StepTotal: 4000}, planNow)
+	c := ProgressCardOf(r, planNow)
+	if c.Fraction != 0.15 || c.Bytes != "600 B of 3.9 KB" {
+		t.Fatalf("fraction %v, bytes %q", c.Fraction, c.Bytes)
+	}
+	if got := RunFolders(r)["Documents"].Text; got != "Backing up, 60%" {
+		t.Fatalf("status %q", got)
+	}
+}
+
+// TestProgressCardOfADifferential: the bytes are those of the changed
+// files, an estimate; until the first one is read, the card says what
+// happens (GUI spec BR-3).
+func TestProgressCardOfADifferential(t *testing.T) {
+	t.Parallel()
+	m, _ := runningBackup()
+	r := m.Current()
+	p := interact.Progress{Phase: interact.PhaseBackingUp, Index: 1, Count: 2, Item: "Documents", Total: 1000, Estimated: true, StepTotal: 4000, StepEstimated: true}
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Fraction != -1 || c.Bytes != "Checking for changes…" || c.Speed != "" {
+		t.Fatalf("comparing: %+v", c)
+	}
+	p.Done, p.StepDone = 600, 600
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Fraction != 0.15 || c.Bytes != "600 B of about 3.9 KB" {
+		t.Fatalf("reading: %+v", c)
+	}
+	p.StepDone, p.StepTotal = 0, 0
+	m.Progressed(p, planNow)
+	if c := ProgressCardOf(r, planNow); c.Bytes != "600 B of about 1000 B" {
+		t.Fatalf("without a step total: %+v", c)
+	}
+}
+
 func TestProgressCardOfNewKeysAndVerify(t *testing.T) {
 	t.Parallel()
 	m := &flow.Machine{}

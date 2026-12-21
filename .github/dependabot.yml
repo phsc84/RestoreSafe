@@ -1,7 +1,10 @@
 version: 2
 updates:
+  # Both open their pull requests against dev: main changes only at a
+  # release (docs/CONTRIBUTING.md section 1).
   - package-ecosystem: gomod
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly
     allow:
@@ -9,5 +12,6 @@ updates:
       - dependency-type: "all"
   - package-ecosystem: github-actions
     directory: "/"
+    target-branch: dev
     schedule:
       interval: weekly

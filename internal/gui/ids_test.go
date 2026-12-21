@@ -22,11 +22,11 @@ func TestScriptsKnowTheControlIDs(t *testing.T) {
 		"VerifyStart": idVerifyStart, "VerifyCancel": idVerifyCancel, "VerifyDetails": idVerifyDetails,
 		"CredentialOK": idCredentialOK, "CredentialCancel": idCredentialCancel, "CredentialLink": idCredentialLink,
 		"BackupsFilter": idBackupsFilter, "BackupsList": idBackupsList, "BackupsRestore": idBackupsRestore,
-		"BackupsVerify": idBackupsVerify,
-		"RestoreStart":  idRestoreStart, "RestoreCancel": idRestoreCancel, "RestoreList": idRestoreList,
+		"BackupsVerify": idBackupsVerify, "BackupsDelete": idBackupsDelete,
+		"RestoreStart": idRestoreStart, "RestoreCancel": idRestoreCancel, "RestoreList": idRestoreList,
 		"RestoreDest": idRestoreDest, "RestoreBrowse": idRestoreBrowse,
 		"RestoreBackupDir": idRestoreIntoBackupDir, "RestoreDetails": idRestoreDetails,
-		"SettingsEdit": idSettingsEdit, "SettingsReload": idSettingsReload,
+		"SettingsEdit": idSettingsEdit,
 		"SettingsOpen": idSettingsOpen, "SettingsMore": idSettingsMore,
 	}
 	data, err := os.ReadFile("../../scripts/gui-test/GuiDriver.ps1")

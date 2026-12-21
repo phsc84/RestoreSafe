@@ -6,12 +6,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/workflow/backup"
+	"github.com/phsc84/restoresafe/internal/workflow/deletion"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/restore"
 	"github.com/phsc84/restoresafe/internal/workflow/verify"
@@ -46,10 +48,13 @@ func runFacts(logPath string) logging.RunFacts {
 // opRequest is an operation and what the user chose for it.
 type opRequest struct {
 	op flow.Op
-	// sets are the sets to restore or verify; destination is where to
-	// restore them.
+	// sets are the sets to restore, verify or delete; destination is where
+	// to restore them.
 	sets        []naming.BackupEntry
 	destination string
+	// deleting is the list the Delete window showed, which a deletion
+	// deletes (core spec 9.1).
+	deleting []catalog.SetInfo
 }
 
 // startOperation runs req in a worker goroutine. A backup opens its plan
@@ -80,6 +85,11 @@ func (a *app) startOperation(req opRequest) {
 		a.showPage(view.PageRestore)
 		a.refreshRun()
 		a.openVerifyDialog(a.verifyWhat, a.verifyHidden)
+	case flow.OpDelete:
+		// The Delete window was its confirmation (BK-10).
+		a.machine.Confirmed(time.Now())
+		a.showPage(view.PageRestore)
+		a.refreshRun()
 	}
 	a.updateTaskbar()
 
@@ -101,6 +111,8 @@ func (a *app) startOperation(req opRequest) {
 			err = restore.Run(ctx, u, cfg, exeDir, restore.Request{Sets: req.sets, Destination: req.destination})
 		case flow.OpVerify:
 			err = verify.Run(ctx, u, cfg, exeDir, verify.Request{Sets: req.sets})
+		case flow.OpDelete:
+			err = deletion.Run(ctx, u, cfg, exeDir, deletion.Request{Sets: req.sets, Confirmed: req.deleting})
 		}
 	}()
 }
@@ -248,10 +260,20 @@ func (a *app) runLogPath() string {
 func (a *app) showRunLog() {
 	if a.run != nil && a.run.b.LogFailure() == nil {
 		path, live := a.run.b.LiveLog()
-		a.showLiveLog(a.hwnd, path, live, "")
+		a.showLiveLog(a.hwnd, path, live, "", a.runGoesOn)
 		return
 	}
 	a.showLog(a.hwnd, a.runLogPath(), "")
+}
+
+// runGoesOn reports whether an operation runs, and since when, for the log
+// window that follows it (GUI spec BR-7).
+func (a *app) runGoesOn() (bool, time.Time) {
+	r := a.machine.Current()
+	if a.run == nil || r == nil {
+		return false, time.Time{}
+	}
+	return true, r.Started
 }
 
 // showResultDetails shows the workflow's message of the result card: the
@@ -326,7 +348,7 @@ func (a *app) updateTaskbar() {
 	case r.Stage == flow.StageCancelling:
 		tb.SetState(win32.TaskbarPaused)
 	case r.Stage == flow.StageRunning:
-		if f := r.Progress.Fraction(); f >= 0 && r.Progress.Phase != interact.PhaseUnlocking {
+		if f := r.Progress.StepFraction(); f >= 0 && r.Progress.Phase != interact.PhaseUnlocking {
 			tb.SetState(win32.TaskbarNormal)
 			tb.SetValue(uint64(f*1000), 1000)
 		} else {
@@ -354,6 +376,26 @@ func opName(o flow.Op) string {
 		return "Restore"
 	case flow.OpVerify:
 		return "Verification"
+	case flow.OpDelete:
+		return "Deletion"
 	}
 	return "Backup"
+}
+
+// deleteBackup opens the Delete window on the selection bar of Restore
+// backup, with the snapshot the page shows, and starts the deletion when
+// the user confirms it (GUI spec BK-10).
+func (a *app) deleteBackup(bar view.ActionBar) {
+	if a.machine.Busy() {
+		return
+	}
+	d, ok := view.DeleteDialogOf(a.snapshot, bar, time.Now())
+	if !ok || !a.confirmDelete(d) || a.machine.Busy() {
+		return
+	}
+	a.startOperation(opRequest{op: flow.OpDelete, sets: d.Sets, deleting: d.List})
+	if r := a.machine.Current(); r != nil && r.Op == flow.OpDelete {
+		r.What, r.Delete = d.What, &flow.DeletePlan{Sets: len(d.List), Bytes: d.Bytes, Alone: d.Alone}
+		a.refreshRun()
+	}
 }

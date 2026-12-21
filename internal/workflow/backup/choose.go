@@ -27,12 +27,13 @@ const (
 // or cancels; start is false when the user cancelled. The sources are
 // measured once, for the automatic plan. A blocked automatic plan returns
 // the error of its first failed check. A newKeysReason other than "" shows
-// the plan with new keys first, giving that reason.
-func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []plan.Source, infos []catalog.SetInfo, newKeysReason string) (plan.Keys, map[string]*plan.Folder, bool, error) {
+// the plan with new keys first, giving that reason. sizes are the measured
+// sizes of the folders in the plan the user started, by backup name.
+func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []plan.Source, infos []catalog.SetInfo, newKeysReason string) (keys plan.Keys, folders map[string]*plan.Folder, sizes map[string]folderSize, start bool, err error) {
 	now := time.Now()
-	current := plan.KeysFor(cfg, infos)
+	current := plan.KeysFor(cfg, infos, now)
 	automatic := plan.Folders(cfg, infos, sources, current, false, now)
-	sizes := measureSources(cfg, backupDir, sources, automatic)
+	measured := measureSources(cfg, backupDir, sources, automatic)
 	partErr := validateBackupPartCount(cfg, sources)
 
 	mode := planAutomatic
@@ -42,7 +43,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		newKeysReason = "New keys requested"
 	}
 	for {
-		keys, folders := current, automatic
+		keys, folders = current, automatic
 		switch mode {
 		case planFull:
 			folders = plan.Folders(cfg, infos, sources, keys, true, now)
@@ -51,7 +52,8 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 			folders = plan.Folders(cfg, infos, sources, keys, true, now)
 		}
 
-		p := proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: keys, folders: folders, est: sizes.estimate(folders)}
+		p := proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: keys, folders: folders, est: measured.estimate(folders)}
+		sizes = p.est.folders
 		details := p.report(yubikey.CheckConnected)
 		issues, blockErr := backupPreflightIssues(backupDir, sources, p.est, partErr, severalYubiKeys(cfg, keys))
 		if keys.Existing == nil {
@@ -61,11 +63,14 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 				blockErr = keyErr
 			}
 		}
+		for _, info := range plan.FutureDated(infos, now) {
+			issues = append(issues, interact.IssueOf(interact.StatusWarn, interact.CodeSetFutureDate, plan.FutureDatedError(info)))
+		}
 		details.Issues = issues
 		removes := plan.RetentionPreview(cfg, infos, sources, folders, now)
 		u.ShowBackupPlan(p.plan(removes, mode != planAutomatic, details))
 		if blockErr != nil && mode == planAutomatic {
-			return keys, folders, false, blockErr
+			return keys, folders, sizes, false, blockErr
 		}
 
 		choice, err := u.ConfirmBackupStart(interact.BackupStartOptions{
@@ -75,14 +80,14 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 			OfferAutomatic: mode != planAutomatic,
 		})
 		if err != nil {
-			return keys, folders, false, err
+			return keys, folders, sizes, false, err
 		}
 		switch choice {
 		case interact.BackupAsPlanned:
 			if blockErr != nil {
-				return keys, folders, false, blockErr
+				return keys, folders, sizes, false, blockErr
 			}
-			return keys, folders, true, nil
+			return keys, folders, sizes, true, nil
 		case interact.BackupFull:
 			mode = planFull
 		case interact.BackupNewKeys:
@@ -90,7 +95,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		case interact.BackupAutomatic:
 			mode = planAutomatic
 		default:
-			return keys, folders, false, nil
+			return keys, folders, sizes, false, nil
 		}
 	}
 }

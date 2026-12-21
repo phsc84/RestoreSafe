@@ -63,6 +63,12 @@ func (q questions) LockWait(text string, answer func()) {
 		q.a.verify.setLockWait(text)
 	case q.a.restore != nil:
 		q.a.restore.setLockWait(text)
+	default:
+		// A deletion has no window: its progress card shows the wait.
+		if r := q.a.machine.Current(); r != nil {
+			r.LockWait = text
+			q.a.refreshRun()
+		}
 	}
 	answer()
 }

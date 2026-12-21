@@ -7,7 +7,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 )
 
-// SPEC-modernization TB-1, TB-2: the palette's colors in light, those of
+// GUI spec TB-1, TB-2: the palette's colors in light, those of
 // Windows in high contrast, and no other attribute (TB-4).
 func TestApplyFrame(t *testing.T) {
 	defer func() { setFrameColor = win32.SetFrameColor }()

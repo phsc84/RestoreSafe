@@ -7,7 +7,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
@@ -24,6 +26,7 @@ var (
 	countYubiKeysFn         = yubikey.CountConnected
 	combineWithPasswordFn   = yubikey.CombineWithPassword
 	generateRecoveryCodeFn  = recovery.Generate
+	displayRecoveryCodeFn   = recovery.Code.Display
 	unlockKeySetFn          = unlock.KeySet
 )
 
@@ -33,10 +36,14 @@ const maxEnrollAttempts = 3
 
 // obtainKeys unlocks the planned key set or runs enrollment. The caller must
 // zero the returned master key.
-func obtainKeys(u interact.UI, cfg *config.Config, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
+func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
 	if keys.Existing != nil {
 		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{Action: "backup"}, log)
 		if err != nil {
+			return nil, nil, err
+		}
+		if err := proveKeySet(backupDir, keys.Source, master); err != nil {
+			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 		log.Info("Existing keys unlocked (%s).", keys.Existing.Summary())
@@ -44,6 +51,33 @@ func obtainKeys(u interact.UI, cfg *config.Config, keys plan.Keys, log *logging.
 	}
 	return enrollKeySet(u, cfg, log)
 }
+
+// proveKeySet authenticates the set the key set was read from with the
+// unlocked master key, before the key set is copied into a new set (core spec
+// 4.4.1, 6.3). The header is plaintext: someone who can write to the backup
+// directory could change a slot that the unlocked one doesn't prove, such as
+// the recovery slot, and every later backup would copy it.
+func proveKeySet(backupDir string, source naming.BackupEntry, master []byte) error {
+	set, err := catalog.OpenSet(backupDir, source)
+	if err != nil {
+		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
+	}
+	defer set.Close()
+	keys, err := set.SectionKeys(master)
+	if err != nil {
+		return err
+	}
+	defer keys.Zero()
+	if err := set.ProveKeySet(keys); err != nil {
+		if errors.Is(err, cryptox.ErrCorrupted) {
+			return problem.Errorf("The keys of the backup %s can't be used: its header was changed or doesn't belong to these keys. No backup was written.", source).WithRemedy(keySetRemedy)
+		}
+		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
+	}
+	return nil
+}
+
+const keySetRemedy = "Remove that backup from the backup directory, or choose New keys + full backup."
 
 // yubiKeyRefusedReason is why the plan after a YubiKey refusal creates new
 // keys.
@@ -53,14 +87,15 @@ const yubiKeyRefusedReason = "Your YubiKey didn't unlock the current keys"
 // failed with err. Only a YubiKey that didn't unlock them is asked about: a
 // YubiKey that was reset or is another one can never unlock them again, and
 // new keys are the way on. Any other failure, or a cancelled question,
-// answers RefusalCancel, and the backup ends with err.
-func askAfterYubiKeyRefusal(u interact.UI, keys plan.Keys, err error, log *logging.Logger) interact.YubiKeyRefusalAnswer {
+// answers RefusalCancel, and the backup ends with err. refusals counts the
+// refusals in a row, this one included.
+func askAfterYubiKeyRefusal(u interact.UI, keys plan.Keys, err error, refusals int, log *logging.Logger) interact.YubiKeyRefusalAnswer {
 	var yk *unlock.YubiKeyError
 	if keys.Existing == nil || !errors.As(err, &yk) {
 		return interact.RefusalCancel
 	}
 	log.Warn("%v", err)
-	answer, qerr := u.YubiKeyRefused(interact.YubiKeyRefusal{RecoveryCode: keys.Existing.HasSlotType(container.SlotRecovery)})
+	answer, qerr := u.YubiKeyRefused(interact.YubiKeyRefusal{RecoveryCode: keys.Existing.HasSlotType(container.SlotRecovery), Refusals: refusals})
 	if qerr != nil {
 		return interact.RefusalCancel
 	}
@@ -80,6 +115,9 @@ type newSlot struct {
 	secret    []byte
 	challenge *yubikey.ChallengeData
 	check     string
+	// shown is the recovery code as the user saw it, which proves the
+	// recovery slot (core spec 6.3 step 4).
+	shown []byte
 }
 
 // enrollKeySet creates a new key set: a new password (unless YubiKey-only),
@@ -103,6 +141,7 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	defer func() {
 		for _, s := range slots {
 			cryptox.ZeroBytes(s.secret)
+			cryptox.ZeroBytes(s.shown)
 		}
 	}()
 
@@ -127,11 +166,11 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	}
 
 	if cfg.CreatesRecoveryCode() {
-		code, err := createRecoveryCode(u)
+		code, shown, err := createRecoveryCode(u)
 		if err != nil {
 			return nil, nil, err
 		}
-		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check()})
+		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check(), shown: shown})
 		code.Zero()
 	}
 
@@ -156,9 +195,18 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
-		check, err := ks.Unlock(i, s.secret)
+		secret, err := secretToProve(s)
+		if err != nil {
+			cryptox.ZeroBytes(master)
+			return nil, nil, err
+		}
+		check, err := ks.Unlock(i, secret)
+		cryptox.ZeroBytes(secret)
 		if err != nil || !bytes.Equal(check, master) {
 			cryptox.ZeroBytes(master)
+			if s.shown != nil {
+				return nil, nil, errShownCodeDoesntUnlock
+			}
 			return nil, nil, fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
 		}
 		cryptox.ZeroBytes(check)
@@ -222,18 +270,41 @@ func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newS
 	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &cd}, nil
 }
 
-// createRecoveryCode creates a new recovery code and shows it once.
-func createRecoveryCode(u interact.UI) (recovery.Code, error) {
+// errShownCodeDoesntUnlock stops an enrollment whose recovery code, read as
+// the user saw it, doesn't unlock the new keys.
+var errShownCodeDoesntUnlock = problem.New("Internal error: the recovery code as it was shown doesn't unlock the new keys. No backup was written.").WithRemedy("Throw that recovery code away and start the backup again; it creates a new one.")
+
+// secretToProve returns a copy of the secret that proves slot s: for the
+// recovery slot, the code read from the text the user saw with the input
+// rules of core spec 4.4.2; for any other slot, the secret it was created
+// with. The caller zeroes it.
+func secretToProve(s newSlot) ([]byte, error) {
+	if s.shown == nil {
+		return bytes.Clone(s.secret), nil
+	}
+	code, err := recovery.Parse(s.shown)
+	if err != nil {
+		return nil, errShownCodeDoesntUnlock
+	}
+	defer code.Zero()
+	if code.Check() != s.check {
+		return nil, errShownCodeDoesntUnlock
+	}
+	return code.Secret(), nil
+}
+
+// createRecoveryCode creates a new recovery code and shows it once. It
+// returns the code and the text that was shown, which the caller zeroes.
+func createRecoveryCode(u interact.UI) (recovery.Code, []byte, error) {
 	code, err := generateRecoveryCodeFn()
 	if err != nil {
-		return recovery.Code{}, err
+		return recovery.Code{}, nil, err
 	}
-	display := code.Display()
-	err = u.ShowRecoveryCode(display)
-	cryptox.ZeroBytes(display)
-	if err != nil {
+	display := displayRecoveryCodeFn(code)
+	if err := u.ShowRecoveryCode(display); err != nil {
+		cryptox.ZeroBytes(display)
 		code.Zero()
-		return recovery.Code{}, err
+		return recovery.Code{}, nil, err
 	}
-	return code, nil
+	return code, display, nil
 }

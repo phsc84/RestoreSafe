@@ -9,7 +9,7 @@ import (
 // Control IDs of the Settings page.
 const (
 	idSettingsEdit = 801 + iota
-	idSettingsReload
+	_              // was Reload (SF-18)
 	idSettingsOpen
 	idSettingsMore
 )
@@ -21,7 +21,7 @@ const (
 )
 
 // settingsPage is the Settings page (GUI spec 10): the configuration in use,
-// read-only, with Edit config.yaml and Reload.
+// read-only, with Edit config.yaml.
 type settingsPage struct {
 	a     *app
 	panel *widget.Panel
@@ -51,7 +51,7 @@ func newSettingsPage(a *app) (*settingsPage, error) {
 		return nil, err
 	}
 	sp := &settingsPage{a: a, panel: panel, acts: actions{}}
-	sp.title = panel.Label(view.SettingsOf(a.opts.Config, a.opts.ConfigPath, a.backupDir, nil, nil, false).Title, widget.TextTitle, t.Palette.Text)
+	sp.title = panel.Label(view.SettingsOf(a.opts.Config, a.opts.ConfigPath, a.backupDir, nil, nil).Title, widget.TextTitle, t.Palette.Text)
 	for _, c := range []**card{&sp.config, &sp.folders, &sp.backupDir, &sp.differential, &sp.retention, &sp.checks, &sp.keys, &sp.logging} {
 		if *c, err = newCard(t, panel.HWND(), 0, sp.acts); err != nil {
 			return nil, err
@@ -92,7 +92,7 @@ func (sp *settingsPage) command(id, code uint16) {
 // update shows the configuration in use and the state the check found.
 func (sp *settingsPage) update() {
 	a := sp.a
-	sp.view = view.SettingsOf(a.opts.Config, a.opts.ConfigPath, a.backupDir, a.snapshot, a.reloadErr, a.machine.Busy() || a.reloading)
+	sp.view = view.SettingsOf(a.opts.Config, a.opts.ConfigPath, a.backupDir, a.snapshot, a.reloadErr)
 	v := sp.view
 	t := a.theme
 	pal := t.Palette
@@ -102,8 +102,7 @@ func (sp *settingsPage) update() {
 	c.heading(v.ConfigTitle, nil)
 	c.row(cardRowHeight+4,
 		cell{hwnd: c.panel.PathLabel(v.ConfigPath, widget.TextBody, pal.Text), fill: true},
-		sp.button(c, v.Edit, idSettingsEdit),
-		sp.button(c, v.Reload, idSettingsReload))
+		sp.button(c, v.Edit, idSettingsEdit))
 	c.para(v.ConfigNote, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
 	if v.ConfigError != "" {
 		c.para(v.ConfigError, widget.TextSmall, pal.Error, view.GlyphNone)

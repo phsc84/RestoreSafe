@@ -6,13 +6,16 @@
 #   BP-6  Cancel in the plan writes nothing but the run's log.
 #   CR-1  A wrong password shows "Wrong password. 2 attempts left." under the
 #         field; the right one continues (through a verification).
-#   ST-2  Reload after a valid change updates Settings; after an invalid one,
-#         Settings shows the error and keeps the previous values, and Create
-#         backup shows that config.yaml can't be loaded. A change without
-#         Reload: Back up now plans with the changed file; Start in a plan
-#         that is older than the file plans again; a file that doesn't load
-#         opens no plan.
-# config.yaml is changed for ST-2 and put back as it was.
+#   ST-2  A return to the window after a valid change updates Settings; after
+#         an invalid one, Settings shows the error and keeps the previous
+#         values, and Create backup shows that config.yaml can't be loaded.
+#         A change while the window stays in front: Back up now plans with
+#         the changed file; Start in a plan that is older than the file plans
+#         again; a file that doesn't load opens no plan.
+#   OV-8  A backup moved away while the window is in the background is gone
+#         from Restore backup on the return, and back on the next one.
+# config.yaml is changed for ST-2 and put back as it was; the backup moved
+# for OV-8 is put back too.
 #
 # .\Check-Interactions.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml `
 #     -Password "correct horse battery" [-ScreenshotDir C:\...\shots]
@@ -71,15 +74,14 @@ function Write-Config([string]$text, [hashtable]$set) {
   [IO.File]::WriteAllText($Config, $text)
 }
 
-# Reload-Until clicks Reload on Settings until $done returns something (it
-# returns that). A health check that starts between the moment the script
-# sees Reload enabled and the moment the button gets the click disables it,
-# and the click is dropped, as it is for any disabled button: after 5 s
-# without a result, the script clicks again, up to three times.
-function Reload-Until($main, [scriptblock]$done, [string]$what) {
+# Return-Until shows Settings and returns to the window (Return-To) until
+# $done returns something (it returns that). A return while the window still
+# reads the file or checks the backups is followed only by that reading, so
+# after 5 s without a result the script returns again, up to three times.
+function Return-Until($main, [scriptblock]$done, [string]$what) {
   Go-Page $main 2
   for ($try = 1; ; $try++) {
-    Click-Control $main SettingsReload 60
+    Return-To $main
     try {
       return Wait-Until $done $(if ($try -lt 3) { 5 } else { 30 }) $what
     } catch {
@@ -88,9 +90,9 @@ function Reload-Until($main, [scriptblock]$done, [string]$what) {
   }
 }
 
-# Reload clicks Reload on Settings and waits until Settings shows $label.
-function Reload($main, [string]$label) {
-  Reload-Until $main { (Labels $main) -like $label } "Settings showing $label" | Out-Null
+# Return-Shows returns to the window and waits until Settings shows $label.
+function Return-Shows($main, [string]$label) {
+  Return-Until $main { (Labels $main) -like $label } "Settings showing $label" | Out-Null
 }
 
 # Hero returns the title of the hero on Create backup once its check is
@@ -147,9 +149,9 @@ try {
   Check "CR-1" ($r -like "The backup of * can be restored*") "right password continues: $r"
   Click-Control $main RunDone
 
-  # ST-2: Reload after a valid change, then after an invalid one.
+  # ST-2: a return after a valid change, then after an invalid one.
   Write-Config $original @{ split_size_mb = 2; retention_keep = 4 }
-  Reload $main "At 2.0 MB"
+  Return-Shows $main "At 2.0 MB"
   # The cards are built one after the other: wait for the second one too.
   $labels = Wait-Until { $l = Labels $main; if ($l -contains "4 chains per folder") { , $l } } 10 "Settings showing 4 chains"
   Snap $main "reload-valid"
@@ -158,7 +160,7 @@ try {
   Check "ST-2" ($hero -ne "config.yaml can't be loaded") "valid change: Create backup: $hero"
 
   Write-Config $original @{ log_level = '"loud"' }
-  $msg = Reload-Until $main { Labels $main | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } "the reload error on Settings"
+  $msg = Return-Until $main { Labels $main | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } "the reading error on Settings"
   $labels = Labels $main
   Snap $main "reload-invalid"
   Check "ST-2" $true "invalid change: Settings shows '$msg'"
@@ -167,12 +169,12 @@ try {
   Check "ST-2" ($hero -eq "config.yaml can't be loaded") "invalid change: Create backup: $hero"
 
   [IO.File]::WriteAllBytes($Config, $originalBytes)
-  Reload $main "At 1.0 MB"
+  Return-Shows $main "At 1.0 MB"
   $hero = Hero $main
   Check "ST-2" ($hero -ne "config.yaml can't be loaded") "file fixed: Create backup: $hero"
 
-  # ST-2 without Reload: the window stays active while the file changes, so
-  # only Back up now can notice it. The plan's heading names the directory.
+  # ST-2 without a return: the window stays active while the file changes,
+  # so only Back up now can notice it. The plan's heading names the directory.
   $other = Join-Path (Split-Path $Config) "other-backup-directory"
   New-Item -ItemType Directory -Force $other | Out-Null
   Wait-Until { Find-Control $main HeroPrimary -Enabled } 60 "Back up now" | Out-Null
@@ -181,7 +183,7 @@ try {
   $plan = Wait-Until { Find-Window $p.Id "RestoreSafePlan" } 20 "Create backup window"
   $heading = Wait-Until { Labels $plan | Where-Object { $_ -like "Back up * to *" } | Select-Object -First 1 } 120 "the plan's heading"
   Snap $plan "changed-directory"
-  Check "ST-2" ($heading -like "*other-backup-directory*") "changed without Reload: $heading"
+  Check "ST-2" ($heading -like "*other-backup-directory*") "changed without a return: $heading"
 
   # The file changes while the plan is open: Start must not back up with it.
   Wait-Until { Find-Control $plan PlanStart -Enabled } 120 "Start" | Out-Null
@@ -196,15 +198,40 @@ try {
   Wait-Until { -not (Find-Window $p.Id "RestoreSafePlan") } 20 "Create backup window closed" | Out-Null
 
   [IO.File]::WriteAllBytes($Config, $originalBytes)
-  Reload $main "At 1.0 MB"
+  Return-Shows $main "At 1.0 MB"
   Hero $main | Out-Null
   Wait-Until { (Text-Of $main HeroPrimary) -like "*Back up now*" -and (Find-Control $main HeroPrimary -Enabled) } 60 "Back up now" | Out-Null
   Write-Config $original @{ log_level = '"loud"' }
   Click-Control $main HeroPrimary 60
   $hero = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -eq "config.yaml can't be loaded") { $t } } 30 "the error on Create backup"
   Start-Sleep -Seconds 1
-  Check "ST-2" (-not (Find-Window $p.Id "RestoreSafePlan")) "broken without Reload: no plan, Create backup: $hero"
+  Check "ST-2" (-not (Find-Window $p.Id "RestoreSafePlan")) "broken without a return: no plan, Create backup: $hero"
   [IO.File]::WriteAllBytes($Config, $originalBytes)
+
+  # OV-8: the newest set is moved away, as if deleted in Explorer, while the
+  # window is in the background: the return checks the backups again.
+  Return-Shows $main "At 1.0 MB"
+  Go-Page $main 1
+  $list = Wait-Until { Find-Control $main BackupsList } 10 "Backups list"
+  $rows = @(Wait-Until { $r = @(Get-ListRows $list); if ($r.Count) { , $r } } 60 "the backups")
+  $dir = (Select-String -Path $Config -Pattern '^backup_directory:\s*"(.+)"').Matches[0].Groups[1].Value
+  $newest = Get-ChildItem $dir -Filter "*.enc" | Sort-Object LastWriteTime | Select-Object -Last 1
+  $set = $newest.Name -replace '-\d{3}\.enc$', ''
+  $away = Join-Path (Split-Path $Config) "moved-away"
+  New-Item -ItemType Directory -Force $away | Out-Null
+  $parts = @(Get-ChildItem $dir -Filter "$set-*.enc")
+  try {
+    $parts | Move-Item -Destination $away
+    Return-To $main
+    $after = @(Wait-Until { $r = @(Get-ListRows $list); if ($r.Count -eq $rows.Count - 1) { , $r } } 60 "the list without $set")
+    Check "OV-8" ($after.Count -eq $rows.Count - 1) "moved away while in the background: $set is gone on the return"
+  } finally {
+    Get-ChildItem $away -Filter "*.enc" | Move-Item -Destination $dir
+    Remove-Item $away -Force
+  }
+  Return-To $main
+  $back = @(Wait-Until { $r = @(Get-ListRows $list); if ($r.Count -eq $rows.Count) { , $r } } 60 "the list with $set")
+  Check "OV-8" ($back.Count -eq $rows.Count) "put back: $set is listed again on the next return"
 } catch {
   "FAIL  $_"
   $failed++

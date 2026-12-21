@@ -218,11 +218,11 @@ go mod edit -go=1.27.3
 
 ```powershell
 go get -u ./...
-go get tool
+go get -u tool
 go mod tidy
 ```
 
-`go get -u ./...` updates the modules the program uses; `go get tool` updates the tools pinned in the `tool` block (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`).
+`go get -u ./...` updates the modules the program uses; `go get -u tool` updates the tools pinned in the `tool` block (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`) and their dependencies; without `-u`, their dependencies stay where they are.
 
 ### Step 4 – Validate the project
 
@@ -258,7 +258,11 @@ For manual testing between releases, build only the exe:
 .\scripts\build-dev.ps1
 ```
 
-`build-dev.ps1` writes `RestoreSafe.exe` to `sandbox\` with the same resources, flags, and version as `build-release.ps1`, and leaves `dist\` as it is, so the archive of the last release isn't replaced by a build of `dev` with the same version. It doesn't check `go.mod` and `go.sum`.
+`build-dev.ps1` writes `RestoreSafe.exe` to `sandbox\` with the same resources and flags as `build-release.ps1`, and leaves `dist\` as it is, so the archive of the last release isn't replaced. It doesn't check `go.mod` and `go.sum`.
+
+Its version names the build, for example `2.2.0+dev.56.a87e1ef.modified`: the version in `build\versioninfo.json`, the number of commits since the last release tag, the commit, and `.modified` when the working tree had uncommitted or untracked files. If the commit or the tag can't be read, it is `2.2.0+dev`. The version is in the window title, the first line of a new log, the technical details of the YubiKey page, `app_version` in the header of a backup, and the product version in the properties of the exe.
+
+`build-dev.ps1 -ReleaseVersion` stamps the plain version instead: use it for the README screenshots, which show the window title, and build again without it afterwards. The exe that `build-release.ps1` leaves in `sandbox\` is the release and has the plain version too.
 
 A plain `go build` of `./cmd/restoresafe` needs `cmd\restoresafe\resource.syso`, which only the two scripts generate (ignored by Git). Without it the exe has no manifest, and RestoreSafe shows an error instead of its window. `go build ./...` alone only checks that everything compiles; it writes no exe.
 
@@ -377,6 +381,6 @@ git push
 
 `git merge main` brings the release's merge commit into `dev` (a fast-forward when `dev` got no commits meanwhile). A commit made on `main` cannot be pushed, so never stay on it.
 
-### Step 7 – Start the next refactoring round
+### Step 7 – Start the next plan
 
-Right after the release, on `dev`: replace the content of `docs\PLAN-refactoring.md` with the next round's plan, with the finished round's result as its first baseline and its carried-over items (SPEC-refactoring section 8, step 5).
+Right after the release, on `dev`: replace the content of `docs\PLAN-next-release.md`. Part A takes the open SF items, Part B the finished round's result as its first baseline and its carried-over items (SPEC-refactoring section 8, step 5).

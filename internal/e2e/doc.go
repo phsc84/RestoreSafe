@@ -34,14 +34,47 @@
 //	Source file vanishing or changing   archive.TestBuildTarFileVanishesBeforeIt-      –                                             –
 //	while it is read                    IsRead, archive.TestBuildTarFileShrinks-
 //	                                    WhileRead, archive.TestBuildTarFileGrows-
-//	                                    WhileRead
+//	                                    WhileRead, archive.TestBuildTarRefuses-
+//	                                    AFileRewrittenWhileRead (same size)
 //	Destination folder appearing        –                                              restore.TestRestoreEntryRefusesExisting-      –
 //	between plan and start                                                             Destination
 //	Destination folder swapped for a    –                                              archive.TestRestoreRefusesJunctionAs-         –
 //	junction                                                                           Destination, archive.TestRestoreRefuses-
 //	                                                                                   FolderSwappedForJunction
+//	Destination on FAT32, a file of     –                                              restore.TestRestoreToFAT32RefusesALarge-      –
+//	4 GiB or more                                                                      FileBeforeWriting
+//	Destination refuses times or        –                                              archive.TestRestoreGoesOnWhenThe-             –
+//	attributes                                                                         DestinationRefusesTimes
+//	Part can't be deleted               backup.TestApplyRetentionPolicyDeletes-        –                                             –
+//	                                    DifferentialsFirstAndStopsAChain (retention)
 //
 // A cancel during the cleanup is too late by design: retention deletes whole
 // chains and is not stopped halfway, so the run completes
 // (TestCancelAtEachPhase/backup/cleaning-up).
+//
+// # Deletion by hand
+//
+// The deletion of a backup on Restore backup (core spec 9.1) reads only the
+// headers of the inventory, never the content, so of the faults above only
+// those that change what the inventory lists or what can be deleted reach it.
+// Its tests are in package deletion.
+//
+//	Fault                               Deletion
+//	----------------------------------  ---------------------------------------------
+//	Disk full during a part             –
+//	Part deleted, part truncated, bit   TestRunDeletesAnIncompleteSet (a truncated
+//	flipped in header or trailer        part; each of these makes the set incomplete
+//	                                    in the inventory, and it is deleted alone)
+//	Bit flipped in data or manifest     – (the content is not read)
+//	Base of a differential missing      – (a differential is deleted alone;
+//	                                    plan.Deletion doesn't look for its base)
+//	Cancel at each phase                TestRunCancelsBetweenTwoSets
+//	Source file locked, vanishing or    –
+//	changing; destination faults
+//	Part can't be deleted               TestRunStopsAtAPartThatCantBeDeleted, job.-
+//	                                    TestDeletePartsSkipsGoneFilesAndStopsAt-
+//	                                    ALockedOne
+//	Backup directory changed after      TestRunDeletesNothingWhenTheListChanged
+//	the list was confirmed
+//	Lock held by another run            TestRunWaitsForTheExclusiveLock
 package e2e

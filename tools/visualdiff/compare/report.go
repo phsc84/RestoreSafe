@@ -15,7 +15,7 @@ import (
 type Fact struct{ Key, Value string }
 
 // WriteReport writes report.html into out, with the images of every shot
-// that isn't identical next to it: img/a, img/b and img/diff (V.6). a and b
+// that isn't identical next to it: img/a, img/b and img/diff. a and b
 // are the directories the shots were compared from.
 func WriteReport(out, a, b string, results []Result, facts []Fact) error {
 	for _, r := range results {

@@ -30,3 +30,15 @@ func TestQueryDiskSpaceReturnsFreeAndTotal(t *testing.T) {
 		t.Fatalf("expected free <= total > 0, got free=%d total=%d err=%v", free, total, err)
 	}
 }
+
+func TestFileSystemNameOfTheTempFolder(t *testing.T) {
+	t.Parallel()
+
+	name, err := FileSystemName(t.TempDir())
+	if err != nil || name == "" {
+		t.Fatalf("expected a file system name, got %q, %v", name, err)
+	}
+	if _, err := FileSystemName("C:/bad\x00path"); err == nil {
+		t.Fatal("expected FileSystemName to fail for a path with a NUL byte")
+	}
+}

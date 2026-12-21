@@ -6,7 +6,7 @@ How changes get from an idea into a release: branches, commits, pull requests, t
 
 | Branch | Holds | Rules |
 |---|---|---|
-| `main` | The latest release (now 2.2.0) | Changes only at a release, through a pull request from `dev` (section 7). GitHub shows `main` by default. |
+| `main` | The latest release (now 2.3.0) | Changes only at a release, through a pull request from `dev` (section 7). GitHub shows `main` by default. |
 | `dev` | The work towards the next release: features, fixes, refactoring rounds | Committed and pushed to directly; CI runs on every push. Keep it building and green, so a release can be made from it at any time. |
 | A branch for larger work, e.g. `v3` or `feature-<name>` | A next major version or a feature that takes longer than one release | Created from `dev` only when needed; bring it up to date with `git merge dev` regularly, and merge it back into `dev` with a pull request when it is done. Then delete it. |
 
@@ -35,11 +35,12 @@ A pull request lives on GitHub, not in Git: its commits are those of its branch.
 
 ## 3. Pull requests
 
-A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are three kinds:
+A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are four kinds:
 
 - `dev` into `main`: a release (section 7);
 - a branch for larger work into `dev`, when that work is done;
-- an urgent fix into `main` (section 1).
+- an urgent fix into `main` (section 1);
+- a dependency or GitHub action update from Dependabot into `dev` ([.github/dependabot.yml](../.github/dependabot.yml), weekly); merge it when CI is green, and it reaches `main` with the next release.
 
 1. Push the branch: `git push -u origin <branch>`.
 2. Open the PR, on GitHub or with `gh pr create --base <target>`. Open it as a **draft** (`--draft`) while the work goes on: CI runs on every push, but the PR cannot be merged by mistake.
@@ -81,11 +82,13 @@ At a release, the unreleased section gets its version number and date.
   - The cause is an operand of `problem.Errorf` (`%w`) or `problem.Format` (`%v`), never `err.Error()` or `fmt.Errorf`: they put the system's error into plain words (`systemWords` in [words.go](../internal/problem/words.go)), leave out the name of the Windows function, name the path if the message doesn't, and pass on the remedy of the cause. The log adds "(Windows error 32)".
   - A function that wraps an error adds a fact ("Docs wasn't backed up: …") or returns the error as it is.
   - `architecture.TestMessagesFollowTheRules` checks the words in the source, `testutil.CheckMessage` the message of an error in a test.
-- **Pointers to Windows.** A Go pointer passed to Windows as `uintptr(unsafe.Pointer(p))` must be converted in the arguments of the call that reaches Windows: a `Proc.Call`, `syscall.SyscallN`, or a function of ours declared with `//go:uintptrescapes` (`win32.SendMessage`, `PostMessage`, the COM `call`). Only then does Go keep the object alive and in place until Windows has used it. A new wrapper that receives a pointer as `uintptr` gets the directive on the line before `func`; otherwise it takes `unsafe.Pointer` and converts inside its `Proc.Call`. A pointer stored in a struct as an integer is kept alive with `runtime.KeepAlive` after the call. A test in `internal/gui/win32` fails on a call that breaks the first rule (SPEC-modernization.md, Part A).
+- **Pointers to Windows.** A Go pointer passed to Windows as `uintptr(unsafe.Pointer(p))` must be converted in the arguments of the call that reaches Windows: a `Proc.Call`, `syscall.SyscallN`, or a function of ours declared with `//go:uintptrescapes` (`win32.SendMessage`, `PostMessage`, the COM `call`). Only then does Go keep the object alive and in place until Windows has used it. A new wrapper that receives a pointer as `uintptr` gets the directive on the line before `func`; otherwise it takes `unsafe.Pointer` and converts inside its `Proc.Call`. A pointer stored in a struct as an integer is kept alive with `runtime.KeepAlive` after the call. A test in `internal/gui/win32` fails on a call that breaks the first rule.
 
 The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-refactoring.md) section 2; the specifications are listed in [README.md](README.md).
 
 ## 7. Releases
+
+A release ships with every dependency up to date: the Go version, the modules, the tools in `go.mod`, and the GitHub actions ([GUIDE-development.md](GUIDE-development.md) section 9). Look for updates (`go list -m -u all`) at the start of the work on a release and again right before it; one that is left out needs a reason in the plan.
 
 1. On `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `build/versioninfo.json`, write the release notes for users into `release-notes/<version>.md`, push, and wait for CI to be green.
 2. Merge `dev` into `main` with a pull request (`gh pr create --base main --head dev --title "Release 2.1.0"`); CI checks the release state once more before `main` changes.

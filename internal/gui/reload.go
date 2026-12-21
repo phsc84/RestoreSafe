@@ -236,3 +236,28 @@ func (a *app) inform(m view.Confirm, icon uintptr) {
 		Default:     win32.IDOK,
 	})
 }
+
+// returned follows what changed elsewhere while the user was in another
+// application (GUI spec OV-8, ST-2): config.yaml is read again when it has
+// changed, or when its last reading failed, so a file that was locked or
+// broken needs no Reload; and the backups are checked again, so a drive
+// that came back or backups deleted in Explorer show without Refresh.
+// Nothing happens while an operation runs, the Restore backup window is
+// open or the YubiKey test runs.
+func (a *app) returned() {
+	if a.snapshot == nil {
+		return // the first check is still running
+	}
+	if a.run != nil || a.restore != nil || a.yk.testing {
+		a.followConfig()
+		return
+	}
+	if a.reloadErr != nil && !a.reloading {
+		// Read again as it is; a reading that succeeds checks the backups
+		// with the new configuration (useConfig).
+		a.reload()
+	} else {
+		a.followConfig()
+	}
+	a.startCheck()
+}

@@ -15,6 +15,7 @@ const (
 	CodeSourceMissing        Code = "SOURCE_MISSING"
 	CodeSourceInvalid        Code = "SOURCE_INVALID"
 	CodeSourceDuplicate      Code = "SOURCE_DUPLICATE"
+	CodeSourceNested         Code = "SOURCE_NESTED" // inside another source: backed up twice
 	CodeFolderNotBackedUp    Code = "FOLDER_NOT_BACKED_UP"
 	CodeBackupDirNew         Code = "BACKUP_DIR_NEW"
 	CodeNoBackups            Code = "NO_BACKUPS"
@@ -36,10 +37,13 @@ const (
 	CodeIncompleteNewest     Code = "INCOMPLETE_NEWEST"
 	CodeBaseMissing          Code = "BASE_MISSING"
 	CodeSetIncomplete        Code = "SET_INCOMPLETE"
+	CodeSetFutureDate        Code = "SET_FUTURE_DATE" // dated more than a day after the clock
 	CodeSpaceInsufficient    Code = "SPACE_INSUFFICIENT"
 	CodeSpaceEstimateOnly    Code = "SPACE_ESTIMATE_ONLY"
 	CodePartLimit            Code = "PART_LIMIT"
 	CodeFreeSpaceUnknown     Code = "FREE_SPACE_UNKNOWN"
 	CodeRestoreTargetExists  Code = "RESTORE_TARGET_EXISTS"
 	CodeRestoreTargetInvalid Code = "RESTORE_TARGET_INVALID"
+	CodeRestoreTimesRounded  Code = "RESTORE_TIMES_ROUNDED"  // FAT32 or exFAT destination
+	CodeRestoreFileTooLarge  Code = "RESTORE_FILE_TOO_LARGE" // 4 GiB or more for FAT32
 )

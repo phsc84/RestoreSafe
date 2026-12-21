@@ -52,3 +52,43 @@ func VScrollTrack(hwnd HWND) int32 {
 	procGetScrollInfo.Call(uintptr(hwnd), SB_VERT, uintptr(unsafe.Pointer(&si)))
 	return si.TrackPos
 }
+
+// vScrollAtEnd reports whether the last line of hwnd is in view: its
+// vertical scroll bar is at the bottom, or it has none.
+func vScrollAtEnd(hwnd HWND) bool {
+	si := scrollInfo{Mask: sifRange | sifPage | sifPos}
+	si.Size = uint32(unsafe.Sizeof(si))
+	if r, _, _ := procGetScrollInfo.Call(uintptr(hwnd), SB_VERT, uintptr(unsafe.Pointer(&si))); r == 0 {
+		return true
+	}
+	return si.Page == 0 || int64(si.Pos)+int64(si.Page) >= int64(si.Max)
+}
+
+// charRange is CHARRANGE.
+type charRange struct{ Min, Max int32 }
+
+// AppendRichText adds the RTF rtf at the end of the rich edit hwnd, as a
+// terminal does: when its last line was in view, it scrolls to the new end;
+// otherwise the view stays where the user reads. The selection is kept, so
+// Copy copies what was selected.
+func AppendRichText(hwnd HWND, rtf string) {
+	atEnd := vScrollAtEnd(hwnd)
+	first := int(SendMessage(hwnd, EM_GETFIRSTVISIBLELINE, 0, 0))
+	var sel charRange
+	end := charRange{Min: -1, Max: -1}
+	st := SetTextEx{Flags: ST_SELECTION, Codepage: CP_UTF8}
+	b := append([]byte(rtf), 0)
+	SendMessage(hwnd, WM_SETREDRAW, 0, 0)
+	SendMessage(hwnd, EM_EXGETSEL, 0, uintptr(unsafe.Pointer(&sel)))
+	SendMessage(hwnd, EM_EXSETSEL, 0, uintptr(unsafe.Pointer(&end)))
+	SendMessage(hwnd, EM_SETTEXTEX, uintptr(unsafe.Pointer(&st)), uintptr(unsafe.Pointer(&b[0])))
+	SendMessage(hwnd, EM_EXSETSEL, 0, uintptr(unsafe.Pointer(&sel)))
+	SendMessage(hwnd, WM_SETREDRAW, 1, 0)
+	if atEnd {
+		SendMessage(hwnd, WM_VSCROLL, SB_BOTTOM, 0)
+	} else {
+		now := int(SendMessage(hwnd, EM_GETFIRSTVISIBLELINE, 0, 0))
+		SendMessage(hwnd, EM_LINESCROLL, 0, uintptr(first-now))
+	}
+	Invalidate(hwnd)
+}

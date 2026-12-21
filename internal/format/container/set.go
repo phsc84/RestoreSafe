@@ -238,6 +238,26 @@ func (s *Set) ReadManifest(keys *SectionKeys) (*manifest.Manifest, string, error
 	return m, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
+// ProveKeySet decrypts the first chunk of the manifest section and nothing
+// more. A chunk that authenticates proves that the whole header, every slot of
+// its key set included, was written by someone who knew the master key the
+// section keys came from (core spec 4.4.1); a slot that unlocks proves only
+// itself. It returns cryptox.ErrCorrupted when the chunk doesn't
+// authenticate.
+func (s *Set) ProveKeySet(keys *SectionKeys) error {
+	err := cryptox.DecryptStream(firstChunkOnly{}, s.sectionReader(s.Trailer.ManifestOffset, s.Trailer.ManifestLength), keys.Manifest, sectionAAD(s.HeaderHash, sectionManifest))
+	if errors.Is(err, errManifestStopped) {
+		return nil
+	}
+	return err
+}
+
+// firstChunkOnly stops a decryption at the first plaintext it receives, which
+// DecryptStream passes on only after the chunk authenticated.
+type firstChunkOnly struct{}
+
+func (firstChunkOnly) Write([]byte) (int, error) { return 0, errManifestStopped }
+
 // DecryptData streams the decrypted data section (a TAR stream) to dst.
 func (s *Set) DecryptData(keys *SectionKeys, dst io.Writer) error {
 	err := cryptox.DecryptStream(dst, s.sectionReader(s.Trailer.DataOffset, s.Trailer.DataLength), keys.Data, sectionAAD(s.HeaderHash, sectionData))

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -148,7 +149,7 @@ func TestKeysSummaryFindsYubiKeysAlsoInOlderBackups(t *testing.T) {
 		{"only an incomplete YubiKey set", []catalog.SetInfo{set(config.AuthModeYubiKey, false)}, false, false, true},
 		{"no backups", nil, false, false, false},
 	} {
-		k := keysSummary(&config.Config{}, tc.infos, plan.Keys{}, nil)
+		k := keysSummary(&config.Config{}, tc.infos, plan.Keys{}, nil, time.Now())
 		if k.Exists != tc.exists || k.YubiKey != tc.yubiKey || k.YubiKeyInBackups != tc.inBackup {
 			t.Errorf("%s: %+v", tc.name, k)
 		}
@@ -237,7 +238,7 @@ func TestEveryWarningAndErrorItemHasACode(t *testing.T) {
 		t.Run(string(c), func(t *testing.T) {
 			t.Parallel()
 			sc := scenario.Build(t, c)
-			for _, item := range inspect(sc.Config, "", sc.ConfigPath).items {
+			for _, item := range inspect(sc.Config, "", sc.ConfigPath, time.Now()).items {
 				if item.Severity != healthOK && item.Code == "" {
 					t.Fatalf("a finding without a code: %+v", item)
 				}
@@ -348,4 +349,72 @@ func TestBaseMissingNextBackupIsFull(t *testing.T) {
 		}
 	}
 	t.Fatalf("no folder Docs in %+v", s.Folders)
+}
+
+// Core spec 6.1.1 (SF-2): backups dated more than a day after the clock are
+// reported, give no keys and no base; 23 hours count as usual.
+func TestSnapshotReportsBackupsDatedInTheFuture(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+
+	sc.Now = time.Now().Add(-48 * time.Hour)
+	s := snapshotOf(t, sc)
+	var future []Problem
+	for _, p := range s.Problems {
+		if p.Code == interact.CodeSetFutureDate {
+			future = append(future, p)
+		}
+	}
+	if len(future) != 2 || future[0].Status != interact.StatusWarn || future[0].Set == (naming.BackupEntry{}) || !strings.Contains(future[0].Detail, "in the future") {
+		t.Fatalf("expected SET_FUTURE_DATE for both sets, got %+v", s.Problems)
+	}
+	if s.Keys.Exists {
+		t.Fatalf("a set in the future gives no keys: %+v", s.Keys)
+	}
+	for _, f := range s.Folders {
+		if f.Next == nil || f.Next.IsDiff() {
+			t.Fatalf("%s: a full in the future is no base: %+v", f.BackupName, f.Next)
+		}
+	}
+
+	sc.Now = time.Now().Add(-23 * time.Hour)
+	s = snapshotOf(t, sc)
+	if slices.Contains(codes(s.Problems), interact.CodeSetFutureDate) || !s.Keys.Exists {
+		t.Fatalf("23 hours ahead counts as usual: %v, %+v", codes(s.Problems), s.Keys)
+	}
+}
+
+// GUI spec 11.4 (SF-6): a verify fact with a nonce belongs to the set with
+// that nonce only; one without (logs of 2.0 to 2.2) by the set's name.
+func TestVerifiedFactsBelongToTheSetOfTheirNonce(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+	s := snapshotOf(t, sc)
+	set := s.Sets[0]
+	name := set.Entry.String()
+
+	writeFact := func(runID string, fact logging.Fact) {
+		t.Helper()
+		log, err := logging.NewLogger(naming.LogFileName(sc.BackupDir, set.Entry.Date, naming.BackupID(runID)), "info")
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Fact(fact)
+		log.Close()
+	}
+	// A set that was deleted by hand verified fine under this name.
+	writeFact("OLD001", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: name, Nonce: "0123456789abcdef"})
+	if _, ok := snapshotOf(t, sc).Verified[name]; ok {
+		t.Fatal("a fact of another set with the same name must not count")
+	}
+	writeFact("OWN002", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: name, Nonce: set.Header.FactNonce()})
+	if f, ok := snapshotOf(t, sc).Verified[name]; !ok || f.Nonce != set.Header.FactNonce() {
+		t.Fatalf("the set's own fact must count, got %+v", f)
+	}
+
+	other := s.Sets[1]
+	writeFact("LEG003", logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: other.Entry.String()})
+	if _, ok := snapshotOf(t, sc).Verified[other.Entry.String()]; !ok {
+		t.Fatal("a fact without a nonce counts by name, as in 2.2")
+	}
 }

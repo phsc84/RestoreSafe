@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 )
@@ -85,5 +86,32 @@ func TestSmallHelpers(t *testing.T) {
 	h := ReloadErrorHero(err)
 	if h.Tone != ToneError || h.Title != heroReloadTitle || !strings.Contains(h.Line, "Remove the line.") || h.Primary.Action != ActionEditConfig {
 		t.Fatalf("ReloadErrorHero = %+v", h)
+	}
+}
+
+// OV-3
+func TestFitPath(t *testing.T) {
+	t.Parallel()
+	runes := func(s string) int32 { return int32(utf8.RuneCountInString(s)) }
+	const long = `M:\My super long path\backup folder`
+	for _, c := range []struct {
+		path         string
+		width        int32
+		parent, name string
+	}{
+		{`C:\dev`, 6, `C:\`, "dev"},
+		{long, 50, `M:\My super long path\`, "backup folder"},
+		{long, 30, `M:\My super lon…\`, "backup folder"},
+		{long, 21, `M:\My…\`, "backup folder"}, // no space before the ellipsis
+		{long, 15, `…\`, "backup folder"},
+		{long, 14, "", "backup folder"},
+		{`\\NAS\Share\Größe\Bücher`, 16, `\\NAS\Sh…\`, "Bücher"},
+		{`D:\`, 2, "", `D:\`},
+		{`\\NAS\Share`, 5, "", `\\NAS\Share`},
+	} {
+		parent, name := FitPath(c.path, c.width, runes)
+		if parent != c.parent || name != c.name {
+			t.Errorf("FitPath(%q, %d) = %q, %q, want %q, %q", c.path, c.width, parent, name, c.parent, c.name)
+		}
 	}
 }

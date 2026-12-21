@@ -13,6 +13,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -46,7 +47,7 @@ func runBackupDirectory(t *testing.T, level string) (string, string) {
 	cfg := &config.Config{SplitSizeMB: 1}
 	entry := naming.BackupEntry{DirectoryName: "source", ChainID: "ORD123", Date: "2026-03-18"}
 	op := &operation{cfg: cfg, log: logger, backupDir: backupDir, runID: "ORD123", keySet: ks, master: master}
-	_, backupErr := op.backupDirectory(context.Background(), nil, sourceDir, entry, nil)
+	_, backupErr := op.backupDirectory(context.Background(), nil, sourceDir, entry, nil, false)
 	logger.Close()
 	if backupErr != nil {
 		t.Fatalf("backupDirectory failed: %v", backupErr)
@@ -213,6 +214,9 @@ type operationEnv struct {
 	sources   []plan.Source
 	// ui is the UI of the last run.
 	ui *interacttest.Script
+	// ks and master are the keys of the last run.
+	ks     *container.KeySet
+	master []byte
 }
 
 func newOperationEnv(t *testing.T, payload string) *operationEnv {
@@ -226,7 +230,7 @@ func newOperationEnv(t *testing.T, payload string) *operationEnv {
 	if err := os.MkdirAll(env.backupDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	env.sources = plan.ResolveSources([]string{env.srcDir}, "")
+	env.sources = plan.ResolveSources([]string{env.srcDir}, "", "")
 	env.logPath = filepath.Join(env.backupDir, "operation.log")
 	logger, err := logging.NewLogger(env.logPath, "info")
 	if err != nil {
@@ -241,6 +245,7 @@ func (env *operationEnv) run(t *testing.T, id naming.BackupID) string {
 	t.Helper()
 	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
 	op := &operation{cfg: env.cfg, log: env.logger, logPath: env.logPath, backupDir: env.backupDir, date: "2026-05-31", runID: id, keySet: ks, master: master}
+	env.ks, env.master = ks, master
 	env.ui = &interacttest.Script{}
 	err := op.run(context.Background(), env.ui, env.sources, nil)
 	env.logger.Close()
@@ -478,5 +483,67 @@ func TestOperationRunReportsAFullBackupWhenTheBaseIsGone(t *testing.T) {
 	}
 	if len(written) == 0 || written[len(written)-1].IsDiff() || written[len(written)-1].ChainID != "OPS011" {
 		t.Fatalf("the progress must name the full backup written, got %+v", written)
+	}
+}
+
+// The progress of a differential counts the files it stores, not those
+// unchanged since the full backup: its total is the plan's estimate, and
+// a moved file, which the estimate misses, adds to it (GUI spec BR-3).
+// When the full backup can't be used, the total is that of all files.
+func TestOperationRunCountsWhatADifferentialReads(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		baseGone bool
+		likely   int64
+		want     int64
+	}{
+		{"as estimated", false, 7, 7},
+		{"more than estimated", false, 2, 7},
+		{"less than estimated", false, 12, 7},
+		{"full backup gone", true, 7, 24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newOperationEnv(t, "operation payload")
+			env.run(t, "OPS030")
+			infos, err := catalog.Inventory(env.backupDir)
+			if err != nil || len(infos) != 1 {
+				t.Fatalf("inventory: %v, %d sets", err, len(infos))
+			}
+			base := infos[0]
+			if tc.baseGone {
+				for _, p := range base.Parts {
+					if err := os.Remove(p); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			createFile(t, filepath.Join(env.srcDir, "new.txt"), "changed")
+
+			log, _ := testutil.NewLog(t, "info")
+			ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+			if !tc.baseGone {
+				ks, master = env.ks, env.master
+			}
+			name := env.sources[0].BackupName
+			op := &operation{cfg: env.cfg, log: log, logPath: env.logPath, backupDir: env.backupDir, date: "2026-06-01", runID: "OPS031", keySet: ks, master: master,
+				sizes: map[string]folderSize{name: {full: 24, likely: tc.likely}}}
+			plans := map[string]*plan.Folder{name: {Base: &base, DiffNumber: 1}}
+			var reports []interact.Progress
+			if err := op.run(context.Background(), recordProgress{Script: &interacttest.Script{}, reports: &reports}, env.sources, plans); err != nil {
+				t.Fatal(err)
+			}
+			var last interact.Progress
+			for _, p := range reports {
+				if p.Phase == interact.PhaseBackingUp {
+					last = p
+				}
+			}
+			if last.Set.IsDiff() == tc.baseGone || last.Estimated == tc.baseGone || last.StepEstimated == tc.baseGone {
+				t.Fatalf("type of the set: %+v", last)
+			}
+			if last.Done != tc.want || last.StepDone != tc.want || last.StepTotal != tc.want || last.StepFraction() != 1 {
+				t.Fatalf("the last report must end at the %d bytes read: %+v", tc.want, last)
+			}
+		})
 	}
 }

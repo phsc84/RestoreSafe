@@ -3,7 +3,9 @@ package view
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -96,6 +98,29 @@ func Path(p string) string {
 		return ""
 	}
 	return filepath.Clean(p)
+}
+
+// FitPath splits path into what comes before its last element and that
+// element, the name. When path is wider than width, what comes before the
+// name is cut: "M:\My super lon…\" and "backup folder". The name always stays
+// whole; one that is too wide even with "…\" comes without anything before it.
+// measure returns the width of a text.
+func FitPath(path string, width int32, measure func(string) int32) (parent, name string) {
+	parent, name = filepath.Split(path)
+	if name == "" {
+		// A drive or a share: "D:\", "\\NAS\Backup".
+		return "", path
+	}
+	if parent == "" || measure(path) <= width {
+		return parent, name
+	}
+	runes := []rune(parent)
+	short := func(n int) string { return strings.TrimRight(string(runes[:n]), " ") + "…\\" }
+	n := sort.Search(len(runes), func(n int) bool { return measure(short(n)+name) > width })
+	if n == 0 {
+		return "", name
+	}
+	return short(n - 1), name
 }
 
 // Exact is the full date and time of t, for tooltips: "Wed 30 Sep 2026,

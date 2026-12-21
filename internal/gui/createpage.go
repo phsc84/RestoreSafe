@@ -15,7 +15,6 @@ const (
 	idHeroSecondary
 	idCardLinks // idCardLinks+i is the link of card i
 	idHeroTitle = 409
-	idRefresh   = 410
 )
 
 // Sizes of the Create backup page, in DIPs.
@@ -44,9 +43,8 @@ type createPage struct {
 	view  view.CreatePage
 	acts  actions
 
-	title   win32.HWND
-	hero    *hero
-	refresh win32.HWND
+	title win32.HWND
+	hero  *hero
 
 	folders, storage, keys *card
 
@@ -79,7 +77,6 @@ func newCreatePage(a *app) (*createPage, error) {
 		return nil, err
 	}
 	win32.SetControlID(o.hero.title, idHeroTitle)
-	o.refresh = o.acts.button(panel, view.Button{Text: " "}, idRefresh, false)
 	if o.run, err = newRunCard(a, panel.HWND()); err != nil {
 		return nil, err
 	}
@@ -160,7 +157,6 @@ func (o *createPage) backupRun() *flow.Run {
 func (o *createPage) showRun() {
 	o.run.follow(o.backupRun(), o.a.machine.Busy())
 	o.hero.show(o.run.mode == runHidden)
-	o.a.showRefresh(o.refresh, o.view.Refresh, o.acts, idRefresh)
 }
 
 // updateRun shows a progress report: the run card and the Folders card
@@ -329,7 +325,7 @@ func (o *createPage) layout() {
 		return
 	}
 	area := scrollArea(t, o.panel, o.contentHeight(width))
-	placeTitle(t, o.title, o.refresh, area.Top(pageTitleHeight))
+	win32.SetWindowPos(o.title, area.Top(pageTitleHeight))
 	area.Top(8)
 
 	if o.run.mode != runHidden {

@@ -17,6 +17,7 @@ internal/format/setwriter        85
 internal/workflow/backup         86
 internal/workflow/restore        90
 internal/workflow/verify         93
+internal/workflow/deletion       90
 internal/workflow/unlock         89
 internal/workflow/restorepoint   90
 internal/workflow/job            89

@@ -3,6 +3,7 @@ package plan
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -21,10 +22,10 @@ func TestKeysFor(t *testing.T) {
 	cfg := &config.Config{AuthenticationMode: config.AuthModePassword}
 	infos := []catalog.SetInfo{infoWithKeySet(ks)}
 
-	if p := KeysFor(cfg, nil); p.Existing != nil || !strings.Contains(p.NewKeysReason, "No existing keys") {
+	if p := KeysFor(cfg, nil, time.Now()); p.Existing != nil || !strings.Contains(p.NewKeysReason, "No existing keys") {
 		t.Fatalf("empty directory: %+v", p)
 	}
-	if p := KeysFor(cfg, infos); p.Existing == nil || p.Existing.ID != ks.ID {
+	if p := KeysFor(cfg, infos, time.Now()); p.Existing == nil || p.Existing.ID != ks.ID {
 		t.Fatalf("matching keys not reused: %+v", p)
 	}
 	for _, tc := range []struct {
@@ -36,7 +37,7 @@ func TestKeysFor(t *testing.T) {
 	} {
 		c := *cfg
 		tc.mutate(&c)
-		if p := KeysFor(&c, infos); p.Existing != nil || !strings.Contains(p.NewKeysReason, tc.want) {
+		if p := KeysFor(&c, infos, time.Now()); p.Existing != nil || !strings.Contains(p.NewKeysReason, tc.want) {
 			t.Fatalf("expected new keys with reason %q, got %+v", tc.want, p)
 		}
 	}

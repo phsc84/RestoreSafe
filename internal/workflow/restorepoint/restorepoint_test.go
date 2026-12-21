@@ -3,6 +3,7 @@ package restorepoint
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
+	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/testutil"
 )
@@ -43,7 +45,7 @@ func TestRestorePointRestoresAndVerifies(t *testing.T) {
 		t.Fatalf("verify: %v", err)
 	}
 	dest := newDest(t)
-	m, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{})
+	m, _, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{})
 	if err != nil {
 		t.Fatalf("restore: %v", err)
 	}
@@ -104,7 +106,7 @@ func TestRestorePointRestoresDifferential(t *testing.T) {
 	base := openSet(t, fx.BackupDir, fx.Entry)
 	dest := newDest(t)
 
-	m, err := Restore(context.Background(), set, base, fx.Master, dest, Output{})
+	m, _, err := Restore(context.Background(), set, base, fx.Master, dest, Output{})
 	if err != nil {
 		t.Fatalf("restore differential: %v", err)
 	}
@@ -124,7 +126,7 @@ func TestRestorePointRestoresDifferential(t *testing.T) {
 
 	// The full backup alone still restores the original state.
 	fullDest := newDest(t)
-	if _, err := Restore(context.Background(), base, nil, fx.Master, fullDest, Output{}); err != nil {
+	if _, _, err := Restore(context.Background(), base, nil, fx.Master, fullDest, Output{}); err != nil {
 		t.Fatalf("restore full: %v", err)
 	}
 	if got, _ := os.ReadFile(filepath.Join(fullDest, "nested", "small.txt")); string(got) != "hello restoresafe" {
@@ -169,5 +171,27 @@ func TestRestorePointDetectsReplacedBase(t *testing.T) {
 	_, err := Verify(context.Background(), set, base, fx.Master, Output{})
 	if err == nil || !strings.Contains(err.Error(), "the checksum of its file list differs") {
 		t.Fatalf("expected manifest checksum error, got %v", err)
+	}
+}
+
+// Output.Check sees the file list before anything is written, and an error
+// from it stops the restore there (SF-5).
+func TestRestorePointCheckStopsBeforeWriting(t *testing.T) {
+	t.Parallel()
+
+	fx := testutil.NewBackupFixture(t, []byte("pw"))
+	set := openSet(t, fx.BackupDir, fx.Entry)
+	dest := newDest(t)
+	refused := errors.New("refused")
+	var seen int
+	check := func(m *manifest.Manifest) error {
+		seen = len(m.Entries)
+		return refused
+	}
+	if _, _, err := Restore(context.Background(), set, nil, fx.Master, dest, Output{Check: check}); !errors.Is(err, refused) {
+		t.Fatalf("expected the check's error, got %v", err)
+	}
+	if entries, _ := os.ReadDir(dest); seen == 0 || len(entries) != 0 {
+		t.Fatalf("the check saw %d entries; nothing may be written, found %v", seen, entries)
 	}
 }

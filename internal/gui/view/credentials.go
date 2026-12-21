@@ -31,8 +31,14 @@ type CredentialDialog struct {
 	// button; nil for none. It is a secret: bytes, so that the caller can
 	// zero it after the dialog closed.
 	Code []byte
-	Note string
-	OK   string
+	// NonASCII is shown as information under the fields while one of them
+	// holds a character outside printable ASCII (core spec 6.6); "" for none.
+	NonASCII string
+	// Copied is shown as information above the buttons once Copy put Code
+	// on the clipboard (GUI spec 13.3).
+	Copied string
+	Note   string
+	OK     string
 	// Cancel is "" when the dialog cannot be cancelled.
 	Cancel string
 	// Link is an alternative answer, e.g. "Use your recovery code instead";
@@ -99,6 +105,11 @@ func YubiKeyRefusalDialogOf(q interact.YubiKeyRefusal) CredentialDialog {
 	if q.RecoveryCode {
 		d.Note = refusedRecovery
 	}
+	// RestoreSafe can't tell a wrong PIN from a cancel (YK-7): it warns from
+	// the second refusal in a row on, instead of counting PINs (CR-5).
+	if q.Refusals >= 2 {
+		d.Error = refusedPINs
+	}
 	return d
 }
 
@@ -115,14 +126,15 @@ func otherKeysNotice(k *interact.OtherKeys, a interact.Attempt) string {
 // NewPasswordDialogOf words the first step of creating keys (figure 9.2).
 func NewPasswordDialogOf(q interact.NewPasswordQuestion, keys interact.KeyPlan) CredentialDialog {
 	d := CredentialDialog{
-		Title:  createKeysTitle,
-		Intro:  newPasswordIntro,
-		Hint:   newPasswordHint,
-		Fields: []Field{{Label: fieldPassword, Masked: true}, {Label: fieldConfirmPassword, Masked: true}},
-		Error:  retryError(q.Attempt),
-		Note:   stepsLine(keys),
-		OK:     buttonNext,
-		Cancel: buttonCancel,
+		Title:    createKeysTitle,
+		Intro:    newPasswordIntro,
+		Hint:     newPasswordHint,
+		Fields:   []Field{{Label: fieldPassword, Masked: true}, {Label: fieldConfirmPassword, Masked: true}},
+		Error:    retryError(q.Attempt),
+		NonASCII: newPasswordNonASCII,
+		Note:     stepsLine(keys),
+		OK:       buttonNext,
+		Cancel:   buttonCancel,
 	}
 	if q.MinLength > 0 {
 		d.Hint = fmt.Sprintf(newPasswordHintN, q.MinLength)
@@ -137,12 +149,13 @@ func NewPasswordDialogOf(q interact.NewPasswordQuestion, keys interact.KeyPlan) 
 // ticked, so a habitual click on the blue button does not lose the code.
 func RecoveryCodeDialogOf(code []byte, _ interact.KeyPlan) CredentialDialog {
 	return CredentialDialog{
-		Title: recoveryTitle,
-		Intro: recoveryIntro,
-		Code:  code,
-		Note:  recoveryNote,
-		Check: recoveryStored,
-		OK:    buttonContinue,
+		Title:  recoveryTitle,
+		Intro:  recoveryIntro,
+		Code:   code,
+		Copied: recoveryCopied,
+		Note:   recoveryNote,
+		Check:  recoveryStored,
+		OK:     buttonContinue,
 	}
 }
 

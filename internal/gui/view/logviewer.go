@@ -3,6 +3,7 @@ package view
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/logging"
 )
@@ -83,4 +84,34 @@ type LogViewer struct {
 // LogViewerOf returns the labels of the log window.
 func LogViewerOf() LogViewer {
 	return LogViewer{All: logFilterAll, Warnings: logFilterWarnings, Open: buttonOpenLog}
+}
+
+// LogUpdate compares the lines the log window shows with the log's text now
+// (GUI spec BR-7): while the run goes on, lines are only added, and added
+// are the new ones. When the shown lines aren't the beginning of all any
+// more (the log was rewritten when the run ended), rebuilt is set and the
+// window shows all anew.
+func LogUpdate(shown []LogLine, text string, filter LogFilter) (all, added []LogLine, rebuilt bool) {
+	all = LogLinesOf(text, filter)
+	if len(all) < len(shown) {
+		return all, nil, true
+	}
+	for i, l := range shown {
+		if all[i] != l {
+			return all, nil, true
+		}
+	}
+	return all, all[len(shown):], false
+}
+
+// LogRunningTitle is the title of a log window that follows a run, with how
+// long the run has been going on, so that a run that logs little for
+// minutes doesn't look stuck: "Log (….log) · running for 3:05".
+func LogRunningTitle(title string, elapsed time.Duration) string {
+	s := int(elapsed.Round(time.Second) / time.Second)
+	d := fmt.Sprintf("%d:%02d", s/60, s%60)
+	if s >= 3600 {
+		d = fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
+	}
+	return fmt.Sprintf(logTitleRunning, title, d)
 }

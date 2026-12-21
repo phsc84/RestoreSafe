@@ -16,8 +16,8 @@ import (
 // (Proc.Call, syscall.SyscallN) or carries //go:uintptrescapes (unsafe.Pointer
 // rule 4). A wrapper that takes uintptr and calls Proc.Call itself doesn't
 // count: without the directive, the garbage collector may free the object
-// or stack growth may move it before Windows uses it (SPEC-modernization
-// Part A, refactoring plan RF-129).
+// or stack growth may move it before Windows uses it (CONTRIBUTING
+// section 6).
 //
 // This test finds every call in the module's Go code (cmd and internal,
 // tests excluded) that passes uintptr(unsafe.Pointer(...)) as an argument,
@@ -69,7 +69,7 @@ func TestPointerArgumentsReachOnlyCalleesThatKeepThemAlive(t *testing.T) {
 
 	for _, must := range []string{"SendMessage", "PostMessage", "call"} {
 		if !escapes[must] {
-			t.Errorf("%s must be declared with //go:uintptrescapes (SPEC-modernization PA-1)", must)
+			t.Errorf("%s must be declared with //go:uintptrescapes (CONTRIBUTING section 6)", must)
 		}
 	}
 
@@ -92,7 +92,7 @@ func TestPointerArgumentsReachOnlyCalleesThatKeepThemAlive(t *testing.T) {
 	}
 	sort.Strings(bad)
 	for _, b := range bad {
-		t.Errorf("%s gets uintptr(unsafe.Pointer(...)) but has no //go:uintptrescapes: add the directive, or let it take unsafe.Pointer and convert in the Proc.Call (GUIDE-development, SPEC-modernization PA-4)", b)
+		t.Errorf("%s gets uintptr(unsafe.Pointer(...)) but has no //go:uintptrescapes: add the directive, or let it take unsafe.Pointer and convert in the Proc.Call (CONTRIBUTING section 6)", b)
 	}
 }
 

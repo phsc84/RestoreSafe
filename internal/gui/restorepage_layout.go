@@ -35,7 +35,7 @@ func (b *restorePage) layout() {
 	f.Bottom = f.Top + s.Px(filterDropHeight)
 	win32.SetWindowPos(b.filter, f)
 	top.Right(12)
-	placeTitle(t, b.title, b.refresh, top.Rest())
+	win32.SetWindowPos(b.title, top.Rest())
 	area.Top(8)
 	if b.run.mode != runHidden {
 		b.run.place(area.TopPx(b.run.height(width)))
@@ -54,6 +54,8 @@ func (b *restorePage) layout() {
 	y += listH
 	barArea := widget.NewArea(s, win32.Rect{Left: bottom.Left, Top: y, Right: bottom.Right, Bottom: y + bar})
 	barArea.Inset(0, 4, 0, 4)
+	win32.SetWindowPos(b.del, barArea.RightPx(buttonWidth(t, b.del)))
+	barArea.Right(8)
 	win32.SetWindowPos(b.verify, barArea.RightPx(buttonWidth(t, b.verify)))
 	barArea.Right(8)
 	win32.SetWindowPos(b.restore, barArea.RightPx(buttonWidth(t, b.restore)))

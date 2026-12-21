@@ -5,7 +5,8 @@ package buildinfo
 // build-dev.ps1 stamp it with
 // -ldflags "-X github.com/phsc84/restoresafe/internal/buildinfo.Version=<version>" from
 // build/versioninfo.json, so any package can record it without threading the
-// value through call signatures.
+// value through call signatures. build-dev.ps1 appends the commit, as in
+// "2.2.0+dev.56.a87e1ef", so a development build can be told from a release.
 //
 // It is written as the first line of a freshly created log file (see NewLogger)
 // so the tool version that produced a backup can be identified later from the

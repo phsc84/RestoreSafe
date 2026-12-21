@@ -86,6 +86,33 @@ func drawBadgeCell(hdc uintptr, t *widget.Theme, lv win32.HWND, item, col int, b
 	widget.DrawBadge(hdc, t, cell, b.Text, fore, back)
 }
 
+// pathCellPadding is the space left and right of a path in its cell, in
+// DIPs.
+const pathCellPadding = 4
+
+// drawPathCell draws the path c over the cell (item, col) of the list lv,
+// shortened to the column's width: the folder's name stands out from what
+// comes before it. On a selected row with the focus both have the system's
+// color for it.
+func drawPathCell(hdc uintptr, t *widget.Theme, lv win32.HWND, item, col int, c view.TableCell) {
+	cell := win32.ListSubItemRect(lv, item, col)
+	// For the first column the list returns the whole row.
+	cell.Right = cell.Left + win32.ListColumnWidth(lv, col)
+	widget.FillRect(hdc, cell, rowBack(lv, item, t.Palette))
+	parentColor, nameColor := t.Palette.TextSecondary, toneColor(t.Palette, c.Tone)
+	if win32.ListSelected(lv) == item && win32.Focus() == lv {
+		nameColor = widget.Color(win32.SysColor(win32.COLOR_HIGHLIGHTTEXT))
+		parentColor = nameColor
+	}
+	pad := t.Scale.Px(pathCellPadding)
+	cell.Left, cell.Right = cell.Left+pad, cell.Right-pad
+	parent, name := view.FitPath(c.Text, cell.Width(), func(s string) int32 {
+		w, _ := t.Fonts.Measure(s, widget.TextBody)
+		return w
+	})
+	widget.DrawPath(hdc, t, cell, parent, name, parentColor, nameColor)
+}
+
 // rowBack returns the color a plain list view paints the row of item with:
 // the system highlight while it is selected and the list has the focus; the
 // face color while it is selected without, if the list shows its selection

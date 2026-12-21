@@ -165,15 +165,20 @@ const (
 	TRANSPARENT = 1
 
 	// Rich edit.
-	MSFTEDIT_CLASS   = "RICHEDIT50W"
-	EM_SETBKGNDCOLOR = 0x0443
-	EM_SETTEXTEX     = 0x0461
-	EM_SETZOOM       = 0x04E1
-	EM_SETMARGINS    = 0x00D3
-	EC_LEFTMARGIN    = 0x1
-	EC_RIGHTMARGIN   = 0x2
-	ST_DEFAULT       = 0
-	CP_UTF8          = 65001
+	MSFTEDIT_CLASS         = "RICHEDIT50W"
+	EM_SETBKGNDCOLOR       = 0x0443
+	EM_SETTEXTEX           = 0x0461
+	EM_SETZOOM             = 0x04E1
+	EM_SETMARGINS          = 0x00D3
+	EC_LEFTMARGIN          = 0x1
+	EC_RIGHTMARGIN         = 0x2
+	ST_DEFAULT             = 0
+	ST_SELECTION           = 2
+	EM_EXGETSEL            = 0x0434
+	EM_EXSETSEL            = 0x0437
+	EM_LINESCROLL          = 0x00B6
+	EM_GETFIRSTVISIBLELINE = 0x00CE
+	CP_UTF8                = 65001
 )
 
 var (
@@ -341,7 +346,7 @@ func PostMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) error {
 // may be pointers converted at the call site (SendMessage(h, m, 0,
 // uintptr(unsafe.Pointer(&item)))): the directive keeps the object alive
 // and in place until the call returns, as Proc.Call does (unsafe.Pointer
-// rule 4; SPEC-modernization PA-1).
+// rule 4; CONTRIBUTING section 6).
 //
 //go:uintptrescapes
 func SendMessage(hwnd HWND, msg uint32, wparam, lparam uintptr) uintptr {
