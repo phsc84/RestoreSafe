@@ -9,11 +9,11 @@
 | [SPEC-core.md](SPEC-core.md) | Container format 2, keys, manifest, what backup, restore, verify and retention do, configuration, security | Living; the format part is frozen for 2.x |
 | [SPEC-gui.md](SPEC-gui.md) | The window: pages, dialogs, requirement IDs (`OV-1`, `BP-3`, ...), the workflow interface the window needs | Living |
 | [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check; identical copy in MountSafe | Implemented, released with 2.2.0 |
-| [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors; identical copy in MountSafe | Agreed 2026-12-22, not implemented |
+| [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors; the copy for MountSafe is still to be made | Implemented 2026-12-22 (SF-32), not released |
 | [SPEC-test.md](SPEC-test.md) | What the tests must catch, the kinds of tests and when each runs, rules for writing them, the comparison of two builds, the release gate | Living; gallery and structure snapshots planned |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
-| [PLAN-next-release.md](PLAN-next-release.md) | The release after 2.2.0: features and gaps (SF items) and the refactoring round (RF items) | Part A and Part B (refactoring round) done and tested 2026-12-19, SF-20 again 2026-12-21; closed with 2.3.0 |
+| [PLAN-next-release.md](PLAN-next-release.md) | The release after 2.3.0: fixes and gaps (SF items); no refactoring round planned yet | SF-22 to SF-32 built 2026-12-22; owner tests open |
 
 The names say what kind of document it is: `GUIDE-` how to do something (set up a machine, use CI, test the window), `SPEC-` what the program or a tool must do (living, kept up to date with the code), `PLAN-` work in progress. [CONTRIBUTING.md](CONTRIBUTING.md), the rules of the project, keeps the name GitHub recognises, which links it where pull requests and issues are opened.
 
