@@ -1,11 +1,13 @@
 package view
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/fsx"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -130,7 +132,7 @@ func NewPasswordDialogOf(q interact.NewPasswordQuestion, keys interact.KeyPlan) 
 		Intro:    newPasswordIntro,
 		Hint:     newPasswordHint,
 		Fields:   []Field{{Label: fieldPassword, Masked: true}, {Label: fieldConfirmPassword, Masked: true}},
-		Error:    retryError(q.Attempt),
+		Error:    newPasswordError(q.Attempt),
 		NonASCII: newPasswordNonASCII,
 		Note:     stepsLine(keys),
 		OK:       buttonNext,
@@ -209,6 +211,19 @@ func retryError(a interact.Attempt) string {
 		return ""
 	}
 	return errorText(a.Failure)
+}
+
+// newPasswordError is why the last new password was refused, in the words of
+// SPEC-password 4. It never says which part was recognised: others may see
+// the dialog.
+func newPasswordError(a interact.Attempt) string {
+	switch {
+	case errors.Is(a.Failure, password.ErrDigitsOnly):
+		return newPasswordDigits
+	case errors.Is(a.Failure, password.ErrGuessable):
+		return newPasswordGuessable
+	}
+	return retryError(a)
 }
 
 // unlockError is why the last unlock failed with the attempts left, e.g.

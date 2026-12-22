@@ -9,6 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 - A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
 
+### Changed
+- When you create new keys, RestoreSafe refuses a password that is easy to guess: digits only (fewer than 20), few different characters, or mostly common words, names, years, repetitions and rows of keys, such as `Password2026!`. The dialog names safe choices: a password your password manager creates, or six random words. Your existing passwords keep working. A refused new password no longer ends the backup after three tries.
+
 ### Fixed
 - A file whose name holds half of a character, such as an emoji that a program cut in two, made the whole backup of its folder impossible to restore or verify. A backup now leaves such a file out with a warning, and backups that already hold one can be restored: the file gets a replacement character in its name.
 - A full backup whose last file was missing for a while, for example while you copied it back, was deleted by the cleanup of old backups, and its differentials could never be restored again. It now stays while a differential needs it.

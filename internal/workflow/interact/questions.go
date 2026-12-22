@@ -35,7 +35,8 @@ type OtherKeys struct {
 type Attempt struct {
 	// N counts the tries, from 1.
 	N int
-	// Left is the number of tries left, this one included.
+	// Left is the number of tries left, this one included; 0 for a new
+	// password, which can be tried again without a limit.
 	Left int
 	// Failure is why the previous try failed; nil on the first.
 	Failure error

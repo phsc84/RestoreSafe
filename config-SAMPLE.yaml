@@ -106,7 +106,8 @@ authentication_mode: 1
 # Default: false
 recovery_code: false
 
-# Minimum password length (in characters) when new keys are created.
+# Minimum password length (in characters) when new keys are created. Passwords
+# that are easy to guess are refused whatever their length.
 # Default: 12  |  Minimum: 8  |  Maximum: 256
 password_min_length: 12
 

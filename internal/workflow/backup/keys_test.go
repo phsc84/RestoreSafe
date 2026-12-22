@@ -10,6 +10,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/testutil"
@@ -68,7 +69,7 @@ func enroll(t *testing.T, s *enrollStub, cfg *config.Config) (*container.KeySet,
 }
 
 func TestEnrollKeySetPasswordModeEnforcesMinimumAndRetries(t *testing.T) {
-	s := &enrollStub{passwords: [][2]string{{"short", "short"}, {"long enough pw", "typo"}, {"long enough pw", "long enough pw"}}}
+	s := &enrollStub{passwords: [][2]string{{"short", "short"}, {"P@ssw0rd2026!", "P@ssw0rd2026!"}, {"739104628157", "739104628157"}, {"", ""}, {"plum kite vexes jolt", "typo"}, {"plum kite vexes jolt", "plum kite vexes jolt"}}}
 	stubEnrollment(t, s)
 	cfg := &config.Config{AuthenticationMode: config.AuthModePassword, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
 
@@ -76,26 +77,51 @@ func TestEnrollKeySetPasswordModeEnforcesMinimumAndRetries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("enrollKeySet: %v", err)
 	}
-	if !strings.Contains(out, "at least 12 are required") || !strings.Contains(out, "Passwords do not match") {
-		t.Fatalf("expected minimum and mismatch messages, got %q", out)
+	if !strings.Contains(out, "at least 12 are required") || !strings.Contains(out, "Passwords do not match") ||
+		!strings.Contains(out, password.ErrGuessable.Error()) || !strings.Contains(out, password.ErrDigitsOnly.Error()) {
+		t.Fatalf("expected every refusal, got %q", out)
 	}
-	if got, err := ks.Unlock(0, []byte("long enough pw")); err != nil || !bytes.Equal(got, master) {
+	if got, err := ks.Unlock(0, []byte("plum kite vexes jolt")); err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("password does not unlock the new keys: %v", err)
 	}
 }
 
-func TestEnrollKeySetGivesUpAfterThreeInvalidPasswords(t *testing.T) {
-	s := &enrollStub{passwords: [][2]string{{"a", "a"}, {"b", "b"}, {"c", "c"}}}
+// SPEC-password 3.3: a password made of the user name is refused.
+func TestReadNewPasswordRefusesTheUserName(t *testing.T) {
+	t.Setenv("USERNAME", "xqvjwpkz")
+	t.Setenv("COMPUTERNAME", "")
+	s := &enrollStub{passwords: [][2]string{{"xqvjwpkz-2026", "xqvjwpkz-2026"}, {"kT9vQ2mXw7Lp", "kT9vQ2mXw7Lp"}}}
 	stubEnrollment(t, s)
-	cfg := &config.Config{AuthenticationMode: config.AuthModePassword, PasswordMinLength: 8, Argon2: testutil.FastArgon2Config}
-	if _, _, _, err := enroll(t, s, cfg); err == nil || !strings.Contains(err.Error(), "No valid new password") {
-		t.Fatalf("expected give-up error, got %v", err)
+	pw, err := readNewPassword(s.ui, 12)
+	if err != nil || string(pw) != "kT9vQ2mXw7Lp" || len(s.ui.Questions) != 2 {
+		t.Fatalf("got %q, %v after %d questions", pw, err, len(s.ui.Questions))
+	}
+}
+
+// SPEC-password 5: the log lies next to the backups in plaintext, so it says
+// nothing about refused passwords.
+func TestEnrollKeySetLogsNothingAboutRefusedPasswords(t *testing.T) {
+	log := func(passwords ...[2]string) string {
+		s := &enrollStub{passwords: passwords}
+		stubEnrollment(t, s)
+		logger, lines := testutil.NewLog(t, "debug")
+		cfg := &config.Config{AuthenticationMode: config.AuthModePassword, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
+		if _, _, err := enrollKeySet(s.ui, cfg, logger); err != nil {
+			t.Fatal(err)
+		}
+		return lines()
+	}
+	good := [2]string{"kT9vQ2mXw7Lp", "kT9vQ2mXw7Lp"}
+	plain := log(good)
+	refused := log([2]string{"short", "short"}, [2]string{"P@ssw0rd2026!", "P@ssw0rd2026!"}, [2]string{"739104628157", "739104628157"}, good)
+	if strings.Count(plain, "New keys created") != 1 || strings.Count(refused, "\n") != strings.Count(plain, "\n") || strings.Contains(strings.ToLower(refused), "guess") {
+		t.Fatalf("the log tells of the refused passwords:\n%s\nwithout them:\n%s", refused, plain)
 	}
 }
 
 func TestEnrollKeySetCountsCharactersNotBytes(t *testing.T) {
 	// 8 characters, 16 bytes in UTF-8.
-	s := &enrollStub{passwords: [][2]string{{"äöüßäöüß", "äöüßäöüß"}}}
+	s := &enrollStub{passwords: [][2]string{{"äöüßéèàç", "äöüßéèàç"}}}
 	stubEnrollment(t, s)
 	cfg := &config.Config{AuthenticationMode: config.AuthModePassword, PasswordMinLength: 8, Argon2: testutil.FastArgon2Config}
 	if _, _, _, err := enroll(t, s, cfg); err != nil {
@@ -107,7 +133,7 @@ func TestEnrollKeySetCountsCharactersNotBytes(t *testing.T) {
 // recovery_code: false.
 func TestEnrollKeySetWithYubiKeyAddsTheRecoveryCode(t *testing.T) {
 	for _, mode := range []config.AuthMode{config.AuthModePasswordYubiKey, config.AuthModeYubiKey} {
-		s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+		s := &enrollStub{passwords: [][2]string{{"plum kite vexes jolt", "plum kite vexes jolt"}}}
 		stubEnrollment(t, s)
 		cfg := &config.Config{AuthenticationMode: mode, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
 
@@ -126,7 +152,7 @@ func TestEnrollKeySetWithYubiKeyAddsTheRecoveryCode(t *testing.T) {
 		}
 		secret := s.yubiKey
 		if mode == config.AuthModePasswordYubiKey {
-			secret = yubikey.CombinePasswordWithSecret([]byte("a long password"), secret)
+			secret = yubikey.CombinePasswordWithSecret([]byte("plum kite vexes jolt"), secret)
 		}
 		if got, err := ks.Unlock(0, secret); err != nil || !bytes.Equal(got, master) {
 			t.Fatalf("mode %d: the YubiKey does not unlock: %v", mode, err)
@@ -138,7 +164,7 @@ func TestEnrollKeySetWithYubiKeyAddsTheRecoveryCode(t *testing.T) {
 }
 
 func TestEnrollKeySetRequiresConnectedYubiKey(t *testing.T) {
-	s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+	s := &enrollStub{passwords: [][2]string{{"plum kite vexes jolt", "plum kite vexes jolt"}}}
 	stubEnrollment(t, s)
 	checkYubiKeyConnectedFn = func() error { return errors.New("not connected") }
 	cfg := &config.Config{AuthenticationMode: config.AuthModePasswordYubiKey, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
@@ -184,7 +210,7 @@ func TestEnrollKeySetProvesTheRecoveryCodeAsShown(t *testing.T) {
 		"another valid code": func(recovery.Code) []byte { return other.Display() },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+			s := &enrollStub{passwords: [][2]string{{"plum kite vexes jolt", "plum kite vexes jolt"}}}
 			stubEnrollment(t, s)
 			prev := displayRecoveryCodeFn
 			t.Cleanup(func() { displayRecoveryCodeFn = prev })
@@ -204,7 +230,7 @@ func TestEnrollKeySetProvesTheRecoveryCodeAsShown(t *testing.T) {
 }
 
 func TestEnrollKeySetAcceptsTheRecoveryCodeAsShown(t *testing.T) {
-	s := &enrollStub{passwords: [][2]string{{"a long password", "a long password"}}}
+	s := &enrollStub{passwords: [][2]string{{"plum kite vexes jolt", "plum kite vexes jolt"}}}
 	stubEnrollment(t, s)
 	cfg := &config.Config{AuthenticationMode: config.AuthModePassword, RecoveryCode: true, PasswordMinLength: 12, Argon2: testutil.FastArgon2Config}
 

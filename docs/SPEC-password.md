@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-22. Not implemented (RestoreSafe: SF-32) |
+| Status | Agreed 2026-12-22. Implemented in RestoreSafe 2026-12-22 (SF-32), not released; not implemented in MountSafe |
 | Applies | RestoreSafe (new keys in modes 1 and 2, SPEC-core 6.3, 6.6) and MountSafe (Create vault in modes 1 and 2, MountSafe SPEC-core 6.1) |
 | Origin | Review of the encryption after RestoreSafe 2.3.0: the password of mode 1 is the weakest link, and only its length is checked |
 | Copies | Identical in RestoreSafe and MountSafe (`docs/SPEC-password.md` in each). RestoreSafe is the master, as for SPEC-kdf |
@@ -62,6 +62,8 @@ The Windows user name and the computer name, each split at characters that aren'
 
 > At least 12 characters. Safe choices: one your password manager creates, or six random words.
 
+RestoreSafe adds, as before: "You need it for every backup and every restore."
+
 **Refusals**, under the fields, where the length error is today:
 
 | Rule | Text |
@@ -83,7 +85,7 @@ The Windows user name and the computer name, each split at characters that aren'
 
 ## 6. Code
 
-- Package `internal/security/password`: `Check(pw []byte, minLength int, personal []string) error`. It returns one of `ErrTooShort`, `ErrDigitsOnly`, `ErrGuessable`, or nil. It does no input or output, imports no higher layer, and is copied to MountSafe unchanged.
+- Package `internal/security/password`: `Check(pw []byte, minLength int, personal []string) error`. It returns one of `ErrTooShort`, `ErrDigitsOnly`, `ErrGuessable`, or nil. `personal` holds the names as Windows gives them; `Check` splits them (3.3). It does no input or output, imports only the standard library, and is copied to MountSafe unchanged.
 - **RestoreSafe:** `readNewPassword` (`internal/workflow/backup/keys.go`) calls it in place of its own length check. The words belong to `internal/gui/view/strings.go`. New package in `internal/architecture`, coverage floor in `scripts/ci/test-coverage-floors.txt`.
 - **MountSafe:** the Create vault window calls it on every change; the vault package calls it again before it creates the keys.
 
@@ -122,7 +124,7 @@ With `password_min_length` 12 and no personal words, unless stated. The units mu
 - Unlocking with `aaaaaaaaaaaa` works for keys that have it.
 - After an enrollment with refused passwords, the log holds nothing about them.
 - A fuzz target: no panic on any bytes, and the units never exceed the number of characters.
-- Existing RestoreSafe tests of the enrollment use `long enough pw`, `a long password` and `äöüßäöüß`, which are now refused; they get others. `TestEnrollKeySetGivesUpAfterThreeInvalidPasswords` goes with the limit it tests.
+- The existing RestoreSafe tests of the enrollment that used passwords refused now (`long enough pw`, `a long password`, `äöüßäöüß`) got others, and the test of the limit of three tries went with the limit.
 
 ## 8. Measured with a prototype
 

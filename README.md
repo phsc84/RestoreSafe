@@ -293,7 +293,7 @@ With a YubiKey, RestoreSafe always creates a recovery code, whatever `recovery_c
 
 **Your first backup (key setup).** RestoreSafe creates your keys:
 
-1. You choose a password (at least `password_min_length` characters, 12 by default) and enter it twice.
+1. You choose a password (at least `password_min_length` characters, 12 by default) and enter it twice. RestoreSafe refuses passwords that are easy to guess, such as common words with a year or a row of keys. Safe choices are a password your password manager creates, or six random words.
 2. You register your YubiKey (two Windows Security prompts). If it has no PIN yet, Windows asks you to create one.
 3. With a YubiKey or `recovery_code: true`: RestoreSafe shows your recovery code once. Click **Copy** to put it in your password manager, or write it down on paper. Windows keeps the copied code out of the clipboard history and the cloud clipboard. Paste it before you click **Continue**: Continue takes it off the clipboard, and the code is never shown again.
 4. Then every source directory gets a full backup.

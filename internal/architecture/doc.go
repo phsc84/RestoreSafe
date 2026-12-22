@@ -9,7 +9,7 @@
 //	workflow        interact, plan, backup, restore, verify, deletion, health, unlock, restorepoint, job, keycheck
 //	format          archive, container, manifest, catalog, naming, setwriter
 //	config, logging config -> security/cryptox (Argon2 bounds); logging -> buildinfo, fsx
-//	security        cryptox, recovery, yubikey (recovery and yubikey -> cryptox)
+//	security        cryptox, password, recovery, yubikey (recovery and yubikey -> cryptox)
 //	fsx, buildinfo, problem  no imports from higher layers (fsx -> problem)
 //
 // format imports config (exclude patterns in archive and setwriter, the

@@ -8,6 +8,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
@@ -82,6 +83,24 @@ func TestNewKeysDialogsCountTheSteps(t *testing.T) {
 		t.Fatalf("password only %+v", d)
 	}
 	checkWriting(t, NewPasswordDialogOf(mismatch, all))
+}
+
+// SPEC-password 4: the hint, and why a password was refused.
+func TestNewPasswordDialogWordsTheStrengthRules(t *testing.T) {
+	t.Parallel()
+	const choices = "one your password manager creates, or six random words."
+	keys := interact.KeyPlan{New: true, Password: true}
+	for failure, want := range map[error]string{
+		nil:                    "",
+		password.ErrDigitsOnly: "A password of digits only needs at least 20 of them. Use " + choices,
+		password.ErrGuessable:  "This password is too easy to guess: it is mostly common words, names, years, repetitions or rows of keys. Use " + choices,
+	} {
+		d := NewPasswordDialogOf(interact.NewPasswordQuestion{MinLength: 12, Attempt: interact.Attempt{N: 5, Failure: failure}}, keys)
+		if d.Error != want || !strings.HasPrefix(d.Hint, "At least 12 characters. Safe choices: "+choices) {
+			t.Errorf("%v: error %q, hint %q", failure, d.Error, d.Hint)
+		}
+		checkWriting(t, d)
+	}
 }
 
 func TestUnlockChoiceByKeyType(t *testing.T) {

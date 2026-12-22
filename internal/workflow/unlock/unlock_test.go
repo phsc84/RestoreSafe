@@ -10,6 +10,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/testutil"
@@ -75,6 +76,19 @@ func (s *unlockStub) secrets() []interact.SecretQuestion {
 		}
 	}
 	return qs
+}
+
+// SPEC-password 2: the rules for new passwords never apply to unlocking.
+func TestKeySetUnlocksWithAPasswordThatIsRefusedToday(t *testing.T) {
+	const old = "aaaaaaaaaaaa"
+	if password.Check([]byte(old), 12, nil) == nil {
+		t.Fatal("the password is accepted for new keys; the test proves nothing")
+	}
+	ks, master := testutil.NewPasswordKeySet(t, []byte(old))
+	stub := stubUnlockInputs(t, []string{old}, nil)
+	if got, err := stub.unlock(t, ks, Options{Action: "restore"}); err != nil || !bytes.Equal(got, master) {
+		t.Fatalf("unlock failed: %v", err)
+	}
 }
 
 func TestKeySetPasswordRetriesAfterWrongPassword(t *testing.T) {

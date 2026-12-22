@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"unicode/utf8"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
@@ -30,10 +32,6 @@ var (
 	displayRecoveryCodeFn   = recovery.Code.Display
 	unlockKeySetFn          = unlock.KeySet
 )
-
-// maxEnrollAttempts bounds retries of each enrollment step (password entry,
-// recovery code confirmation).
-const maxEnrollAttempts = 3
 
 // obtainKeys unlocks the planned key set or runs enrollment. The caller must
 // zero the returned master key.
@@ -226,36 +224,34 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	return ks, master, nil
 }
 
-// enrollAttempt describes try n of a question while keys are created,
-// after failure.
-func enrollAttempt(n int, failure error) interact.Attempt {
-	return interact.Attempt{N: n, Left: maxEnrollAttempts - n + 1, Failure: failure}
-}
-
-// readNewPassword asks for a new password (entered twice) of at least
-// minLength characters, allowing corrections.
+// readNewPassword asks for a new password (entered twice) that has at least
+// minLength characters and isn't easy to guess (SPEC-password). It asks until
+// it gets one or the user cancels: nobody is guessing here. Why a password
+// was refused is shown, but never logged.
 func readNewPassword(u interact.UI, minLength int) ([]byte, error) {
 	if minLength < config.PasswordMinLengthFloor {
 		minLength = config.DefaultPasswordMinLength
 	}
+	personal := []string{os.Getenv("USERNAME"), os.Getenv("COMPUTERNAME")}
 	var failure error
-	for attempt := 1; attempt <= maxEnrollAttempts; attempt++ {
-		pw, err := u.NewPassword(interact.NewPasswordQuestion{MinLength: minLength, Attempt: enrollAttempt(attempt, failure)})
-		if err != nil {
-			if errors.Is(err, interact.ErrPasswordMismatch) || errors.Is(err, interact.ErrPasswordEmpty) {
-				failure = err
-				continue
-			}
-			return nil, err
-		}
-		if n := utf8.RuneCount(pw); n < minLength {
-			cryptox.ZeroBytes(pw)
-			failure = fmt.Errorf("The password has %d characters; at least %d are required.", n, minLength)
+	for attempt := 1; ; attempt++ {
+		pw, err := u.NewPassword(interact.NewPasswordQuestion{MinLength: minLength, Attempt: interact.Attempt{N: attempt, Failure: failure}})
+		if errors.Is(err, interact.ErrPasswordMismatch) || errors.Is(err, interact.ErrPasswordEmpty) {
+			failure = err
 			continue
 		}
-		return pw, nil
+		if err != nil {
+			return nil, err
+		}
+		failure = password.Check(pw, minLength, personal)
+		if failure == nil {
+			return pw, nil
+		}
+		if errors.Is(failure, password.ErrTooShort) {
+			failure = fmt.Errorf("The password has %d characters; at least %d are required.", utf8.RuneCount(pw), minLength)
+		}
+		cryptox.ZeroBytes(pw)
 	}
-	return nil, problem.New("No valid new password was entered. No backup was written.")
 }
 
 // registerYubiKey registers the connected YubiKey: Windows asks for its PIN
