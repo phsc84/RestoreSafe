@@ -34,7 +34,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 	current := plan.KeysFor(cfg, infos, now)
 	automatic := plan.Folders(cfg, infos, sources, current, false, now)
 	measured := measureSources(cfg, backupDir, sources, automatic)
-	partErr := validateBackupPartCount(cfg, sources)
+	partErr := validateBackupPartCount(cfg, sources, measured)
 
 	mode := planAutomatic
 	if newKeysReason != "" {

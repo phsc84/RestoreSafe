@@ -13,7 +13,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 )
 
-// Backups made before 2.3.1 can hold a file whose name has a lone surrogate:
+// Backups made before 2.4.0 can hold a file whose name has a lone surrogate:
 // its TAR entry has the name as Windows gave it, its manifest entry the one
 // JSON made of it. It must not keep the rest of the backup from being
 // restored.

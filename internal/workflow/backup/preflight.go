@@ -36,10 +36,8 @@ type proposal struct {
 func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	var maxPartCount int64
 	splitSizeBytes := p.cfg.SplitSizeMB * 1024 * 1024
-	for _, size := range p.est.sizes {
-		if parts := estimatePartCountWithMargin(size, splitSizeBytes); parts > maxPartCount {
-			maxPartCount = parts
-		}
+	for _, size := range p.est.folders {
+		maxPartCount = max(maxPartCount, estimatePartCount(size.full, size.files, splitSizeBytes))
 	}
 	freeBytes, freeErr := fsx.QueryFreeSpaceBytes(p.backupDir)
 
@@ -90,10 +88,8 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(freeBytes)))
 	}
 	settings = append(settings, interact.Field("Split size", fmt.Sprintf("%d MB", p.cfg.SplitSizeMB)))
-	if len(p.est.sizes) > 0 && splitSizeBytes > 0 {
-		if advisory := partCountAdvisory(maxPartCount); advisory != "" {
-			settings = append(settings, interact.Item(interact.StatusWarn, advisory))
-		}
+	if advisory := partCountAdvisory(maxPartCount); advisory != "" {
+		settings = append(settings, interact.Item(interact.StatusWarn, advisory))
 	}
 	settings = append(settings, interact.Field("Retention", retentionSummary(p.cfg.RetentionKeep, p.cfg.Differential.RetentionKeepDifferentials)))
 	verifyAfter := "disabled"

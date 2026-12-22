@@ -15,6 +15,8 @@ import (
 type SourceMeasure struct {
 	// Total counts all of them: what a full backup stores.
 	Total int64
+	// Files is their number.
+	Files int
 	// Changed counts those whose last-write or creation time is at or after
 	// the time given to MeasureSource: an estimate of what a differential
 	// stores. It misses files that were moved or renamed (they keep their
@@ -76,6 +78,7 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 			m.Online++
 			m.OnlineBytes += info.Size()
 		}
+		m.Files++
 		m.Total += info.Size()
 		if since.IsZero() || newestTime(info) >= sinceNano {
 			m.Changed += info.Size()

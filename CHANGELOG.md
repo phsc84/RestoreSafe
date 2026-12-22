@@ -4,13 +4,15 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.3.1] - Unreleased
+## [2.4.0] - Unreleased
 
 ### Security
 - A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
 
 ### Changed
 - When you create new keys, RestoreSafe refuses a password that is easy to guess: digits only (fewer than 20), few different characters, or mostly common words, names, years, repetitions and rows of keys, such as `Password2026!`. The dialog names safe choices: a password your password manager creates, or six random words. Your existing passwords keep working. A refused new password no longer ends the backup after three tries.
+- The Create backup window counts the space each file needs beside its contents when it estimates the number of backup files, so a folder with very many small files is refused, or warned about, before the backup starts. It no longer counts files that `exclude` leaves out, and it reads each folder only once, which shortens the wait on large folders and network drives.
+- The README recommends a second, offline copy of your backups, and an encrypted system drive.
 
 ### Fixed
 - A file whose name holds half of a character, such as an emoji that a program cut in two, made the whole backup of its folder impossible to restore or verify. A backup now leaves such a file out with a warning, and backups that already hold one can be restored: the file gets a replacement character in its name.
@@ -18,7 +20,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Two folders to back up whose names differ only in case, such as `C:\Data` and `D:\data`, could not both be backed up: the second failed each time and asked you to delete the file of the first. Both now get a name with their path, as folders with equal names do; the next backup of each is a full backup.
 - Two files in one folder whose names differ only in case, as WSL allows, or that Windows tells apart although they have the same lower case (`İ` and `i`), made the backup of the folder fail at its end with an internal error. The second is now left out with a warning.
 - A virus scanner that held a finished backup file for a moment ended the backup, and the next one deleted what was written. RestoreSafe now tries again for up to 30 seconds.
-- A folder with very many small files could need more than 999 backup files although the plan expected fewer; the backup was reported as finished but could not be restored. It now stops and asks for a larger `split_size_mb`.
+- A folder with very many small files could need more than 999 backup files although the plan expected fewer; the backup was reported as finished but could not be restored. A backup that passes the limit now stops and asks for a larger `split_size_mb`.
 - Without `verify_after_backup`, a new backup is now opened once after it was written. If that fails, the run ends with a warning and deletes no old backups.
 - A file last changed on 1970-01-01 at 00:00 UTC, as some archives set it, keeps that time when it is restored; before, it got the time of the restore.
 
