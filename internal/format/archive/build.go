@@ -199,10 +199,7 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	// device. A restore couldn't create it under its name either, so it is
 	// left out like a link, with its subtree (core spec 5.2.1).
 	if manifest.CheckWindowsName(rel) != nil {
-		b.stats.BadNames++
-		if b.opts.OnLeftOut != nil {
-			b.opts.OnLeftOut(rel, badNameWords)
-		}
+		b.leaveOut(rel, badNameWords, &b.stats.BadNames)
 		return skipDirOrNil(path, d)
 	}
 
@@ -214,18 +211,20 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	if err != nil {
 		return b.unstatable(path, rel, d, err)
 	}
-	if kind == kindLink || kind == kindOther {
-		b.leaveOut(rel, kind)
-		return nil // not a walked directory: the walk doesn't follow it
+	// Neither is a walked directory: the walk doesn't follow them.
+	switch kind {
+	case kindLink:
+		b.leaveOut(rel, linkWords, &b.stats.Links)
+		return nil
+	case kindOther:
+		b.leaveOut(rel, otherWords, &b.stats.Other)
+		return nil
 	}
 	if err := manifest.ValidatePath(rel); err != nil {
 		return err
 	}
 	if b.sameButForCase(rel) {
-		b.stats.BadNames++
-		if b.opts.OnLeftOut != nil {
-			b.opts.OnLeftOut(rel, sameNameWords)
-		}
+		b.leaveOut(rel, sameNameWords, &b.stats.BadNames)
 		return skipDirOrNil(path, d)
 	}
 	if kind == kindDir {
@@ -255,15 +254,12 @@ func (b *tarBuilder) sameButForCase(rel string) bool {
 	return false
 }
 
-// leaveOut counts an entry the walk doesn't record and reports it.
-func (b *tarBuilder) leaveOut(rel string, kind entryKind) {
-	if kind == kindLink {
-		b.stats.Links++
-	} else {
-		b.stats.Other++
-	}
+// leaveOut counts an entry the walk doesn't record and reports it; words
+// name it for the log.
+func (b *tarBuilder) leaveOut(rel, words string, count *int) {
+	*count++
 	if b.opts.OnLeftOut != nil {
-		b.opts.OnLeftOut(rel, leftOutWords[kind])
+		b.opts.OnLeftOut(rel, words)
 	}
 }
 

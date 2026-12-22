@@ -31,8 +31,9 @@ func (e *UnreadableSetError) Error() string {
 // on it. Within each kept chain, only the newest keepDiffs differentials are
 // kept (0 keeps all; the newest differential is always kept). Incomplete
 // sets older than the newest complete set of their directory are removed
-// too, except a full backup that complete differentials need. A chain that holds a set dated in the future (relative to now, core
-// spec 6.1.1) is kept whole and doesn't take part in the ranking. Only the
+// too, except a full backup that complete differentials need. A chain that
+// holds a set dated in the future (relative to now, core spec 6.1.1) is kept
+// whole and doesn't take part in the ranking. Only the
 // directories of sources without an error take part. With keep and keepDiffs
 // both 0, nothing is removed. A set of these directories whose
 // metadata cannot be read stops retention with an *UnreadableSetError.

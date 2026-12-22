@@ -34,16 +34,16 @@ const (
 	kindOther
 )
 
-// leftOutWords name the kinds the walk leaves out, for the log.
-var leftOutWords = map[entryKind]string{kindLink: "link", kindOther: "not a file or folder"}
-
-// badNameWords name, for the log, an entry left out because Windows can't
-// restore its name.
-const badNameWords = "name Windows can't restore"
-
-// sameNameWords name, for the log, an entry left out because another one in
-// its folder has the same name but for case.
-const sameNameWords = "another name in its folder differs only in case"
+// The words that name, for the log, why the walk left an entry out.
+const (
+	linkWords  = "link"
+	otherWords = "not a file or folder"
+	// badNameWords: Windows can't restore its name.
+	badNameWords = "name Windows can't restore"
+	// sameNameWords: another entry in its folder has the same name but for
+	// case.
+	sameNameWords = "another name in its folder differs only in case"
+)
 
 const (
 	// reparseTagNameSurrogate is the bit IsReparseTagNameSurrogate tests:
