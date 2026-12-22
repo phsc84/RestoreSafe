@@ -329,6 +329,7 @@ A segment with half of a surrogate pair (an emoji that a program cut in two) is 
 In detail:
 
 - **Backup:** such a file or folder is not recorded, with its subtree, and is decided by its name before anything opens it. Like a link (6.4.1) it is counted and its path written to the log, and the preflight and the result state the count; unlike a link it is a warning, since renaming it backs it up. It is not an unreadable file (6.5) and doesn't hold back retention: the next backup leaves it out again.
+- **Names that differ only in case.** A folder can hold two names that a manifest can't hold together (5.2): in a folder made case-sensitive, as WSL does, or because they have the same lower case although Windows tells them apart (`İ` and `i`, the Kelvin sign and `K`). The backup records the first in the order of the walk and leaves the other out with the same warning.
 - **Restore:** such a file is not written but its content is read and checked against its hash as in verify; such a folder is not created, nor anything in it. The restore goes on and completes with a warning that counts them per folder; the log names each, a folder once for its contents.
 
 ### 5.3 Size and memory

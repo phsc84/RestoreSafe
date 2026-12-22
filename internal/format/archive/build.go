@@ -138,6 +138,9 @@ type tarBuilder struct {
 	// files of the full backup a differential is based on, by path.
 	origin    string
 	baseFiles map[string]*manifest.Entry
+	// siblings are the lower-case names recorded so far in the folder the
+	// walk is in, and in each folder above it, by depth.
+	siblings []map[string]struct{}
 }
 
 func newTarBuilder(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.Builder) *tarBuilder {
@@ -218,10 +221,38 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	if err := manifest.ValidatePath(rel); err != nil {
 		return err
 	}
+	if b.sameButForCase(rel) {
+		b.stats.BadNames++
+		if b.opts.OnLeftOut != nil {
+			b.opts.OnLeftOut(rel, sameNameWords)
+		}
+		return skipDirOrNil(path, d)
+	}
 	if kind == kindDir {
 		return b.addDir(path, rel)
 	}
 	return b.addFile(path, rel, info.Size())
+}
+
+// sameButForCase reports whether an entry was recorded whose name differs
+// from rel only in case, by the rule of manifest.Validate, which refuses a
+// manifest with both; otherwise it remembers rel. The walk goes depth
+// first, so the names of a deeper folder are done with once it is back at
+// rel's depth.
+func (b *tarBuilder) sameButForCase(rel string) bool {
+	depth := strings.Count(rel, "/")
+	if len(b.siblings) > depth+1 {
+		b.siblings = b.siblings[:depth+1]
+	}
+	for len(b.siblings) <= depth {
+		b.siblings = append(b.siblings, make(map[string]struct{}))
+	}
+	name := strings.ToLower(rel[strings.LastIndexByte(rel, '/')+1:])
+	if _, ok := b.siblings[depth][name]; ok {
+		return true
+	}
+	b.siblings[depth][name] = struct{}{}
+	return false
 }
 
 // leaveOut counts an entry the walk doesn't record and reports it.

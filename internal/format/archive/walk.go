@@ -41,6 +41,10 @@ var leftOutWords = map[entryKind]string{kindLink: "link", kindOther: "not a file
 // restore its name.
 const badNameWords = "name Windows can't restore"
 
+// sameNameWords name, for the log, an entry left out because another one in
+// its folder has the same name but for case.
+const sameNameWords = "another name in its folder differs only in case"
+
 const (
 	// reparseTagNameSurrogate is the bit IsReparseTagNameSurrogate tests:
 	// the reparse point names another file or folder.
