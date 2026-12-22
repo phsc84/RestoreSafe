@@ -104,18 +104,18 @@ func setTimes(path string, creation, modTime int64) error {
 }
 
 // setHandleTimes sets creation and last-write time through h, an open handle
-// of path with the right to write attributes; path names it in the error.
+// of path with the right to write attributes; path names it in the error. A
+// creation time of 0 means that the source had none. A modTime of 0 is
+// 1970-01-01: every file has a last-write time, and archives made to be
+// reproducible carry this one.
 func setHandleTimes(h windows.Handle, path string, creation, modTime int64) error {
-	var ctime, wtime *windows.Filetime
+	var ctime *windows.Filetime
 	if creation != 0 {
 		ft := unixNanoToFiletime(creation)
 		ctime = &ft
 	}
-	if modTime != 0 {
-		ft := unixNanoToFiletime(modTime)
-		wtime = &ft
-	}
-	if err := windows.SetFileTime(h, ctime, nil, wtime); err != nil {
+	wtime := windows.NsecToFiletime(modTime)
+	if err := windows.SetFileTime(h, ctime, nil, &wtime); err != nil {
 		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
 	return nil
