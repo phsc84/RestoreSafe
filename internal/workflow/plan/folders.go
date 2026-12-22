@@ -42,11 +42,7 @@ func Folders(cfg *config.Config, infos []catalog.SetInfo, sources []Source, keys
 		if src.Err != nil || src.Skip {
 			continue
 		}
-		name := src.BackupName
-		if name == "" {
-			name = naming.DirectoryBaseName(src.Resolved)
-		}
-		plans[name] = planFolder(cfg, infos, name, keys, forceFull, now)
+		plans[src.BackupName] = planFolder(cfg, infos, src.BackupName, keys, forceFull, now)
 	}
 	return plans
 }

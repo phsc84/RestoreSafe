@@ -158,9 +158,6 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 			continue
 		}
 		name := src.BackupName
-		if name == "" {
-			name = naming.DirectoryBaseName(src.Resolved)
-		}
 		var since time.Time
 		if folder := plans[name]; folder.IsDiff() {
 			since = folder.Base.Created()

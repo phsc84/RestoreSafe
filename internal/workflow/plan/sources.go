@@ -16,7 +16,8 @@ type Source struct {
 	Resolved       string
 	normalizedPath string // cached result of fsx.NormalizePathKey(Resolved)
 	// BackupName is the directory name in the backup file names, with an
-	// alias when several sources share a base name.
+	// alias when several sources share a base name. ResolveSources always
+	// sets it.
 	BackupName string
 	// Warning is set for an identical duplicate of an earlier source.
 	Warning string

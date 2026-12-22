@@ -43,14 +43,9 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 
 	directories := []interact.Row{interact.Heading("Source directory(s)")}
 	for _, src := range p.sources {
-		baseName := naming.DirectoryBaseName(src.Resolved)
-		backupName := src.BackupName
-		if backupName == "" {
-			backupName = baseName
-		}
 		var details []string
-		if backupName != baseName {
-			details = append(details, "backup name: "+backupName)
+		if src.BackupName != naming.DirectoryBaseName(src.Resolved) {
+			details = append(details, "backup name: "+src.BackupName)
 		}
 
 		if src.Err != nil {
@@ -62,7 +57,7 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 			status = interact.StatusWarn
 			details = append(details, src.Warning)
 		}
-		if folder := p.folders[backupName]; folder != nil && !src.Skip {
+		if folder := p.folders[src.BackupName]; folder != nil && !src.Skip {
 			reasonLabel := "reason: "
 			if folder.IsDiff() {
 				reasonLabel = ""

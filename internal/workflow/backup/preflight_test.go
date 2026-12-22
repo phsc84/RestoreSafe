@@ -136,7 +136,7 @@ func TestProposalReportOmitsPartCountWhenWellBelowLimit(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 0, AuthenticationMode: config.AuthModePassword, LogLevel: "info"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -195,7 +195,7 @@ func TestProposalReportShowsYubiKeyOKAfterAuthentication(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 2, AuthenticationMode: config.AuthModePasswordYubiKey, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -231,7 +231,7 @@ func TestProposalReportShowsYubiKeyWarnAfterAuthentication(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 2, AuthenticationMode: config.AuthModePasswordYubiKey, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return errors.New("no YubiKey detected") }))
@@ -272,7 +272,7 @@ func TestProposalReportOrdersSourceBeforeTargetAndPlacesNeededSpaceInSummary(t *
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 0, AuthenticationMode: config.AuthModePassword, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -315,7 +315,7 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 	}
 	cfg := &config.Config{SplitSizeMB: 1}
 	partErr := validateBackupPartCount(cfg, []plan.Source{{Resolved: sourceDir, BackupName: "huge"}}, sourceSizes{measures: map[string]archive.SourceMeasure{"huge": {Total: 1 << 40}}})
-	sources := []plan.Source{{Resolved: sourceDir}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
 	issues, err := backupPreflightIssues(root, sources, estimateBackupSpace(cfg, root, sources, nil), partErr, nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "One folder can't be backed up.") {
@@ -371,7 +371,7 @@ func TestProposalReportStructure(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	cfg := &config.Config{SplitSizeMB: 64, AuthenticationMode: config.AuthModeYubiKey, LogLevel: "info"}
-	sources := []plan.Source{{Resolved: root}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
+	sources := []plan.Source{{Resolved: root, BackupName: filepath.Base(root)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
 	r := proposal{cfg: cfg, backupDir: root, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys"}}.report(func() error { return errors.New("no") })
 	if r.Title != "Backup preflight" || len(r.Sections) != 2 {
@@ -413,7 +413,7 @@ func TestEstimateBackupSpaceMeasuresRunnableSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources := []plan.Source{
-		{Resolved: srcA},
+		{Resolved: srcA, BackupName: filepath.Base(srcA)},
 		{Resolved: srcB, Skip: true},
 		{Resolved: filepath.Join(root, "missing"), Err: os.ErrNotExist},
 		{Resolved: filepath.Join(root, "gone")},
@@ -446,7 +446,7 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 	base := func(created time.Time) map[string]*plan.Folder {
 		return map[string]*plan.Folder{"Docs": {Base: &catalog.SetInfo{Header: &container.Header{CreatedUTC: created.UTC().Format(time.RFC3339)}}}}
 	}
-	sources := []plan.Source{{Resolved: src}}
+	sources := []plan.Source{{Resolved: src, BackupName: filepath.Base(src)}}
 
 	est := estimateBackupSpace(&config.Config{}, root, sources, base(time.Now().Add(time.Hour)))
 	if !est.anyDiff || est.full != 10 || est.likely != 0 {

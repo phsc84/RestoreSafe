@@ -196,9 +196,6 @@ func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*pla
 			continue
 		}
 		name := source.BackupName
-		if name == "" {
-			name = naming.DirectoryBaseName(source.Resolved)
-		}
 		size, ok := o.sizes[name]
 		if !ok {
 			return stepProgress{}
@@ -249,9 +246,6 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 		srcAbs := source.Resolved
 		directoryName := source.BackupName
-		if directoryName == "" {
-			directoryName = naming.DirectoryBaseName(srcAbs)
-		}
 
 		o.log.Info("Processing source directory: %s", srcAbs)
 		o.log.Debug("Directory name in archive: %s", directoryName)
