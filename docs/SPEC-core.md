@@ -396,7 +396,7 @@ The preflight shows, per directory, the planned type with its base or the reason
 - The YubiKey doesn't unlock the key set (modes 2/3): a YubiKey that was reset or is another one doesn't know the credential and can never unlock it again, but Windows reports this, wrong PINs and a cancelled prompt with the same error. So the backup asks (`YubiKeyRefused`): try again, or new keys + full backup, which shows the preflight with new keys (6.2) and asks again whether to start, or cancel (nothing written). The question says whether the key set has a recovery code, which keeps opening the older backups.
 
 **Enrollment** (no usable key set, configuration changed, or new keys chosen in the preflight):
-1. Modes 1/2: new password + confirmation; minimum length enforced (6.6).
+1. Modes 1/2: new password + confirmation; minimum length and strength enforced (6.6).
 2. Modes 2/3: register the YubiKey and derive its secret (two Windows prompts, as in 1.x). A YubiKey without a FIDO2 PIN gets one in the first prompt: Windows asks for a new PIN.
 3. If `recovery_code: true`, and always in modes 2/3: show the code with the warning of 4.4.2; the user stores it (copy button or paper) before the backup starts. There is no retype step.
 4. Generate V, create all slots, and check each slot unwraps with the in-memory KEK before anything is written. For the recovery slot, the check starts from the **displayed** text: it is parsed with the input rules of 4.4.2, its KEK derived again, and the slot must unwrap to V. A code that would not work when typed in is never shown as valid.
@@ -466,6 +466,8 @@ A file or directory deleted while the backup is running is not unreadable: it is
 ### 6.6 Password minimum
 
 When a new key set is created in modes 1 and 2, the password must have at least `password_min_length` characters (default 12). The value is configurable but never below 8; lower values are rejected at startup so a typo cannot allow trivially short passwords. Characters are counted, not bytes. The rule only applies to enrollment; unlocking an existing key set accepts whatever password was set.
+
+**Strength.** Length alone accepts `aaaaaaaaaaaa`. A new password is also refused when it is easy to guess: digits only, few different characters, or mostly common words, names, years, repetitions and rows of keys. The rules, texts and tests are in [SPEC-password.md](SPEC-password.md) (not built yet: SF-32).
 
 **Encoding.** The password's bytes for the KDF are the UTF-8 encoding of exactly the UTF-16 text the edit control returns: no Unicode normalization, no trimming of spaces, no case folding. Text that is not valid UTF-16 (a lone surrogate) is rejected, at enrollment and at unlock, instead of being replaced. A password must be typed the same way on every PC that restores, possibly with a different keyboard layout; while a field of the enrollment dialog holds a character outside printable ASCII, a line of information under the fields says so ("Your password has a character that not every keyboard has. Make sure you can type it on the PC you'll restore on.") without refusing it. The line names no character, as the password is never shown (GUI spec 13.1); the dialog checks the fields as the user types, in buffers it zeroes, and keeps the line's place, so it doesn't change its size. At most 1,024 characters.
 

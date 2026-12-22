@@ -91,7 +91,7 @@ Extra passes reuse memory that is already allocated: they add time, not memory. 
 
 **What none of the parameters defends against:**
 
-- **Weak passwords.** A dictionary word or a reused, leaked password falls in few guesses at any cost per guess. Each additional random character multiplies the attacker's work by the alphabet size (roughly 60 to 90); going from 1 GiB to 4 GiB multiplies the cost per guess by roughly 4 to 16.
+- **Weak passwords.** A dictionary word or a reused, leaked password falls in few guesses at any cost per guess. Each additional random character multiplies the attacker's work by the alphabet size (roughly 60 to 90); going from 1 GiB to 4 GiB multiplies the cost per guess by roughly 4 to 16. [SPEC-password.md](SPEC-password.md) refuses the ones an attacker tries first.
 - **Malware on the user's machine:** keyloggers, a memory dump while a backup runs or a vault is mounted, screen capture.
 - **A stolen YubiKey together with the password**, or an exposed recovery code.
 - **Plaintext outside the encryption:** a mounted vault read by another process, restored files.
