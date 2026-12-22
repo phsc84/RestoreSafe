@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 )
@@ -423,7 +424,14 @@ func isValidHash(h string) bool {
 // Windows would open as the device. A backup leaves such an entry out
 // and a restore doesn't create it. Readers don't refuse it: backups made
 // before 2.2 may hold such names, and everything else in them restores.
+//
+// A name with half of a surrogate pair, such as an emoji a program cut in
+// two, is refused too, although Windows has it: Go returns it as text that
+// isn't valid UTF-8, and JSON would change it.
 func CheckWindowsName(p string) error {
+	if !utf8.ValidString(p) {
+		return fmt.Errorf("%q contains an incomplete character", p)
+	}
 	for _, seg := range strings.Split(p, "/") {
 		for _, c := range seg {
 			switch {
@@ -475,6 +483,9 @@ func ValidatePath(p string) error {
 	}
 	if strings.TrimSpace(p) == "" {
 		return invalid("empty")
+	}
+	if !utf8.ValidString(p) {
+		return invalid("incomplete character")
 	}
 	if strings.ContainsAny(p, "\\:\x00") {
 		return invalid("backslash, drive marker, or NUL")

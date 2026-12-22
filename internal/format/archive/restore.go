@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
@@ -133,29 +134,30 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 		if err != nil {
 			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
+		name := listedName(hdr.Name)
 		if hdr.Typeflag != tar.TypeReg {
-			return problem.Errorf("The backup data holds %s as something other than a file (type %q).", problem.Path(hdr.Name), hdr.Typeflag).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data holds %s as something other than a file (type %q).", problem.Path(name), hdr.Typeflag).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
-		entry, action, err := decide(hdr.Name)
+		entry, action, err := decide(name)
 		if err != nil {
 			return err
 		}
 		if action == ActionSkip {
-			if err := checkOffset(entry, hdr.Name, start); err != nil {
+			if err := checkOffset(entry, name, start); err != nil {
 				return err
 			}
 			if _, err := io.Copy(io.Discard, tr); err != nil {
-				return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(hdr.Name), err)
+				return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(name), err)
 			}
 			continue
 		}
-		if entry == nil || entry.Type != manifest.TypeFile || entry.Path != hdr.Name {
-			return problem.Errorf("Internal error: the file list has no entry for %s.", problem.Path(hdr.Name))
+		if entry == nil || entry.Type != manifest.TypeFile || entry.Path != name {
+			return problem.Errorf("Internal error: the file list has no entry for %s.", problem.Path(name))
 		}
 		if r.done[entry.Path] {
 			return problem.Errorf("The backup holds %s twice.", problem.Path(entry.Path)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
 		}
-		if err := checkOffset(entry, hdr.Name, start); err != nil {
+		if err := checkOffset(entry, name, start); err != nil {
 			return err
 		}
 		if hdr.Size != entry.Size {
@@ -166,6 +168,17 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 		}
 		r.done[entry.Path] = true
 	}
+}
+
+// listedName returns the name of a TAR entry as the manifest has it. They
+// differ only for a name with half of a surrogate pair in a backup made
+// before such names were left out: the TAR entry kept it, JSON replaced each
+// invalid byte with U+FFFD, as the conversion to runes does.
+func listedName(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	return string([]rune(name))
 }
 
 // blockSize is the TAR block size: every header starts at a multiple of it.
