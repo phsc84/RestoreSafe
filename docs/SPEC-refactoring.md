@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; no round is running. The next one becomes Part B of [PLAN-next-release.md](PLAN-next-release.md) |
+| Status | Living; no round is running. The last one is Part B of [PLAN-next-release.md](PLAN-next-release.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 
@@ -80,6 +80,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 
 - `deadcode` with and without `-test`, and staticcheck U1000 findings. `-test` counts tests as callers, so it misses production code only tests call (RF-70): delete it, or move it into the tests that need it. Struct fields that only keep a Windows ABI layout are not dead; they carry a `//lint:ignore U1000` with the reason and a layout test.
 - Write-only state: fields, buffers and writers that are filled but never read. `deadcode` and staticcheck don't see them, because writing counts as a use. Follow each `strings.Builder`, `bytes.Buffer` and `io.Writer` a workflow or the GUI is given to where it is read; a sink that nothing reads is dead, and so is everything that writes into it. Before deleting it, check that no message reaches the user only that way (refactoring after 2.1.0 RF-108, RF-109: `app.logText` was the end of all workflow output, including the logger's own problems).
+- Fallbacks for a value that production code always sets: only tests reach them, and no tool reports them. Follow the field to where it is filled (refactoring 2.3 RF-168).
 - Wrapper functions in `gui/win32` with no caller.
 - Conversions that undo each other (a value turned into flags and back).
 - Wording and comments of an older version: file kinds, formats or screens that no longer exist (e.g. 1.x `.challenge` files, the first GUI).
@@ -89,7 +90,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 ### 5.3 Performance and efficiency
 
 - Profile the throughput benchmarks (`-cpuprofile`, `-memprofile`) and list the top functions in the plan before proposing any change.
-- Count how often a backup and a restore walk each source and open each file. A second walk or open shows in the profile as Windows calls (`runtime.cgocall`), not as a function of RestoreSafe: follow them with `go tool pprof -peek` to the code that makes them. The benchmark's 2,000 files hide the cost of a walk, so time one on a large folder too. On a network share each open is a round trip and saves more than on the SSD (refactoring 2.2 RF-143: the source was walked three times; RF-144: each restored file opened twice, 11 % of a restore to the NAS).
+- Count how often a backup and a restore walk each source and open each file. A second walk or open shows in the profile as Windows calls (`runtime.cgocall`), not as a function of RestoreSafe: follow them with `go tool pprof -peek` to the code that makes them. The benchmark's 2,000 files hide the cost of a walk, so time one on a large folder too. On a network share each open is a round trip and saves more than on the SSD (refactoring 2.2 RF-143: the source was walked three times; RF-144: each restored file opened twice, 11 % of a restore to the NAS). A test that counts the calls of one function doesn't see a walk made through another: search for every `WalkDir` and `ReadDir` a workflow can reach (SF-33 found a second walk that RF-143 had missed).
 - Allocations per chunk, per file, or per manifest entry in the backup and restore paths (`testing.B` with `b.ReportAllocs`).
 - Memory that grows with the number of files (manifest, maps) against the limits in SPEC-core section 5.3.
 - Blocking calls on the UI thread; snapshot and file-system work that can hang on a network drive.
