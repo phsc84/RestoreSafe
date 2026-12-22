@@ -14,7 +14,7 @@
 //   - Memory-hard → resistant to GPU/ASIC brute-force
 //   - Used to derive a key-encryption key (KEK) per key slot; the KEK wraps the
 //     random master key of a key set (see package container)
-//   - Default parameters: 512 MB memory, 3 iterations, 4 threads
+//   - Default parameters: DefaultArgon2Params (docs/SPEC-kdf.md 4.1)
 //
 // Subkeys: HKDF-SHA256
 //   - The data and manifest section keys of every backup set are derived from

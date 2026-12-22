@@ -594,7 +594,7 @@ The user can delete a backup on Restore backup (GUI spec BK-10); retention stays
 - Plaintext trailer and file sizes: the data section length reveals the stored size of each set (for a differential, how much changed), and the manifest section length the approximate number of entries (about 250-300 bytes each, 5.3).
 - **The log file** (`YYYY-MM-DD_RUNID.log`) is plaintext in the backup directory. It names the source paths and, for skipped, stale or failed files, their relative paths and the OS error; at `log_level: "debug"` more file paths. The README and the Create backup window, in its note when new keys are created (the one screen every mode passes then), say that the backup directory therefore reveals these names; links that were not backed up are named too (6.4.1). Facts in the log (GUI spec 11.4) are unauthenticated: they feed display only (warnings, verification badges) and never a decision to write, reuse keys, or delete.
 - Header, slots, and sections are authenticated; any tampering fails decryption rather than producing wrong data.
-- The recovery code is a full alternative credential: it bypasses the YubiKey in mode 2. It is optional and off by default.
+- The recovery code is a full alternative credential: it bypasses the YubiKey in mode 2. It is always created in modes 2 and 3, and optional and off by default in mode 1 (4.4.2).
 - The key set is reused until the user creates new keys (6.2). Compromise of the password (mode 1) exposes all backups using that key set, as with 1.x when the same password was used. Creating new keys is the documented response to a suspected compromise.
 - No credentials or keys are ever written to disk outside the encrypted slot format. Unattended operation is permanently out of scope (1.3).
 
