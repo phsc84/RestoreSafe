@@ -159,7 +159,7 @@ func removeLeftoverTempParts(backupDir string, log *logging.Logger) {
 }
 
 // testHookBeforeVerify, nil outside tests, runs after the sets of a run are
-// written and before verify_after_backup reads them back.
+// written and before they are read back or verified.
 var testHookBeforeVerify func(backupDir string, written []naming.BackupEntry)
 
 // operation is a backup run whose keys are known: it asks nothing more, so
@@ -301,10 +301,15 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Optionally verify the freshly written sets before pruning old backups.
 	verifyFailed := false
-	if o.cfg.VerifyAfterBackup && len(written) > 0 {
-		if testHookBeforeVerify != nil {
-			testHookBeforeVerify(o.backupDir, written)
+	if testHookBeforeVerify != nil {
+		testHookBeforeVerify(o.backupDir, written)
+	}
+	if !o.cfg.VerifyAfterBackup {
+		if failed := o.readBack(written); failed > 0 {
+			verifyFailed = true
+			warningCount += failed
 		}
+	} else if len(written) > 0 {
 		failed, err := verifyBackupAfterWrite(ctx, u, o.backupDir, written, o.master, o.log)
 		if err != nil {
 			return backupFailed(ctx, o.log, start, err)

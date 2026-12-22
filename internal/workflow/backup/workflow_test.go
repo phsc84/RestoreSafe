@@ -547,3 +547,25 @@ func TestOperationRunCountsWhatADifferentialReads(t *testing.T) {
 		})
 	}
 }
+
+// Core spec 9, condition 2: a set that can't be read back after it was
+// written is not a finished backup, also without verify_after_backup.
+func TestOperationRunReportsASetThatCantBeReadBack(t *testing.T) {
+	env := newOperationEnv(t, "payload")
+	prev := testHookBeforeVerify
+	t.Cleanup(func() { testHookBeforeVerify = prev })
+	testHookBeforeVerify = func(dir string, _ []naming.BackupEntry) {
+		parts := encFiles(t, dir)
+		fi, err := os.Stat(parts[len(parts)-1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(parts[len(parts)-1], fi.Size()-10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := env.run(t, "ABC123")
+	if env.ui.Results[0].Warnings == 0 || !strings.Contains(log, "can't be read back") {
+		t.Fatalf("the run reported success:\n%s", log)
+	}
+}

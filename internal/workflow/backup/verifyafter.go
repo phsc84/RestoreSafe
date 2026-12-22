@@ -81,3 +81,21 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 	}
 	return failures, nil
 }
+
+// readBack opens the sets just written and checks their structure without
+// reading their data (core spec 9, condition 2), for a run without
+// verify_after_backup. It logs every set that fails and returns their count.
+func (o *operation) readBack(written []naming.BackupEntry) int {
+	failures := 0
+	for _, entry := range written {
+		set, err := catalog.OpenSet(o.backupDir, entry)
+		if err == nil {
+			set.Close() //nolint:errcheck
+			continue
+		}
+		failures++
+		o.log.Error("  The new backup of [%s] can't be read back: %v", entry.DirectoryName, err)
+		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
+	}
+	return failures
+}
