@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"bytes"
 	"fmt"
@@ -530,34 +529,5 @@ func TestRunKeepsACompleteRestoreThatCantBeRenamed(t *testing.T) {
 	}
 	if f := facts.Restored[fx.Entry.String()]; f.Kept != naming.IncompleteRestoreDir(final) || f.Result != logging.ResultWarnings {
 		t.Fatalf("restore fact %+v", f)
-	}
-}
-
-// renameWhenFree tries again while a file in the folder is held open, as a
-// virus scanner does, and gives up after renameTimeout. Not parallel: it
-// shortens the timing.
-func TestRenameWhenFreeWaitsForAHeldFile(t *testing.T) {
-	wait, timeout := renameWait, renameTimeout
-	renameWait, renameTimeout = 10*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { renameWait, renameTimeout = wait, timeout })
-
-	dir := t.TempDir()
-	from, to := filepath.Join(dir, "Docs (incomplete)"), filepath.Join(dir, "Docs")
-	if err := os.MkdirAll(from, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	held := filepath.Join(from, "scanned.txt")
-	if err := os.WriteFile(held, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	release := filelock.Hold(t, held)
-	start := time.Now()
-	if err := renameWhenFree(from, to); err == nil || time.Since(start) < renameTimeout {
-		t.Fatalf("expected the rename to fail after %v, got %v after %v", renameTimeout, err, time.Since(start))
-	}
-	go func() { time.Sleep(50 * time.Millisecond); release() }()
-	renameTimeout = 5 * time.Second
-	if err := renameWhenFree(from, to); err != nil {
-		t.Fatalf("the rename must succeed once the file is free, got %v", err)
 	}
 }

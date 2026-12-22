@@ -43,24 +43,34 @@ func TestRenameNoReplaceRefusesAPathWindowsDoesntAllow(t *testing.T) {
 	}
 }
 
-// A file that a virus scanner holds is renamed once it is free; until then
-// the rename is tried again, but not beyond the timeout.
+// While a virus scanner holds a file, neither the file nor the folder it is
+// in can be renamed: the rename is tried again until the file is free, but
+// not beyond the timeout.
 func TestRenameWhenFreeWaitsForAHeldFile(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	from, to := filepath.Join(dir, "a.tmp"), filepath.Join(dir, "a")
-	if err := os.WriteFile(from, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	release := filelock.Hold(t, from)
-	const timeout = 100 * time.Millisecond
-	start := time.Now()
-	if err := RenameWhenFree(from, to, 10*time.Millisecond, timeout); err == nil || time.Since(start) < timeout {
-		t.Fatalf("expected the rename to fail after %v, got %v after %v", timeout, err, time.Since(start))
-	}
-	go func() { time.Sleep(50 * time.Millisecond); release() }()
-	if err := RenameWhenFree(from, to, 10*time.Millisecond, 10*time.Second); err != nil {
-		t.Fatalf("the rename must succeed once the file is free, got %v", err)
+	for name, held := range map[string]string{"the file itself": "", "a file in the folder": "scanned.txt"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			from, to := filepath.Join(dir, "a.tmp"), filepath.Join(dir, "a")
+			file := filepath.Join(from, held)
+			if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			release := filelock.Hold(t, file)
+			const timeout = 100 * time.Millisecond
+			start := time.Now()
+			if err := renameWhenFree(from, to, 10*time.Millisecond, timeout); err == nil || time.Since(start) < timeout {
+				t.Fatalf("expected the rename to fail after %v, got %v after %v", timeout, err, time.Since(start))
+			}
+			go func() { time.Sleep(50 * time.Millisecond); release() }()
+			if err := RenameWhenFree(from, to); err != nil {
+				t.Fatalf("the rename must succeed once the file is free, got %v", err)
+			}
+		})
 	}
 }
 
@@ -74,7 +84,7 @@ func TestRenameWhenFreeDoesntWaitForAnExistingName(t *testing.T) {
 		}
 	}
 	start := time.Now()
-	if err := RenameWhenFree(from, to, time.Second, time.Minute); !errors.Is(err, windows.ERROR_ALREADY_EXISTS) || time.Since(start) > 30*time.Second {
+	if err := RenameWhenFree(from, to); !errors.Is(err, windows.ERROR_ALREADY_EXISTS) || time.Since(start) > 20*time.Second {
 		t.Fatalf("got %v after %v, want ERROR_ALREADY_EXISTS at once", err, time.Since(start))
 	}
 	if got, err := os.ReadFile(to); err != nil || string(got) != "old" {

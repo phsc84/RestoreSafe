@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -217,7 +216,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	}
 	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	kept := ""
-	if err := renameWhenFree(workDir, outDir); err != nil {
+	if err := fsx.RenameWhenFree(workDir, outDir); err != nil {
 		kept = workDir
 		o.log.Warn("  [%s] is complete and checked, but its folder couldn't be renamed: %v. Rename %s to %s.", entry.DirectoryName, err, problem.Path(workDir), filepath.Base(outDir))
 	}
@@ -233,12 +232,4 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, NoMetadata: metadata, Kept: kept})
 	}
 	return warnings, nil
-}
-
-// renameWait and renameTimeout pace renameWhenFree; tests shorten them.
-var renameWait, renameTimeout = 500 * time.Millisecond, 30 * time.Second
-
-// renameWhenFree renames the complete restore folder to its final name.
-func renameWhenFree(from, to string) error {
-	return fsx.RenameWhenFree(from, to, renameWait, renameTimeout)
 }
