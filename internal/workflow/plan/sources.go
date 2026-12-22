@@ -131,15 +131,16 @@ func assignSourceBackupNames(sources []Source) {
 	fillMissingBackupNames(sources)
 }
 
-// groupSourcesByBasename maps each unique base directory name to the indices of valid (non-error, non-skipped) sources that share it.
+// groupSourcesByBasename maps each unique base directory name, in lower case, to the indices of valid (non-error, non-skipped) sources that share it.
+// Windows takes "[Data]_…" and "[data]_…" as the same file, so names that differ only in case are the same name.
 func groupSourcesByBasename(sources []Source) map[string][]int {
 	grouped := make(map[string][]int)
 	for i, source := range sources {
 		if source.Err != nil || source.Skip {
 			continue
 		}
-		baseName := naming.DirectoryBaseName(source.Resolved)
-		grouped[baseName] = append(grouped[baseName], i)
+		key := strings.ToLower(naming.DirectoryBaseName(source.Resolved))
+		grouped[key] = append(grouped[key], i)
 	}
 	return grouped
 }
@@ -148,19 +149,19 @@ func groupSourcesByBasename(sources []Source) map[string][]int {
 // Unique base names are used directly; duplicate base names get a path-alias suffix.
 // Alias collisions mark both sources with an error.
 func assignNamesByGroup(sources []Source, grouped map[string][]int) {
-	for baseName, indices := range grouped {
+	for _, indices := range grouped {
 		if len(indices) == 1 {
-			sources[indices[0]].BackupName = baseName
+			sources[indices[0]].BackupName = naming.DirectoryBaseName(sources[indices[0]].Resolved)
 			continue
 		}
 
 		aliasOwners := make(map[string]int)
 		for _, index := range indices {
 			pathAlias := sourceAliasFromFullPath(sources[index].Resolved)
-			backupName := fmt.Sprintf("%s__from__%s", baseName, pathAlias)
+			backupName := fmt.Sprintf("%s__from__%s", naming.DirectoryBaseName(sources[index].Resolved), pathAlias)
 			sources[index].BackupName = backupName
 
-			if ownerIndex, exists := aliasOwners[backupName]; exists {
+			if ownerIndex, exists := aliasOwners[strings.ToLower(backupName)]; exists {
 				ownerPath := sources[ownerIndex].Resolved
 				currentPath := sources[index].Resolved
 				err := problem.Errorf("%s and %s would both be backed up as %s.", problem.Path(ownerPath), problem.Path(currentPath), backupName).WithRemedy("Rename one of the two folders.")
@@ -169,7 +170,7 @@ func assignNamesByGroup(sources []Source, grouped map[string][]int) {
 				continue
 			}
 
-			aliasOwners[backupName] = index
+			aliasOwners[strings.ToLower(backupName)] = index
 		}
 	}
 }
