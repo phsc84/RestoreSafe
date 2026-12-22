@@ -257,7 +257,7 @@ None of these checks authenticates anything: a forged set with a valid header an
 
 1. Write all parts as `<name>.enc.tmp` in the backup directory, each created exclusively (it must not exist).
 2. Flush (`FlushFileBuffers`) and close every part as soon as it is full; after the trailer is written, flush and close the last part. A failed flush fails the set.
-3. Rename parts `.tmp` -> `.enc` in ascending order, so the part holding the trailer is renamed last. A rename never replaces an existing file.
+3. Rename parts `.tmp` -> `.enc` in ascending order, so the part holding the trailer is renamed last. A rename never replaces an existing file; one that fails, for example because a virus scanner still holds the part, is tried again for up to 30 seconds, as in 7.2.1.
 4. A set is considered complete only if the checks of 4.6 pass. A set with a missing or invalid trailer is reported as incomplete, is never offered as a restore point, and is never used as a base or as the source of the current key set.
 5. At the start of every backup run (under the backup lock), leftover `*.enc.tmp` files matching the 2.0 naming pattern are deleted and logged.
 

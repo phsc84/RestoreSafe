@@ -13,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/archive"
@@ -195,6 +196,10 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 	return &Result{Parts: finalParts, Header: h, Write: res, Manifest: mb.Footer(), Stats: stats}, nil
 }
 
+// renameWait and renameTimeout pace the renames of FinalizeParts: a virus
+// scanner that holds a finished part for a moment must not cost the backup.
+const renameWait, renameTimeout = 500 * time.Millisecond, 30 * time.Second
+
 // FinalizeParts renames temporary parts to their final names in ascending
 // order. On error, the parts not yet renamed keep their temporary names and
 // the set is reported as incomplete by the catalog.
@@ -208,7 +213,7 @@ func FinalizeParts(tempParts []string) ([]string, error) {
 		if _, err := os.Stat(dst); err == nil {
 			return nil, problem.Errorf("The backup file %s already exists.", problem.Path(dst)).WithRemedy("Delete or rename it, then start the backup again.")
 		}
-		if err := os.Rename(tmp, dst); err != nil {
+		if err := fsx.RenameWhenFree(tmp, dst, renameWait, renameTimeout); err != nil {
 			return nil, problem.Errorf("The finished backup file can't get its name %s: %w.", problem.Path(dst), err).WithRemedy("Check that you may write to the backup directory.")
 		}
 		final[i] = dst

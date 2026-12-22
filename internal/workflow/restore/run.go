@@ -28,8 +28,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/restorepoint"
 	"github.com/phsc84/restoresafe/internal/workflow/unlock"
-
-	"golang.org/x/sys/windows"
 )
 
 // Request is what the user chose to restore.
@@ -240,18 +238,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 // renameWait and renameTimeout pace renameWhenFree; tests shorten them.
 var renameWait, renameTimeout = 500 * time.Millisecond, 30 * time.Second
 
-// renameWhenFree renames the complete restore folder to its final name. A
-// virus scanner or the search indexer may still hold a file in it, which
-// makes the rename fail for a moment: it tries again for up to
-// renameTimeout. A folder that appeared under the final name meanwhile is
-// never replaced.
+// renameWhenFree renames the complete restore folder to its final name.
 func renameWhenFree(from, to string) error {
-	deadline := time.Now().Add(renameTimeout)
-	for {
-		err := fsx.RenameNoReplace(from, to)
-		if err == nil || errors.Is(err, windows.ERROR_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_FILE_EXISTS) || time.Now().After(deadline) {
-			return err
-		}
-		time.Sleep(renameWait)
-	}
+	return fsx.RenameWhenFree(from, to, renameWait, renameTimeout)
 }
