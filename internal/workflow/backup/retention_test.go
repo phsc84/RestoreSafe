@@ -442,3 +442,19 @@ func TestApplyRetentionPolicyKeepsTheNewestCompleteDifferential(t *testing.T) {
 		t.Fatalf("expected the full, DIFF002 (newest complete) and DIFF003 (incomplete, higher), got %v", kept)
 	}
 }
+
+// Core spec 9: a full backup whose last file is missing, for example while
+// the user copies it back, is all that its differentials have. Its other
+// files stay as long as a complete differential needs them.
+func TestApplyRetentionPolicyKeepsAnIncompleteFullThatDifferentialsNeed(t *testing.T) {
+	env := newRetentionEnv(t)
+	base := env.writeFull(t, "Docs", "OLD001", "2026-03-10")
+	env.writeDiffs(t, base, 1)
+	env.writeFull(t, "Docs", "NEW003", "2026-03-15")
+	last := env.truncateSet(t, base, time.Now().Add(-24*time.Hour))
+
+	if err := applyRetentionPolicy(env.dir, 3, 0, docsSources(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertExists(t, last)
+}

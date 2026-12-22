@@ -571,7 +571,7 @@ Verify performs the restore algorithm of section 7 with all writes replaced by h
 - Deleting a chain deletes its full and all its differentials, complete or not: the differentials first, highest number first, the full last, so an interrupted cleanup never leaves differentials without their full. The differential numbers decide the order, not the dates, which a clock that was set back can turn around.
 - A log file is deleted when no remaining set has its run ID as `run_id` (header).
 - `differential.retention_keep_differentials` (0 = keep all) limits the **complete** differentials within **each** kept chain; the oldest (lowest numbers) are deleted first. The newest complete differential is always kept, and so is any differential with a higher number (complete or not), so differential numbers are never reused. The two settings are independent: either one alone enables cleanup.
-- Incomplete sets (no valid trailer) older than the newest complete set of the same directory are deleted and logged. Incomplete sets newer than that are kept and reported (possibly a crash that should be investigated).
+- Incomplete sets (no valid trailer) older than the newest complete set of the same directory are deleted and logged. An incomplete full backup is kept while its chain has a complete differential: its files are all the differential has once the missing one is copied back (11). Incomplete sets newer than that are kept and reported (possibly a crash that should be investigated).
 - Every deletion is logged with the set's name; a deletion that fails is logged, the remaining deletions of that chain are not attempted (a chain is never left with a deleted full and kept differentials on purpose), and the run ends with warnings.
 
 ### 9.1 Deleting a backup by hand
