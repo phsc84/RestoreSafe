@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"reflect"
 	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/config"
@@ -42,7 +43,7 @@ func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.K
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := proveKeySet(backupDir, keys.Source, master); err != nil {
+		if err := proveKeySet(backupDir, keys.Source, keys.Existing, master); err != nil {
 			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
@@ -56,13 +57,18 @@ func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.K
 // unlocked master key, before the key set is copied into a new set (core spec
 // 4.4.1, 6.3). The header is plaintext: someone who can write to the backup
 // directory could change a slot that the unlocked one doesn't prove, such as
-// the recovery slot, and every later backup would copy it.
-func proveKeySet(backupDir string, source naming.BackupEntry, master []byte) error {
+// the recovery slot, and every later backup would copy it. The set is read
+// again for this, so existing, the key set the plan read before the user
+// unlocked it, must be the one that is proven.
+func proveKeySet(backupDir string, source naming.BackupEntry, existing *container.KeySet, master []byte) error {
 	set, err := catalog.OpenSet(backupDir, source)
 	if err != nil {
 		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
 	}
 	defer set.Close()
+	if !reflect.DeepEqual(set.Header.KeySet, *existing) {
+		return problem.Errorf("The keys of the backup %s changed while the backup was being prepared. No backup was written.", source).WithRemedy("Start the backup again. If this happens again, check who else can write to the backup directory.")
+	}
 	keys, err := set.SectionKeys(master)
 	if err != nil {
 		return err
