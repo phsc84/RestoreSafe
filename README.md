@@ -33,7 +33,7 @@ A plain copy of your files is only as safe as the place where it lies. RestoreSa
 - **Restores can't be redirected.** A restore stops when its destination, or a folder in it, is a link to another place, so no other program can make RestoreSafe write your files somewhere else. Links inside a backup are never recreated.
 - **Your backups stay yours.** RestoreSafe needs no account, no server, and no internet connection. It only reads your folders and writes `.enc` files; where you keep them is up to you.
 
-What RestoreSafe cannot do is stop someone with access to your backup files from deleting them, or ransomware from encrypting them a second time. It detects that a backup was damaged, but it can't repair it. Keep at least one copy of your backups where such software can't reach it, for example on an external drive that you disconnect after the backup, or in cloud storage that keeps older versions of your files.
+What RestoreSafe cannot do is stop someone with access to your backup files from deleting them, or ransomware from encrypting them a second time. It detects that a backup was damaged, but it can't repair it. Keep at least one copy of your backups where such software can't reach it, best a second, offline copy: an external drive that you connect only to copy your backups to it and disconnect afterwards. Someone who can write to your backup directory could also put back an older state of it; the offline copy is safe from that too.
 
 ## Screenshots
 
@@ -278,6 +278,8 @@ Everything inside a backup is encrypted: the contents of your files, their names
 - with `log_level: "debug"`, more file paths.
 
 So whoever can read your backup directory can read these names, though not the files themselves. Keep the backup directory where only you can read it (a NAS share of your own, a cloud folder you don't share). If a name must not be known, rename the file or leave it out of the backup with `exclude`.
+
+**Your own PC.** While RestoreSafe works, your keys are in the memory of your PC, and Windows can write parts of that memory to the system drive: to the page file, or to `hiberfil.sys` when the PC hibernates. RestoreSafe clears keys and passwords as soon as it no longer needs them, but it can't clear what Windows has already written. Encrypt your system drive, for example with BitLocker, so that a stolen PC doesn't give them away. This also protects the original files on it.
 
 ### Your unlock methods
 
