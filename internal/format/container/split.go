@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/problem"
 )
 
@@ -135,6 +136,11 @@ func (s *Writer) Stats() WriteStats {
 }
 
 func (s *Writer) openNext() error {
+	// The preflight only estimates the number of parts. A part above the
+	// limit has a name nothing reads, so the set would look incomplete.
+	if s.seq >= naming.MaxPartSequence {
+		return problem.Errorf("The backup needs more than %d files of %d MB.", naming.MaxPartSequence, s.maxBytes>>20).WithRemedy("Set a larger split_size_mb in config.yaml, then start the backup again.")
+	}
 	s.seq++
 	path := filepath.Clean(s.nameFunc(s.seq))
 
