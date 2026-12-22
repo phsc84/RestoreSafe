@@ -5,6 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 
 	"golang.org/x/sys/windows"
 )
@@ -37,5 +40,44 @@ func TestRenameNoReplaceRefusesAPathWindowsDoesntAllow(t *testing.T) {
 	t.Parallel()
 	if RenameNoReplace("a\x00", "b") == nil || RenameNoReplace("a", "b\x00") == nil {
 		t.Fatal("a path with a NUL byte must be refused")
+	}
+}
+
+// A file that a virus scanner holds is renamed once it is free; until then
+// the rename is tried again, but not beyond the timeout.
+func TestRenameWhenFreeWaitsForAHeldFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a.tmp"), filepath.Join(dir, "a")
+	if err := os.WriteFile(from, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := filelock.Hold(t, from)
+	const timeout = 100 * time.Millisecond
+	start := time.Now()
+	if err := RenameWhenFree(from, to, 10*time.Millisecond, timeout); err == nil || time.Since(start) < timeout {
+		t.Fatalf("expected the rename to fail after %v, got %v after %v", timeout, err, time.Since(start))
+	}
+	go func() { time.Sleep(50 * time.Millisecond); release() }()
+	if err := RenameWhenFree(from, to, 10*time.Millisecond, 10*time.Second); err != nil {
+		t.Fatalf("the rename must succeed once the file is free, got %v", err)
+	}
+}
+
+func TestRenameWhenFreeDoesntWaitForAnExistingName(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a.tmp"), filepath.Join(dir, "a")
+	for path, content := range map[string]string{from: "new", to: "old"} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start := time.Now()
+	if err := RenameWhenFree(from, to, time.Second, time.Minute); !errors.Is(err, windows.ERROR_ALREADY_EXISTS) || time.Since(start) > 30*time.Second {
+		t.Fatalf("got %v after %v, want ERROR_ALREADY_EXISTS at once", err, time.Since(start))
+	}
+	if got, err := os.ReadFile(to); err != nil || string(got) != "old" {
+		t.Fatalf("the existing file was replaced: %q, %v", got, err)
 	}
 }
