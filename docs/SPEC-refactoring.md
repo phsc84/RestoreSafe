@@ -10,6 +10,8 @@
 
 Technical debt grows with every feature. A refactoring round pays it down on purpose instead of in passing: measure the code, review it against a fixed checklist, write down what is worth changing, change it in a safe order, and measure again.
 
+The goal of the rounds is a level of [SPEC-quality.md](SPEC-quality.md): level 3 for a release that counts as proven, level 4 in the long run. Its report shows what is open, and the rounds stop when the level is reached.
+
 This document says how a round works. The plan of the current round is always Part B of `docs/PLAN-next-release.md`, next to the features of the same release (Part A); a new round replaces its content, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
 
 **When to start a round:**
@@ -48,6 +50,7 @@ Run on a clean checkout of the round's starting commit and record the results in
 
 | Measure | Command | Record |
 |---|---|---|
+| Quality | `go run ./tools/quality check`; mutants as in SPEC-quality section 7 | the level, and what `quality/REPORT.md` shows as open |
 | Size | `git ls-files \| wc -l`; Go lines with `wc -l` over `git ls-files '*.go'` | files, Go lines, the 5 largest production files |
 | Toolchain and dependencies | `go version`; `go list -m all`; `go list -m -u all` | Go version, direct dependencies, which have updates |
 | Vet | `go vet ./...` | findings |

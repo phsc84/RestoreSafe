@@ -79,6 +79,7 @@ Each step prints a header with its name before it starts. A command's output is 
 | 5. staticcheck | `go tool staticcheck ./...` | exit code ≠ 0 |
 | 6. govulncheck | `go tool govulncheck ./...` | exit code ≠ 0 |
 | 7. deadcode | `go tool deadcode -test ./...`, then `go tool deadcode ./...` | see below |
+| 8. size | `go run ./tools/quality guard` | a function or file went above a limit of [SPEC-quality.md](SPEC-quality.md) section 3, or further above it, since the last `docs/quality/results.json` |
 
 Step 7 (RF-70, RF-86):
 

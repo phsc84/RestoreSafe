@@ -37,3 +37,6 @@ internal/security/yubikey        61
 # The CI runner (SPEC-ci section 8).
 tools/ci/check                   90
 tools/visualdiff/compare         88
+
+# The quality measurement (SPEC-quality).
+tools/quality/measure            90

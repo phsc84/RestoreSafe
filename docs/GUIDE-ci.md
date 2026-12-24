@@ -16,7 +16,7 @@ Five jobs run in parallel, each on its own runner; together they take about eigh
 
 | ID | Job (as GitHub shows it) | Checks | Runner | Section |
 |---|---|---|---|---|
-| `static` | static: format, vet, build, analysis | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code | `go run ./tools/ci static` | 3 |
+| `static` | static: format, vet, build, analysis | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go run ./tools/ci static` | 3 |
 | `test` | test: tests and coverage | `go test`, the coverage floor of each package, every benchmark once | `go run ./tools/ci test` | 4 |
 | `race` | race: race detector | `go test -race` | `go run ./tools/ci race` | 5 |
 | `fuzz` | fuzz: fuzzing | every fuzz target for 30 seconds | `go run ./tools/ci fuzz` | 6 |
@@ -79,6 +79,7 @@ A job can turn red on `dev` without a change of yours: govulncheck learns of new
 | staticcheck | staticcheck reports a finding | `go tool staticcheck ./internal/<package>` |
 | govulncheck | the code calls a function with a known vulnerability | `go tool govulncheck -show verbose ./...` |
 | deadcode | a function has no caller, or a production function has only tests as callers (outside `testutil` and `interacttest`) | the step prints the functions |
+| size | a function got more complex than 20 or longer than 100 lines, a file longer than 500 lines, or one that already was got worse ([SPEC-quality.md](SPEC-quality.md) section 3) | `go run ./tools/quality guard` lists them |
 
 The tools are pinned in the `tool` block of `go.mod`; nothing to install.
 

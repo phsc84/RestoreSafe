@@ -12,6 +12,8 @@
 | [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors | Implemented 2026-12-22 (SF-32), not released |
 | [SPEC-test.md](SPEC-test.md) | What the tests must catch, the kinds of tests and when each runs, rules for writing them, the comparison of two builds, the release gate | Living; gallery and structure snapshots planned |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
+| [SPEC-quality.md](SPEC-quality.md) | How the quality of the code and the maturity of the program are measured: levels, conditions, `tools/quality`, mutation testing | Living |
+| [quality/REPORT.md](quality/REPORT.md) | The level reached and what is open; written by `tools/quality` | Generated |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
 | [PLAN-next-release.md](PLAN-next-release.md) | 2.4.0: fixes and gaps (SF items) and two refactoring rounds (RF items) | Part A built and Part B done 2026-12-22, Part C done 2026-12-24; owner tests open |
 

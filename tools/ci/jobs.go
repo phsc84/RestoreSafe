@@ -63,6 +63,8 @@ func (r *runner) static() {
 		}
 		return ok
 	})
+	// No function or file goes above a size limit (SPEC-quality section 3).
+	r.simple("size", false, "go", "run", "./tools/quality", "guard")
 }
 
 // simple runs a step that fails when its command fails.
