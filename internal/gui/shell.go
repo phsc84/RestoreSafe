@@ -162,16 +162,8 @@ func (a *app) do(action view.Action) {
 		if a.page == view.PageYubiKey {
 			a.diagnoseYubiKey()
 		}
-	case view.ActionTestYubiKey:
-		a.testYubiKey()
-	case view.ActionOpenSignInSettings:
-		a.open(view.SignInSettingsURI, false)
-	case view.ActionOpenWindowsUpdate:
-		a.open(view.WindowsUpdateURI, false)
-	case view.ActionOpenAuthenticator:
-		a.openAuthenticator()
-	case view.ActionCopyDetails:
-		a.copyYubiKeyDetails()
+	case view.ActionTestYubiKey, view.ActionOpenSignInSettings, view.ActionOpenWindowsUpdate, view.ActionOpenAuthenticator, view.ActionCopyDetails:
+		a.doOnYubiKeyPage(action)
 	case view.ActionShowInBackups:
 		a.showPage(view.PageRestore)
 	case view.ActionOpenSettings:
@@ -188,6 +180,22 @@ func (a *app) do(action view.Action) {
 		a.dismiss()
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
+	}
+}
+
+// doOnYubiKeyPage runs an action that only the YubiKey page offers.
+func (a *app) doOnYubiKeyPage(action view.Action) {
+	switch action {
+	case view.ActionTestYubiKey:
+		a.testYubiKey()
+	case view.ActionOpenSignInSettings:
+		a.open(view.SignInSettingsURI, false)
+	case view.ActionOpenWindowsUpdate:
+		a.open(view.WindowsUpdateURI, false)
+	case view.ActionOpenAuthenticator:
+		a.openAuthenticator()
+	case view.ActionCopyDetails:
+		a.copyYubiKeyDetails()
 	}
 }
 
