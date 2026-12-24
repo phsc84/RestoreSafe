@@ -56,7 +56,7 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 		result = append(result, status)
 		final = append(final, f)
 	}
-	markIdenticalSourceDuplicates(result)
+	markIdenticalSourceDuplicates(result, final)
 	noteOverlaps(result, final, backupDir)
 	assignSourceBackupNames(result)
 	return result
@@ -71,7 +71,9 @@ func checkSourceName(resolved string) error {
 	return problem.New("This is a whole drive or network share, which has no folder name for its backup.").WithRemedy("Put the folders in it under source_directories in config.yaml.")
 }
 
-func markIdenticalSourceDuplicates(sources []Source) {
+// markIdenticalSourceDuplicates marks the sources that repeat an earlier one;
+// final are their final paths.
+func markIdenticalSourceDuplicates(sources []Source, final []string) {
 	seenByPath := make(map[string]int)
 	for i := range sources {
 		if sources[i].Err != nil {
@@ -79,7 +81,7 @@ func markIdenticalSourceDuplicates(sources []Source) {
 		}
 
 		pathKey := sources[i].normalizedPath
-		if firstIndex, exists := seenByPath[pathKey]; exists {
+		if firstIndex, exists := seenByPath[pathKey]; exists && fsx.SameFolder(final[firstIndex], final[i]) {
 			sources[i].Skip = true
 			sources[i].Warning = fmt.Sprintf(fsx.SourceDuplicateWarningFmt, sources[firstIndex].Resolved)
 			continue

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/phsc84/restoresafe/internal/fsx"
 )
 
 // A drive has no folder name for the names of the backup files (SF-56).
@@ -24,3 +26,24 @@ func TestResolveSourcesRefusesAWholeDrive(t *testing.T) {
 }
 
 // Paths that differ only in case are one folder, unless Windows says that
+// they are two (SF-57).
+func TestMarkIdenticalSourceDuplicatesAsksForTheFolder(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	for _, d := range []string{a, b} {
+		if err := os.Mkdir(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		final []string
+		skip  bool
+	}{{[]string{a, strings.ToUpper(a)}, true}, {[]string{a, b}, false}} {
+		key := fsx.NormalizePathKey(a)
+		sources := []Source{{Resolved: a, normalizedPath: key}, {Resolved: b, normalizedPath: key}}
+		markIdenticalSourceDuplicates(sources, c.final)
+		if sources[0].Skip || sources[1].Skip != c.skip {
+			t.Errorf("%v: %+v", c.final, sources)
+		}
+	}
+}

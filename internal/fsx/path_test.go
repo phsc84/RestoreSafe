@@ -2,6 +2,7 @@ package fsx
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,5 +36,25 @@ func TestNormalizePathKey(t *testing.T) {
 	// Mixed-case variants of the same path produce an identical key.
 	if NormalizePathKey(`M:\Backups`) != NormalizePathKey(`m:/BACKUPS`) {
 		t.Fatal("expected case- and separator-insensitive keys to match")
+	}
+}
+
+func TestSameFolder(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{dir, dir, true},
+		{dir, strings.ToUpper(dir), true},
+		{dir, filepath.Dir(dir), false},
+		{dir + "-missing", dir, true}, // Windows doesn't tell
+		{dir, dir + "-missing", true},
+	} {
+		if got := SameFolder(c.a, c.b); got != c.want {
+			t.Errorf("SameFolder(%q, %q) = %v", c.a, c.b, got)
+		}
 	}
 }

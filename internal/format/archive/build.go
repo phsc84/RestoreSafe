@@ -459,10 +459,10 @@ func normalizeExcludes(srcDir string, excludeDirs []string) []string {
 
 func isExcluded(path string, excludes []string) bool {
 	for _, ex := range excludes {
-		if strings.EqualFold(path, ex) {
+		if strings.EqualFold(path, ex) && fsx.SameFolder(path, ex) {
 			return true
 		}
-		if rel, err := filepath.Rel(ex, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "." {
+		if strings.HasPrefix(path, strings.TrimSuffix(ex, `\`)+`\`) {
 			return true
 		}
 	}

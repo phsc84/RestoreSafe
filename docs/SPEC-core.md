@@ -444,7 +444,7 @@ Every entry that is not recorded is counted per kind, and its path is written to
 - A source that lies inside the backup directory, or equals it, is rejected (`SOURCE_INVALID`): its backup would contain the backup sets.
 - A whole drive or network share (`D:\`, `\\nas\data`) is rejected as well (`SOURCE_INVALID`): it has no folder name to call its backup by (2.4.0 SF-56).
 - A source that lies inside another source is backed up twice, once in each; the health check reports it as information (`SOURCE_NESTED`) and the preflight says so in its row, so the user can exclude it on purpose.
-- The comparison uses the resolved final paths (6.4.1), case-insensitive. Two entries whose final paths are equal, through a junction too, are the same folder (`SOURCE_DUPLICATE`).
+- The comparison uses the resolved final paths (6.4.1), case-insensitive; for two that differ in case only, Windows is asked whether they are one folder, as a folder can have case-sensitive names (2.4.0 SF-57). Two entries whose final paths are equal, through a junction too, are the same folder (`SOURCE_DUPLICATE`).
 
 ### 6.5 Unreadable files
 
