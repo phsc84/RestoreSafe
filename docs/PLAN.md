@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-207 | Third full review of all critical packages (E.5) | Developer | open |
+| RF-208 | Fourth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-43, RF-208.
+Next free IDs: SF-49, RF-209.
 
 # Part A: Fixes and gaps
 
@@ -55,6 +55,12 @@ Next free IDs: SF-43, RF-208.
 | SF-40 | High, wrong result | A restore gave its folder the final name, which stands for complete, while Windows still had content only in memory. A power cut then left files that were empty or full of zeros there, and nothing said so. Found by RF-206. | The files are flushed first (core 7.7). | Done |
 | SF-41 | Low, not seen | A file on a share that comes and goes could count as deleted although Windows gave another reason. A folder with a reparse point of a kind that Windows doesn't disguise could be backed up empty when its tag couldn't be read for a moment. Found by RF-206. | Both count as unreadable (core 6.5). | Done |
 | SF-42 | High, data loss, rare | After a clock that was up to a day ahead was corrected, older full backups were dated later than the new one. Retention, which went by the date alone, could delete the full backup that the same run had just written; only the log said so. Found by RF-206. | The chain of this run counts as the newest (core 9). | Done |
+| SF-43 | High, wrong result, rare | On a network drive a restore didn't wait for the server. Windows may send the content of a file after the file was closed; when the server was full or gone by then, the restore still counted as complete. Found by RF-207. | Each file is flushed completely (core 7.7). | Done |
+| SF-44 | Medium | The backup directory inside a source was left out only when both were reached by the same path, although the plan said that it is left out. With a junction or a mapped drive, the backup failed or held the older backups. Found by RF-207. | The final paths are compared (core 6.4.2). | Done |
+| SF-45 | High, wrong result, rare | On FAT and exFAT, a differential could take a file for unchanged that had grown while a program had it open, because the listing of its folder has the old size until then. Found by RF-207. | The size is read from the file (core 6.8). | Done |
+| SF-46 | Low | A file named only with a no-break space ended the backup of its folder with an internal error. Found by RF-207. | It is backed up. | Done |
+| SF-47 | Low | On a drive or server without file locks, a restore was refused with "a backup is running". Found by RF-207. | It goes on with a warning, as on a read-only medium (core 14). | Done |
+| SF-48 | Medium, restore | A differential was refused for lack of space when it and its full backup together didn't fit, although its files did. Found by RF-207. | The file list decides, before anything is written (core 7.2). | Done |
 
 ## A.3 Behaviour to know
 
@@ -335,7 +341,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), all fixed; RF-207 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206) and 2 (RF-207), all fixed; RF-208 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -358,8 +364,12 @@ Acceptance: the review is entered in `quality/evidence.json` with its count.
 Change: all 18 packages read again after the fixes, with the drive that goes away, the crash and the misleading "doesn't exist" as questions to each file operation.
 Acceptance: as RF-205.
 
-**RF-207 (P1) Third full review.** Evidence: RF-206 found two serious defects.
+**RF-207 (P1) Third full review.** Done 2026-12-24: two serious defects (SF-43, SF-45) and four smaller ones (SF-44, SF-46 to SF-48). It also measured a limit of comparing sizes and times, writes through a mapped view, which the README now names (core D6, 13.1). Evidence: RF-206 found two serious defects.
 Change: all 18 packages read again. Questions this time: does the code keep each promise of core 4 to 9 and 14, sentence by sentence; and what do a power cut and a clock that is wrong do to each result that is reported as done?
+Acceptance: as RF-205.
+
+**RF-208 (P1) Fourth full review.** Evidence: RF-207 found two serious defects.
+Change: all 18 packages read again. Questions this time: which answer of Windows does the code take as given (a size, a time, a success, an error code), and what does that call promise on NTFS, exFAT, FAT32, and a network drive; and are the fixes of RF-204 to RF-207 right themselves?
 Acceptance: as RF-205.
 
 # Done when
