@@ -113,6 +113,13 @@ Some tests cannot pass inside a sandbox. For them, `sandbox` in `project.json` n
 ## 7. RestoreSafe
 
 - **Checks before a merge:** the CI job `static` runs `guard` as its last step (SPEC-ci 6.1). The coverage floors of SPEC-ci 6.2 stay: they keep a package from getting worse, the 90 % here are the goal.
+- **Coverage of the window** comes from the scripts that drive it, not from Go tests. `check` takes it from CI, or from `go run ./tools/ci gui` on this PC, which writes `sandbox\ci\gui\work\gui.cover`; without it, the coverage of the program counts as not measured. The critical packages count only their own tests either way.
+
+  ```powershell
+  gh run download <ID> --name gui-coverage --dir sandbox\gui-coverage      # <ID> of the CI run of this commit
+  go run ./tools/quality check -profile gui=sandbox\gui-coverage\gui.cover
+  ```
+
 - **Mutants** run on GitHub, one job per critical package ([mutation.yml](../.github/workflows/mutation.yml)). A push to a branch named `mutation/...` starts them:
 
   ```powershell

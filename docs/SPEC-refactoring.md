@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; no round is running. The last one is Part C of [PLAN-next-release.md](PLAN-next-release.md) |
+| Status | Living; no round is running. The last one is Part D of [PLAN-next-release.md](PLAN-next-release.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 

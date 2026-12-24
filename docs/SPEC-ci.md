@@ -118,7 +118,7 @@ Before it starts, the runner looks for `gcc` in `PATH` and prints its version li
 
 ### 6.5 gui
 
-Runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\ci\gui-smoke.ps1 -Work <out>\gui\work` and passes its exit code on; the script writes its screenshots to `<out>\gui\work\shots` and `...\states`. Windows PowerShell is started without the `PSModulePath` of the caller: started from PowerShell 7 (the runner's shell), it would inherit 7's module path and miss its own modules (`Get-FileHash`).
+Runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\ci\gui-smoke.ps1 -Work <out>\gui\work` and passes its exit code on; the script writes its screenshots to `<out>\gui\work\shots` and `...\states`, and the coverage of the window to `<out>\gui\work\gui.cover`: it builds the program with `-cover` and closes it by its window, because a process that is ended writes no coverage. Windows PowerShell is started without the `PSModulePath` of the caller: started from PowerShell 7 (the runner's shell), it would inherit 7's module path and miss its own modules (`Get-FileHash`).
 
 Locally (not `GITHUB_ACTIONS`), the runner prints "The GUI smoke test takes over mouse and keyboard. Starting in 5 s, Ctrl+C to cancel." and waits 5 seconds. On a system other than Windows, the job fails with exit 2.
 
@@ -143,7 +143,7 @@ Locally the same failures are printed as plain text in the summary (CI-6).
 
 - **Trigger:** `push` to any branch (`branches: ["**"]`, so no tag), and no `pull_request`. Each commit runs once; a pull request shows the checks of its newest commit, and the ruleset of `main` requires them by name on that commit, whichever event ran them. With both triggers, every job ran twice for the release pull request from `dev`. Skipping the `pull_request` runs with a job-level `if` is not an option: a skipped job reports Success under the same name as the push run, which could hide a failure from the ruleset.
 - The steps run in the runner's default shell, PowerShell 7; no `defaults.run.shell`.
-- Artifacts: `coverage` from `ci/test/cover.out` (always); `fuzz-failures` from `internal/**/testdata/fuzz/` (on failure); `gui-screenshots` from `ci/gui/work/shots` and `ci/gui/work/states` (on failure).
+- Artifacts: `coverage` from `ci/test/cover.out` (always); `fuzz-failures` from `internal/**/testdata/fuzz/` (on failure); `gui-coverage` from `ci/gui/work/gui.cover` (when the smoke test wrote it); `gui-screenshots` from `ci/gui/work/shots` and `ci/gui/work/states` (on failure).
 
 ## 8. Tests of the runner
 

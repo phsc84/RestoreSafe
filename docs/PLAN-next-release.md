@@ -2,10 +2,11 @@
 
 | | |
 |---|---|
-| Status | Part A built (SF-22 to SF-34) and Part B done, both 2026-12-22; Part C done 2026-12-24; owner tests of all three open (A.4) |
+| Status | Part A built (SF-22 to SF-34) and Part B done, both 2026-12-22; Parts C and D done 2026-12-24; owner tests of all four open (A.4) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
 | Part C | A second refactoring round, on what the tools don't report (RF-184 to RF-198) |
+| Part D | A third round, towards level 2 of [SPEC-quality.md](SPEC-quality.md) (RF-199 to RF-203) |
 | Origin | Bug hunt and review of the encryption after 2.3.0, 2026-12-22 |
 | Earlier plans | 2.3.0 (SF-1 to SF-21, RF-133 to RF-162): `git show v2.3.0:docs/PLAN-next-release.md`; before that `docs/PLAN-refactoring.md` at `v2.2.0`, `v2.1.0` and `v2.0.0` |
 
@@ -234,9 +235,68 @@ RF-194 removed covered code from `security/yubikey`, which put it below its floo
 
 Nothing. RF-188 and RF-195 to RF-197 were not given out. The next round's IDs go on from RF-199.
 
+# Part D: Third refactoring round before 2.4.0: level 2
+
+| | |
+|---|---|
+| Status | Done 2026-12-24 |
+| Follows | [SPEC-refactoring.md](SPEC-refactoring.md), with the measurement of [SPEC-quality.md](SPEC-quality.md) |
+| Baseline | `cbfd72f` |
+| Scope | What the first quality report shows as open for level 2. Not touched: the backup format, the texts, the order of questions, the log. |
+
+## D.1 Purpose
+
+The first measurement gave level 1. Level 2 asks that a person can understand each function, and that the tests reach the code. This round closes both, the critical packages first.
+
+## D.2 Baseline (measured 2026-12-24)
+
+| Measure | This round's start | Result |
+|---|---|---|
+| Functions with a complexity over 20, without a reason | 21 | 0 |
+| Functions over 100 lines, without a reason | 5 | 0 |
+| Test coverage of the program | 63.4 % (tests alone) | 86.5 % (tests, and the GUI scripts of CI) |
+| Critical packages with 90 % coverage by their own tests | 14 of 18 | 18 of 18 |
+| `format/container` / `setwriter` / `archive` / `workflow/backup` | 85.9 / 85.2 / 87.5 / 89.6 % | 96.3 / 95.5 / 93.8 / 96.6 % |
+
+## D.3 Constraints
+
+The standing constraints of SPEC-refactoring section 2, and two for this measurement: no limit is raised and no exception is added to reach a level, and a function is split only where its parts have a name of their own.
+
+## D.4 Structure
+
+**RF-199 (P2) Long functions are split by what they do.** Evidence: the 23 functions the report named; the longest, the window's message loop `app.message`, had 121 lines and a complexity of 40.
+Change: each part got the name of its job, for example the checks of a manifest entry by its type, a folder's plan by the question it answers, a hero by the kind of problem. `config/keys.go` and `gui/app.go` are two files each, by topic.
+Done in `7045c5a` and `c9e4c08`. `Panel.message` in `gui/widget` was split, too; TidySafe and DeskSafe have copies of that package.
+
+**RF-200 (P3) A new password is zeroed where it was read.** Evidence: found while splitting `enrollKeySet`: the password lived until the end of the enrollment, although each key slot holds its own copy.
+Change: `newSlots` zeroes it when the slots are made.
+Done in `7045c5a`.
+
+## D.5 Tests
+
+**RF-201 (P2) The packages that write backups have tests for their failures.** Evidence: coverage under 90 % in four critical packages, and in `setwriter` the tests noticed only 51 % of the deliberate bugs.
+Change: tests for a source that can't be read, a full disk, a name that is taken, a stream that breaks off, a set that is gone, keys that can't be created, a cancelled cleanup, and a differential from its base to its counters. They found no defect in the program.
+Done in `4443ece`.
+
+**RF-202 (P2) The GUI scripts count for the coverage.** Evidence: `internal/gui` had 4.7 %, because the tests that drive the real window were not counted.
+Change: CI builds the program for the smoke test with coverage and keeps the result as `gui-coverage`. For this the scripts close the window instead of ending the process; that also tests closing it.
+Done in `dacaa3e`.
+
+## D.6 Tooling and documentation
+
+**RF-203 (P3) Higher coverage floors** for the four packages of RF-201 (SPEC-ci 6.2). SPEC-quality section 7 says how the window's coverage gets into the measurement. Done with this part.
+
+## D.7 Not part of this round
+
+Level 3: the deliberate bugs, the failure tests for a missing drive, and a full review.
+
+## D.8 Carried over
+
+Nothing. The next round's IDs go on from RF-204.
+
 # Done when
 
 - Every SF item is done, dropped with a reason, or moved to the next plan, and no "(not built yet: SF-n)" in the specs names an item that is done.
-- Both refactoring rounds are closed (SPEC-refactoring 8).
+- All refactoring rounds are closed (SPEC-refactoring 8).
 - The owner tests of A.4 have passed.
 - The release is out. Then the next plan replaces this content.

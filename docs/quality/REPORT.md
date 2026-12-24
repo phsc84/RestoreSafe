@@ -2,7 +2,7 @@
 
 Written by `go run ./tools/quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
 
-**Level 1 (Clean).** The goal is level 3. Measured 2026-12-24 at `f84f00b`.
+**Level 1 (Clean).** The goal is level 3. Measured 2026-12-24 at `4443ece`.
 
 ## Conditions
 
@@ -15,12 +15,12 @@ Written by `go run ./tools/quality` from the files beside it; do not edit it. [S
 | 1 | Findings of deadcode | 0 | 0 | met |
 | 1 | Findings of tests | 0 | 0 | met |
 | 1 | Checks run before every merge | yes | CI (`static`, `test`) on every push, required for `main` | met |
-| 2 | Functions with a complexity over 20 | 0 without a reason | 21, and 1 with a reason | **open** |
-| 2 | Functions over 100 lines | 0 without a reason | 5, and 1 with a reason | **open** |
+| 2 | Functions with a complexity over 20 | 0 without a reason | 1, and 1 with a reason | **open** |
+| 2 | Functions over 100 lines | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Files over 500 lines | 0 without a reason | 0, and 1 with a reason | met |
-| 2 | Test coverage of the program | 75 % | 63.4 % | **open** |
-| 2 | Critical packages with 90 % coverage | all | 14 of 18 | **open** |
-| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 78.1 % | **open** |
+| 2 | Test coverage of the program | 75 % | 86.5 % | met |
+| 2 | Critical packages with 90 % coverage | all | 18 of 18 | met |
+| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 78.1 %, 6 packages missing or out of date | **unknown** |
 | 3 | Failures with a test, for each operation that changes files | all | 10 of 16 | **open** |
 | 3 | Serious defects in the last full review | 0 | 4 (2026-12-22) | **open** |
 | 4 | Full reviews in a row without a serious defect | 2 | 0 | **open** |
@@ -37,16 +37,16 @@ Only a package's own tests count. A mutant is a deliberate bug.
 | `internal/security/cryptox` | 94.3 % | 87 % | 60 of 107 |
 | `internal/security/recovery` | 98.5 % | 88 % | 57 of 57 |
 | `internal/security/password` | 100.0 % | 100 % | 60 of 81 |
-| `internal/format/archive` | 87.5 % | 83 % | 60 of 461 |
+| `internal/format/archive` | 93.8 % | 83 %, out of date | 60 of 461 |
 | `internal/format/catalog` | 94.1 % | 77 % | 60 of 105 |
-| `internal/format/container` | 85.9 % | 70 % | 60 of 361 |
-| `internal/format/manifest` | 92.8 % | 83 % | 60 of 209 |
+| `internal/format/container` | 96.3 % | 70 %, out of date | 60 of 361 |
+| `internal/format/manifest` | 93.0 % | 83 %, out of date | 60 of 209 |
 | `internal/format/naming` | 92.6 % | 82 % | 34 of 34 |
-| `internal/format/setwriter` | 85.2 % | 51 % | 55 of 55 |
-| `internal/workflow/backup` | 89.6 % | 77 % | 60 of 469 |
+| `internal/format/setwriter` | 95.5 % | 51 %, out of date | 55 of 55 |
+| `internal/workflow/backup` | 96.6 % | 77 %, out of date | 60 of 469 |
 | `internal/workflow/deletion` | 92.4 % | 75 % | 36 of 36 |
 | `internal/workflow/job` | 92.5 % | 75 % | 60 of 173 |
-| `internal/workflow/plan` | 94.7 % | 80 % | 60 of 221 |
+| `internal/workflow/plan` | 94.7 % | 80 %, out of date | 60 of 221 |
 | `internal/workflow/restore` | 94.4 % | 73 % | 60 of 132 |
 | `internal/workflow/restorepoint` | 91.5 % | 77 % | 60 of 76 |
 | `internal/workflow/unlock` | 91.5 % | 72 % | 60 of 95 |
@@ -54,36 +54,11 @@ Only a package's own tests count. A mutant is a deliberate bug.
 
 ## Above a size limit, without a reason
 
-Measured: 232 files, 1689 functions.
+Measured: 234 files, 1746 functions.
 
 | Where | Value |
 |---|---|
-| `internal/gui/app.go app.message` | 40 complexity |
-| `internal/format/manifest/manifest.go validateEntry` | 39 complexity |
-| `internal/gui/view/result.go finished` | 34 complexity |
-| `internal/gui/view/restorepage.go groupsOf` | 33 complexity |
-| `tools/ci/check/events.go ReadTest` | 29 complexity |
-| `internal/gui/shell.go app.do` | 28 complexity |
-| `internal/workflow/health/problems.go problems` | 28 complexity |
-| `internal/gui/view/restore.go RestoreViewOf` | 25 complexity |
-| `internal/gui/view/result.go ResultCardOf` | 25 complexity |
-| `internal/testutil/scenario/scenario.go Build` | 25 complexity |
-| `internal/workflow/plan/retention.go retentionCandidates` | 25 complexity |
-| `internal/config/keys.go updated` | 24 complexity |
-| `internal/gui/widget/panel.go Panel.message` | 24 complexity |
-| `internal/workflow/plan/folders.go planFolder` | 23 complexity |
-| `internal/gui/view/createhero.go problemHero` | 22 complexity |
-| `internal/gui/view/run.go RunFolders` | 22 complexity |
-| `internal/config/keys.go retiredLines` | 21 complexity |
-| `internal/gui/restorepage_list.go restorePage.fillList` | 21 complexity |
-| `internal/gui/view/run.go ProgressCardOf` | 21 complexity |
-| `internal/workflow/backup/keys.go enrollKeySet` | 21 complexity |
-| `tools/visualdiff/compare/textdiff.go UnifiedDiff` | 21 complexity |
-| `internal/gui/app.go app.message` | 121 lines |
-| `internal/testutil/scenario/scenario.go Build` | 115 lines |
-| `internal/gui/view/settings.go SettingsOf` | 111 lines |
-| `internal/format/setwriter/write.go Write` | 108 lines |
-| `internal/gui/view/restorepage.go groupsOf` | 105 lines |
+| `internal/gui/shell.go app.do` | 23 complexity |
 
 ## Failure tests
 

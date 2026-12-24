@@ -3,6 +3,7 @@
   "targets": ["windows/amd64"],
   "tools": {"staticcheck": "go tool", "govulncheck": "go tool", "deadcode": "go tool"},
   "skip": [],
+  "profiles": ["gui"],
   "support": ["tools", "internal/architecture", "internal/e2e", "internal/testutil", "internal/workflow/interact/interacttest"],
   "critical": [
     "internal/fsx",

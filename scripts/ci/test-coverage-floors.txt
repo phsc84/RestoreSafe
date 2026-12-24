@@ -11,11 +11,11 @@ internal/format/naming           92
 internal/workflow/plan           93
 internal/workflow/health         95
 internal/problem                 100
-internal/format/archive          85
+internal/format/archive          92
 internal/format/catalog          94
-internal/format/container        85
-internal/format/setwriter        85
-internal/workflow/backup         86
+internal/format/container        95
+internal/format/setwriter        94
+internal/workflow/backup         94
 internal/workflow/restore        90
 internal/workflow/verify         93
 internal/workflow/deletion       90

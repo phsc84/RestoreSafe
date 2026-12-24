@@ -179,7 +179,7 @@ A failure without a saved input (the fuzzer reports that its process hung or ran
 - `Check-Interactions.ps1`: on those backups, **Full backup instead** and **Back to plan**, Cancel in the plan, a wrong password and then the right one, a return to the window after a valid and after an invalid change of `config.yaml`, **Back up now…** after both while the window stays in front, and a backup moved away and back while the window is in the background (checklist rows BP-4, BP-6, CR-1, ST-2, OV-8).
 - `Check-States.ps1`: makes each condition of GUI spec 3.5 and 11.8 (backup missing, directory unreachable, damaged set, ...), starts RestoreSafe, and compares the title and primary action of the Create backup page with the expected ones.
 
-It fails when a step of the smoke test or a check of the interactions fails, or a condition shows the wrong title or action. On failure it uploads the screenshots as the `gui-screenshots` artifact: `shots\` with one screenshot per smoke test step (and `desktop.png` when the window did not show), `states\` with one per condition.
+It fails when a step of the smoke test or a check of the interactions fails, or a condition shows the wrong title or action. On failure it uploads the screenshots as the `gui-screenshots` artifact: `shots\` with one screenshot per smoke test step (and `desktop.png` when the window did not show), `states\` with one per condition. The program is built with coverage; what the scripts reached is the artifact `gui-coverage`, which the quality measurement reads (SPEC-quality section 7).
 
 **Locally**, with hands off mouse and keyboard while it runs (the runner waits 5 seconds first, so you can cancel with Ctrl+C):
 
