@@ -6,6 +6,8 @@
 #
 # .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke [-Binary C:\...\RestoreSafe.exe] [-ShotNames stable]
 #
+# The binary it builds counts the coverage of the window (internal\gui, cmd)
+# and leaves it in $Work\gui.cover, for SPEC-quality section 7.
 # -Binary runs a given binary instead of building one (the visual A/B job runs
 # build A and B through the same scripts, SPEC-test 6);
 # -ShotNames stable names the smoke test's shots by step.
@@ -32,8 +34,10 @@ if ($Binary) {
     # window needs; resource.syso is generated, as by build-release.ps1.
     go tool goversioninfo -64 -o cmd/restoresafe/resource.syso build/versioninfo.json
     if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed" }
-    go build -trimpath -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
+    go build -trimpath -cover "-coverpkg=./internal/gui/...,./cmd/..." -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+    $env:GOCOVERDIR = Join-Path $Work "cover"
+    New-Item -ItemType Directory -Force $env:GOCOVERDIR | Out-Null
   } finally { Pop-Location }
 }
 
@@ -111,4 +115,11 @@ if ($LASTEXITCODE -ne 0) {
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-Interactions failed"; exit 1 }
 & (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states")
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-States failed"; exit 1 }
+if (-not $Binary) {
+  Push-Location $repo
+  try {
+    go tool covdata textfmt "-i=$env:GOCOVERDIR" "-o=$(Join-Path $Work 'gui.cover')"
+    if ($LASTEXITCODE -ne 0) { Write-Host "The coverage can't be read"; exit 1 }
+  } finally { Pop-Location }
+}
 exit 0

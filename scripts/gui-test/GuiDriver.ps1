@@ -139,6 +139,17 @@ function Return-To($main) {
   Start-Sleep -Milliseconds 300
 }
 
+# Close-App closes the main window as a user does (WM_CLOSE) and waits for the
+# end of the program, which then also writes its coverage. A program that
+# doesn't end within 10 s, or shows no window, is stopped.
+function Close-App($p, $main) {
+  if ($main -and -not $p.HasExited) {
+    [U]::PostMessage($main, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    $p.WaitForExit(10000) | Out-Null
+  }
+  Stop-Process $p -Force -ErrorAction SilentlyContinue
+}
+
 # Click posts BM_CLICK, so it also works when the click opens a modal dialog.
 function Click($button) { [U]::PostMessage($button, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
 

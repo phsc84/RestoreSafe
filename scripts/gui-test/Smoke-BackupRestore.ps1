@@ -105,7 +105,7 @@ try {
   "FAILED: $_"
   $failed = $true
 } finally {
-  Stop-Process $p -Force -ErrorAction SilentlyContinue
+  Close-App $p $main
 }
 
 # Compare the restored folder with its source.

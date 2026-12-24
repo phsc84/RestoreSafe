@@ -88,6 +88,12 @@ jobs:
       # two backups, a restore and a verification, then every status of the
       # Create backup page is checked.
       - run: go run ./tools/ci -out "${{ runner.temp }}/ci" gui
+      # The coverage of the window, for the quality measurement
+      # (docs/SPEC-quality.md section 7).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gui-coverage
+          path: ${{ runner.temp }}/ci/gui/work/gui.cover
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

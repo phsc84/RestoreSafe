@@ -41,6 +41,7 @@ foreach ($condition in $expected.Keys) {
   if ($Only -and ($Only -split ",") -notcontains $condition) { continue }
   $dir = Join-Path $Out $condition
   $cfg = & "$PSScriptRoot\New-TestCondition.ps1" -Config $Config -Condition $condition -Out $dir
+  $main = $null
   $p = Start-Process $Exe -ArgumentList "-config=`"$cfg`"" -PassThru
   try {
     $main = Wait-Until { Find-Window $p.Id "RestoreSafeMainWindow" } 20 "RestoreSafe window"
@@ -57,7 +58,7 @@ foreach ($condition in $expected.Keys) {
     "FAIL  {0,-21} {1}" -f $condition, $_
     $failed++
   } finally {
-    Stop-Process $p -Force -ErrorAction SilentlyContinue
+    Close-App $p $main
   }
 }
 if ($failed) { "$failed condition(s) failed"; exit 1 }

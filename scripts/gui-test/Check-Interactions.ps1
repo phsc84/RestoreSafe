@@ -245,7 +245,7 @@ try {
     }
   } catch { "      (no diagnostics: $_)" }
 } finally {
-  Stop-Process $p -Force -ErrorAction SilentlyContinue
+  Close-App $p $main
   [IO.File]::WriteAllBytes($Config, $originalBytes)
 }
 
