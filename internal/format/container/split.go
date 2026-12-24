@@ -137,10 +137,8 @@ func (s *Writer) closeCurrent() error {
 	}
 
 	// Flush part data to disk before closing so a completed backup survives a
-	// power loss. Only the file contents are synced: on NTFS (the supported
-	// platform) directory-entry metadata is journaled in $LogFile and recovered
-	// on crash, and Windows offers no portable directory fsync, so there is no
-	// separate parent-directory sync to perform here.
+	// power loss. The names follow once the parts have their final ones
+	// (fsx.Flusher.Renamed).
 	path := s.current.Name()
 	var syncErr error
 	if s.syncOnClose {
