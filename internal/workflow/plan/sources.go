@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
@@ -59,7 +60,29 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 	markIdenticalSourceDuplicates(result, final)
 	noteOverlaps(result, final, backupDir)
 	assignSourceBackupNames(result)
+	checkBackupNames(result)
 	return result
+}
+
+// maxNameLength is how long Windows lets a file name be, in UTF-16 units.
+const maxNameLength = 255
+
+// checkBackupNames refuses the sources whose backup would fail only after
+// the password was entered (2.4.0 SF-60): a restore couldn't create a folder
+// of its name, or the names of its files would be too long.
+func checkBackupNames(sources []Source) {
+	for i := range sources {
+		s := &sources[i]
+		if s.Err != nil || s.Skip {
+			continue
+		}
+		longest := naming.PartFileName("", naming.BackupEntry{DirectoryName: s.BackupName, ChainID: "ABC123", Date: "2026-01-31", DiffNumber: 1}, 1) + naming.TempSuffix
+		if naming.ValidateBackupEntryName(s.BackupName) != nil {
+			s.Err = problem.Errorf("Windows reserves the folder name %q for a device or changes it, so it can't be restored.", s.BackupName).WithRemedy("Rename the folder.")
+		} else if n := len(utf16.Encode([]rune(longest))); n > maxNameLength {
+			s.Err = problem.Errorf("The names of its backup files would have %d characters; Windows allows %d.", n, maxNameLength).WithRemedy("Give the folder a shorter name. If another source has the same name, the folders it lies in count, too.")
+		}
+	}
 }
 
 // checkSourceName refuses a source whose folder has no name a backup could
