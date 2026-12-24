@@ -146,7 +146,7 @@ Nothing. The next round's IDs go on from RF-184.
 
 | | |
 |---|---|
-| Status | Done 2026-12-24, except for the race detector, which runs in CI after the push |
+| Status | Done 2026-12-24 |
 | Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
 | Baseline | `b85e67a`, the result of Part B |
 | Scope | All production code. Not touched: the backup format, the texts, the order of questions, the log. |
@@ -159,11 +159,11 @@ Nothing. The next round's IDs go on from RF-184.
 
 | Measure | Part B, result (this round's start) | This round, result |
 |---|---|---|
-| Tracked files / Go lines | 482 / 63,046 (production 37,441); over 500 lines only `gui/view/strings.go` 737 | 482 / 62,319 (production 36,965); over 500 lines only `strings.go` 733; next `gui/app.go` 487 |
+| Tracked files / Go lines | 482 / 63,046 (production 37,441); over 500 lines only `gui/view/strings.go` 737 | 483 / 62,418 (production 36,965); over 500 lines only `strings.go` 733; next `gui/app.go` 487 |
 | Go toolchain, dependencies | go 1.27.5; all current | the same |
 | Static analysis, dead code, vulnerabilities, markers | nothing reported | nothing reported |
 | Tests and coverage | pass, 61.2 %, every package at its floor | pass, 61.0 % (covered code went, too), every package at its floor |
-| Race, fuzzing | 14 fuzz targets pass; race runs in CI | 14 fuzz targets pass (`FuzzParseChallengeJSON` is now `FuzzChallengeData`); race open: CI runs it after the push |
+| Race, fuzzing | 14 fuzz targets pass; race runs in CI | 14 fuzz targets pass (`FuzzParseChallengeJSON` is now `FuzzChallengeData`); race passes in CI |
 | Throughput, SSD (backup / restore) | alternating with the result: best median 328.2 / 191.9 MiB/s | best median 329.7 / 188.0 MiB/s |
 
 **Throughput.** Three alternations with this round's start first gave a backup up to 10 % slower than the start; three more with the result first gave the same speed (322.9 and 323.0 MiB/s in the quietest). The order made the difference, not the code: alternate in both orders.
