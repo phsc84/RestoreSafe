@@ -182,7 +182,7 @@ The format does not change: the slot's `kdf` object already carries `time`, `mem
 
 ## 6. Measurements
 
-Measured 2026-10-24 with a small benchmark program (`argon2.IDKey` as RestoreSafe calls it, 32-byte key, median of 3 derivations; Go 1.27.2). Development PC: a six-year-old entry-level AMD Ryzen, 8 logical CPUs, 16 GB RAM (13.9 GiB usable). It is also the weakest machine that must restore (4.1), so there is no separate row for one.
+Measured 2026-10-24 with [tools/kdfbench](../tools/kdfbench/README.md) (`argon2.IDKey` as RestoreSafe calls it, 32-byte key, median of 3 derivations; Go 1.27.2). Development PC: a six-year-old entry-level AMD Ryzen, 8 logical CPUs, 16 GB RAM (13.9 GiB usable). It is also the weakest machine that must restore (4.1), so there is no separate row for one.
 
 Memory figures of the development PC on 2026-10-25 with everyday programs open (`Win32_PhysicalMemory`, `Win32_OperatingSystem`): 16 GiB installed, 13.9 GiB visible to Windows (the rest is reserved for the integrated graphics), 3.8 GiB physical memory available, 3.5 GiB commit available. The available commit is below the default of 4 GiB, so 4.4 step 3 probes instead of comparing. In this state, with the system-managed page file (`AutomaticManagedPagefile` true), a derivation with the default (4 GiB / 2 / 4) succeeded in 6.77 s with 3.4 GiB available, and Windows grew `C:\pagefile.sys` from 6,912 to 7,594 MiB (in use: 931 to 1,533 MiB) to provide the memory: the derivation gets more than `ullAvailPageFile` reports.
 
