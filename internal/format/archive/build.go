@@ -180,25 +180,25 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 		return b.unlisted(path, rel, d, err)
 	}
 	if isExcluded(path, b.excludes) {
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
-	if b.opts.Exclude.Match(rel, isWalkedDir(path, d)) {
+	if b.opts.Exclude.Match(rel, isWalkedDir(d)) {
 		b.stats.Excluded++
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 	// Before anything opens it: Windows would strip a trailing dot or open a
 	// device. A restore couldn't create it under its name either, so it is
 	// left out like a link, with its subtree (core spec 5.2.1).
 	if manifest.CheckWindowsName(rel) != nil {
 		b.leaveOut(rel, badNameWords, &b.stats.BadNames)
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 
 	info, err := d.Info()
 	if err != nil {
 		return b.unstatable(path, rel, d, err)
 	}
-	kind, err := classify(path, info)
+	kind, err := kindAt(path, d, info)
 	if err != nil {
 		return b.unstatable(path, rel, d, err)
 	}
@@ -216,7 +216,7 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	}
 	if b.sameButForCase(rel) {
 		b.leaveOut(rel, sameNameWords, &b.stats.BadNames)
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 	if kind == kindDir {
 		return b.addDir(path, rel)
@@ -267,8 +267,12 @@ func (b *tarBuilder) deleted(path string, err error) (bool, error) {
 	if err := b.sourceThere(); err != nil {
 		return false, err
 	}
-	if _, err := os.Lstat(path); err == nil {
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		return false, nil
+	}
+	// Again: a share that comes and goes may have been away just now.
+	if err := b.sourceThere(); err != nil {
+		return false, err
 	}
 	b.stats.Vanished++
 	return true, nil
@@ -289,7 +293,7 @@ func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error 
 	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
 		return goneErr
 	} else if deleted {
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 	if !b.opts.SkipUnreadable {
 		return newUnreadable(path, err, false)
@@ -300,7 +304,7 @@ func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error 
 		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err)})
 	}
 	b.skip(rel, err)
-	return skipDirOrNil(path, d)
+	return skipDirOrNil(d)
 }
 
 // unstatable handles an entry whose information cannot be read.
@@ -308,7 +312,7 @@ func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) erro
 	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
 		return goneErr
 	} else if deleted {
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 	if !b.opts.SkipUnreadable {
 		return newUnreadable(path, err, false)

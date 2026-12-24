@@ -411,3 +411,17 @@ func TestSourceReaderKeepsReadErrorsOnly(t *testing.T) {
 		t.Errorf("the end: got %v, kept %v", err, s.err)
 	}
 }
+
+// "Doesn't exist" isn't enough for a deletion when Windows answers something
+// else a moment later, as for a share that comes and goes (SF-41).
+func TestDeletedNeedsTheSameAnswerTwice(t *testing.T) {
+	t.Parallel()
+
+	b := newWalk(t, BuildOptions{})
+	if deleted, err := b.deleted(filepath.Join(b.srcDir, "no\x00answer"), fs.ErrNotExist); deleted || err != nil || b.stats.Vanished != 0 {
+		t.Errorf("no answer: %v, %v, %+v", deleted, err, b.stats)
+	}
+	if deleted, err := b.deleted(filepath.Join(b.srcDir, "gone"), fs.ErrNotExist); !deleted || err != nil || b.stats.Vanished != 1 {
+		t.Errorf("gone: %v, %v, %+v", deleted, err, b.stats)
+	}
+}

@@ -55,18 +55,18 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 		if relErr != nil {
 			return nil
 		}
-		if isExcluded(path, excludes) || opts.Exclude.Match(filepath.ToSlash(rel), isWalkedDir(path, d)) {
-			return skipDirOrNil(path, d)
+		if isExcluded(path, excludes) || opts.Exclude.Match(filepath.ToSlash(rel), isWalkedDir(d)) {
+			return skipDirOrNil(d)
 		}
 		if manifest.CheckWindowsName(filepath.ToSlash(rel)) != nil {
 			m.BadNames++
-			return skipDirOrNil(path, d)
+			return skipDirOrNil(d)
 		}
 		info, err := d.Info()
 		if err != nil {
 			return nil
 		}
-		kind, err := classify(path, info)
+		kind, err := kindAt(path, d, info)
 		switch {
 		case err != nil || kind == kindDir:
 			return nil

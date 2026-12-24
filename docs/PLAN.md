@@ -53,6 +53,7 @@ Next free IDs: SF-40, RF-207.
 | SF-38 | Low | The attributes of a restored file with a path over 260 characters couldn't be set (a warning for each). Found by RF-205. | They are set. | Done |
 | SF-39 | Low | Retention deleted the log of a differential whose header can't be read, and took an incomplete set for old when the time of its parts couldn't be read. Found by RF-205. | Both are kept (core 9). | Done |
 | SF-40 | High, wrong result | A restore gave its folder the final name, which stands for complete, while Windows still had content only in memory. A power cut then left files that were empty or full of zeros there, and nothing said so. Found by RF-206. | The files are flushed first (core 7.7). | Done |
+| SF-41 | Low, not seen | A file on a share that comes and goes could count as deleted although Windows gave another reason. A folder with a reparse point of a kind that Windows doesn't disguise could be backed up empty when its tag couldn't be read for a moment. Found by RF-206. | Both count as unreadable (core 6.5). | Done |
 
 ## A.3 Behaviour to know
 

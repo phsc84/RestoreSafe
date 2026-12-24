@@ -117,24 +117,49 @@ func classify(path string, info fs.FileInfo) (entryKind, error) {
 	return kindOf(attrs, tag, info.Mode().IsRegular()), nil
 }
 
-// isWalkedDir reports whether the walk descends into d: a directory, also
-// one whose reparse point holds data, which fs reports as irregular.
-func isWalkedDir(path string, d fs.DirEntry) bool {
-	if d == nil {
-		return false
-	}
-	if d.IsDir() {
-		return true
-	}
-	if d.Type()&fs.ModeIrregular == 0 {
-		return false
+// irregular is an entry with a reparse point that fs reports as irregular,
+// classified once. Otherwise a tag that can't be read for a moment could
+// make the walk record a folder but not descend into it, and the backup
+// would lack its files without a word.
+type irregular struct {
+	fs.DirEntry
+	kind entryKind
+	err  error
+}
+
+// classified returns d as the walk passes it on: an irregular entry with its
+// kind.
+func classified(path string, d fs.DirEntry) fs.DirEntry {
+	if d.IsDir() || d.Type()&fs.ModeIrregular == 0 {
+		return d
 	}
 	info, err := d.Info()
 	if err != nil {
+		return irregular{d, kindOther, err}
+	}
+	kind, err := classifyFn(path, info)
+	return irregular{d, kind, err}
+}
+
+// classifyFn is classify; tests replace it.
+var classifyFn = classify
+
+// kindAt is the kind of the entry d of the walk.
+func kindAt(path string, d fs.DirEntry, info fs.FileInfo) (entryKind, error) {
+	if i, ok := d.(irregular); ok {
+		return i.kind, i.err
+	}
+	return classifyFn(path, info)
+}
+
+// isWalkedDir reports whether the walk descends into d: a directory, also
+// one whose reparse point holds data, which fs reports as irregular.
+func isWalkedDir(d fs.DirEntry) bool {
+	if d == nil {
 		return false
 	}
-	kind, err := classify(path, info)
-	return err == nil && kind == kindDir
+	i, ok := d.(irregular)
+	return d.IsDir() || (ok && i.err == nil && i.kind == kindDir)
 }
 
 // walk is filepath.WalkDir, except that it also descends into a directory
@@ -154,7 +179,8 @@ func walk(root string, fn fs.WalkDirFunc) error {
 }
 
 func walkDir(path string, d fs.DirEntry, fn fs.WalkDirFunc) error {
-	dir := isWalkedDir(path, d)
+	d = classified(path, d)
+	dir := isWalkedDir(d)
 	if err := fn(path, d, nil); err != nil || !dir {
 		if err == filepath.SkipDir && dir {
 			err = nil // the directory is skipped
@@ -185,8 +211,8 @@ func walkDir(path string, d fs.DirEntry, fn fs.WalkDirFunc) error {
 // skipDirOrNil returns filepath.SkipDir for an entry the walk would descend
 // into, so that it doesn't; nil for any other entry, for which SkipDir
 // would skip the rest of its directory.
-func skipDirOrNil(path string, d fs.DirEntry) error {
-	if isWalkedDir(path, d) {
+func skipDirOrNil(d fs.DirEntry) error {
+	if isWalkedDir(d) {
 		return filepath.SkipDir
 	}
 	return nil
