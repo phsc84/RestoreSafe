@@ -2,8 +2,8 @@
 package drive
 
 import (
+	"errors"
 	"os"
-	"runtime"
 	"sync"
 	"testing"
 
@@ -18,9 +18,11 @@ import (
 func Map(t testing.TB, dir string) (root string, unplug func()) {
 	t.Helper()
 	target := utf16(t, dir)
-	defer lockLetters(t)()
 	for letter := 'Z'; letter >= 'D'; letter-- {
 		root := string(letter) + `:\`
+		if !reserve(t, letter) {
+			continue
+		}
 		if _, err := os.Stat(root); err == nil || mapped(letter) {
 			continue
 		}
@@ -41,23 +43,23 @@ func Map(t testing.TB, dir string) (root string, unplug func()) {
 	return "", nil
 }
 
-// lockLetters keeps the tests of other packages, which run at the same time,
-// from taking the same letter.
-func lockLetters(t testing.TB) (unlock func()) {
+// reserve takes a letter for this test until it ends, also after the drive is
+// pulled out: another test that got the letter then would put its own folder
+// there, and the code under test would go on in it. The tests of other
+// packages run at the same time, so a name of Windows stands for the letter:
+// it exists as long as the test that made it.
+func reserve(t testing.TB, letter rune) bool {
 	t.Helper()
-	runtime.LockOSThread() // a mutex belongs to a thread
-	h, err := windows.CreateMutex(nil, false, utf16(t, "RestoreSafeTestDrives"))
+	h, err := windows.CreateMutex(nil, false, utf16(t, "TestDrive-"+string(letter)))
 	if h == 0 {
 		t.Fatal(err)
 	}
-	if _, err := windows.WaitForSingleObject(h, windows.INFINITE); err != nil {
-		t.Fatal(err)
+	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		windows.CloseHandle(h) //nolint:errcheck
+		return false
 	}
-	return func() {
-		windows.ReleaseMutex(h) //nolint:errcheck
-		windows.CloseHandle(h)  //nolint:errcheck
-		runtime.UnlockOSThread()
-	}
+	t.Cleanup(func() { windows.CloseHandle(h) }) //nolint:errcheck
+	return true
 }
 
 // mapped reports whether Windows knows the drive letter, also one whose
