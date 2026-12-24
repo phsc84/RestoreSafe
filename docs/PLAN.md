@@ -17,11 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-204 | Tests for a missing drive and for a crash while deleting (E.4) | Developer | open |
-| RF-205 | Full review of all critical packages (E.5) | Developer | open |
-| — | Release 2.4.0, after the two | Developer, with the owner's OK | open |
+| RF-206 | Second full review of all critical packages (E.5) | Developer | open |
+| — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-35, RF-206.
+Next free IDs: SF-40, RF-207.
 
 # Part A: Fixes and gaps
 
@@ -48,6 +47,11 @@ Next free IDs: SF-35, RF-206.
 | SF-32 | Security | Only the length of a new password was checked, so `aaaaaaaaaaaa` passed. | Passwords that are easy to guess are refused, and a new password can be tried again without a limit ([SPEC-password.md](SPEC-password.md)). | Done |
 | SF-33 | Medium | The preflight added 5 % for overhead, far too little for many tiny files, so SF-27 stopped such a backup only late. Its check also counted excluded files, and walked every source a second time. | 2 KiB per file on top; it uses what was measured for the plan (core 4.7). | Done |
 | SF-34 | Docs | Encryption can't keep someone from deleting backups or putting back an older state, and Windows can write keys to the page file or `hiberfil.sys`. | The README recommends a second, offline copy and an encrypted system drive. | Done |
+| SF-35 | High, data loss | When the source drive or share went away during a backup, every file that couldn't be found counted as deleted meanwhile. The backup ended as successful without them, and retention could delete the older backups that had them. Found by RF-205. | The backup of the folder fails (core 6.5). | Done |
+| SF-36 | High, wrong result | When the backup drive went away during a deletion, by hand or by retention, its parts counted as deleted already, and the run reported sets as deleted that are still there. Found by RF-205. | The deletion fails (core 9). | Done |
+| SF-37 | Medium | A crash after the first part of a set was deleted left a set without a header. It counted as unreadable, so every later cleanup deleted nothing, with a warning, until the set was deleted by hand. A part in use left the set half deleted. Found by RF-204. | The last part goes first, after a check that all can be deleted (core 9). | Done |
+| SF-38 | Low | The attributes of a restored file with a path over 260 characters couldn't be set (a warning for each). Found by RF-205. | They are set. | Done |
+| SF-39 | Low | Retention deleted the log of a differential whose header can't be read, and took an incomplete set for old when the time of its parts couldn't be read. Found by RF-205. | Both are kept (core 9). | Done |
 
 ## A.3 Behaviour to know
 
@@ -326,7 +330,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 
 | Measure | This round's start | Result |
 |---|---|---|
-| Failures without a test | 6 | |
+| Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | |
 | Serious defects in the last full review | 4 (2026-12-22, all fixed) | |
 | Level | 2 | |
@@ -337,15 +341,19 @@ The standing constraints of SPEC-refactoring section 2. A failure counts as test
 
 ## E.4 Tests
 
-**RF-204 (P2) Each failure has a test.** Evidence: the report names six: a missing drive while a backup is created, restored, deleted and cleaned up, and a crash while backups are deleted and cleaned up.
+**RF-204 (P2) Each failure has a test.** Done 2026-12-24; it found SF-37. The drive is a letter that the test maps to a folder and takes away again (`internal/testutil/drive`). Evidence: the report names six: a missing drive while a backup is created, restored, deleted and cleaned up, and a crash while backups are deleted and cleaned up.
 Change: a test for each, against the real operation.
 Acceptance: no open cell in the table "Failure tests" of the report.
 
 ## E.5 Review
 
-**RF-205 (P1) Full review of the critical packages.** Evidence: the last one (2026-12-22) found four serious defects.
+**RF-205 (P1) Full review of the critical packages.** Done 2026-12-24: two serious defects (SF-35, SF-36) and three smaller ones (SF-37 to SF-39). Evidence: the last one (2026-12-22) found four serious defects.
 Change: all 18 packages read with the checklist of SPEC-refactoring section 5; each finding becomes an item with a test that fails on the old code.
 Acceptance: the review is entered in `quality/evidence.json` with its count.
+
+**RF-206 (P1) Second full review.** Evidence: RF-205 found two serious defects, and level 3 asks for a review that finds none.
+Change: all 18 packages read again after the fixes, with the drive that goes away, the crash and the misleading "doesn't exist" as questions to each file operation.
+Acceptance: as RF-205.
 
 # Done when
 

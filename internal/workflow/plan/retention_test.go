@@ -2,6 +2,8 @@ package plan
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -160,5 +162,25 @@ func TestRetentionDeletesAChainsFullBackupLast(t *testing.T) {
 	}
 	if want := []string{"DIFF003", "DIFF002", "DIFF001", "FULL"}; !slices.Equal(got, want) {
 		t.Fatalf("deletion order %v, want %v", got, want)
+	}
+}
+
+// TestWrittenBeforeNeedsTheTimeOfEveryPart: a part whose time can't be read
+// may be a new one, so its set is never called old.
+func TestWrittenBeforeNeedsTheTimeOfEveryPart(t *testing.T) {
+	t.Parallel()
+	old := filepath.Join(t.TempDir(), "old.enc")
+	if err := os.WriteFile(old, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	limit := time.Now().Add(time.Hour)
+	if !writtenBefore([]string{old}, limit) {
+		t.Error("an old part")
+	}
+	if writtenBefore([]string{old, old + ".gone"}, limit) {
+		t.Error("a part whose time can't be read")
+	}
+	if writtenBefore([]string{old}, time.Now().Add(-time.Hour)) {
+		t.Error("a new part")
 	}
 }

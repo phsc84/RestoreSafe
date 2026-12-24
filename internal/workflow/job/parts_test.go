@@ -3,28 +3,55 @@ package job
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/phsc84/restoresafe/internal/testutil/drive"
 	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 )
 
-func TestDeletePartsSkipsGoneFilesAndStopsAtALockedOne(t *testing.T) {
+// TestDeletePartsSkipsGoneFilesAndLeavesASetInUseWhole: whichever part
+// another program holds, no other part is deleted.
+func TestDeletePartsSkipsGoneFilesAndLeavesASetInUseWhole(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
 	paths := []string{filepath.Join(dir, "a.enc"), filepath.Join(dir, "gone.enc"), filepath.Join(dir, "b.enc")}
-	for _, p := range []string{paths[0], paths[2]} {
+	there := []string{paths[0], paths[2]}
+	for _, p := range there {
 		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	release := filelock.Hold(t, paths[2])
-	removed, err := DeleteParts(paths)
-	if err == nil || len(removed) != 1 || removed[0] != "a.enc" {
-		t.Fatalf("a locked part: removed %v, err %v", removed, err)
+	for _, held := range there {
+		release := filelock.Hold(t, held)
+		removed, err := DeleteParts(paths)
+		release()
+		if err == nil || len(removed) != 0 {
+			t.Fatalf("%s in use: removed %v, err %v", held, removed, err)
+		}
+		for _, p := range there {
+			if _, err := os.Stat(p); err != nil {
+				t.Fatalf("%s in use: %v", held, err)
+			}
+		}
 	}
-	release()
-	if removed, err := DeleteParts(paths); err != nil || len(removed) != 1 || removed[0] != "b.enc" {
+	if removed, err := DeleteParts(paths); err != nil || !slices.Equal(removed, []string{"b.enc", "a.enc"}) {
 		t.Fatalf("after the lock: removed %v, err %v", removed, err)
+	}
+}
+
+// TestDeletePartsFailsWhenTheDriveIsGone: the parts on a drive that was
+// pulled out aren't deleted (SF-36).
+func TestDeletePartsFailsWhenTheDriveIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.enc"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, unplug := drive.Map(t, dir)
+	unplug()
+	if removed, err := DeleteParts([]string{filepath.Join(root, "a.enc")}); err == nil || len(removed) != 0 {
+		t.Fatalf("removed %v, err %v", removed, err)
 	}
 }

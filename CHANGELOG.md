@@ -15,6 +15,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The README recommends a second, offline copy of your backups, and an encrypted system drive.
 
 ### Fixed
+- When the drive or network share with a folder to back up went away during the backup, RestoreSafe took the files it could no longer find for deleted ones. The backup ended as successful without them, and the cleanup could then delete older backups that still had them. Such a backup now fails, and older backups stay.
+- When the drive with the backups went away while old backups were deleted, by the cleanup or with **Delete…**, RestoreSafe reported them as deleted although they were still there. The deletion now fails and says so.
+- When RestoreSafe ended in the middle of deleting a backup, for example in a power cut, what was left could stop every later cleanup until you deleted it by hand. The next cleanup now removes it. A backup that another program is using is now left whole instead of losing some of its files.
+- Files with a path of more than 260 characters did not get back their attributes, such as hidden or read-only, when they were restored.
+- The cleanup of old backups keeps the log of a differential that can't be read, and never takes an unfinished backup for an old one because it can't read when it was written.
 - A file whose name holds half of a character, such as an emoji that a program cut in two, made the whole backup of its folder impossible to restore or verify. A backup now leaves such a file out with a warning, and backups that already hold one can be restored: the file gets a replacement character in its name.
 - A full backup whose last file was missing for a while, for example while you copied it back, was deleted by the cleanup of old backups, and its differentials could never be restored again. It now stays while a differential needs it.
 - Two folders to back up whose names differ only in case, such as `C:\Data` and `D:\data`, could not both be backed up: the second failed each time and asked you to delete the file of the first. Both now get a name with their path, as folders with equal names do; the next backup of each is a full backup.

@@ -45,6 +45,12 @@
 //	4 GiB or more                                                                      FileBeforeWriting
 //	Destination refuses times or        –                                              archive.TestRestoreGoesOnWhenThe-             –
 //	attributes                                                                         DestinationRefusesTimes
+//	Source drive or share gone          archive.TestBuildTarStopsWhenTheSourceDrive-   –                                             –
+//	                                    IsGone, TestDriveGoneDuringBackup/source
+//	Drive with the backups gone         TestDriveGoneDuringBackup/backup directory,    TestDriveGoneDuringRestore/backup directory   as a part deleted
+//	                                    backup.TestRetentionFailsWhenTheDriveIsGone
+//	Destination drive gone              –                                              TestDriveGoneDuringRestore/destination        –
+//	Crash while deleting                backup.TestRetentionFinishesAfterACrash        –                                             –
 //	Part can't be deleted               backup.TestApplyRetentionPolicyDeletes-        –                                             –
 //	                                    DifferentialsFirstAndStopsAChain (retention)
 //
@@ -72,8 +78,10 @@
 //	Source file locked, vanishing or    –
 //	changing; destination faults
 //	Part can't be deleted               TestRunStopsAtAPartThatCantBeDeleted, job.-
-//	                                    TestDeletePartsSkipsGoneFilesAndStopsAt-
-//	                                    ALockedOne
+//	                                    TestDeletePartsSkipsGoneFilesAndLeavesASet-
+//	                                    InUseWhole
+//	Drive with the backups gone         TestRunFailsWhenTheDriveIsGone
+//	Crash while deleting                TestDeletionGoesOnAfterACrash
 //	Backup directory changed after      TestRunDeletesNothingWhenTheListChanged
 //	the list was confirmed
 //	Lock held by another run            TestRunWaitsForTheExclusiveLock

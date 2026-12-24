@@ -128,7 +128,7 @@ func setAttributes(path string, attrs uint32) error {
 	if attrs == 0 {
 		return nil
 	}
-	p, err := windows.UTF16PtrFromString(path)
+	p, err := windows.UTF16PtrFromString(extendedPath(path))
 	if err != nil {
 		return err
 	}

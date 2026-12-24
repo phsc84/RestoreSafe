@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -253,11 +254,41 @@ func (b *tarBuilder) leaveOut(rel, words string, count *int) {
 	}
 }
 
+// deleted reports whether err, from opening or listing the entry at path,
+// means that the entry was deleted since the walk listed its folder, and
+// counts it. The files of a drive that was pulled out, or of a network share
+// that is gone, "don't exist" either, and leaving them out would pass for a
+// complete backup: then deleted returns the error that ends it. An entry that
+// is there again was only out of reach for a moment; it counts as unreadable.
+func (b *tarBuilder) deleted(path string, err error) (bool, error) {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err := b.sourceThere(); err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return false, nil
+	}
+	b.stats.Vanished++
+	return true, nil
+}
+
+// sourceThere returns an error when the source directory can't be reached any
+// more.
+func (b *tarBuilder) sourceThere() error {
+	if _, err := os.Stat(b.srcDir); err != nil {
+		return sourceGone(b.opts.SourceDir, err)
+	}
+	return nil
+}
+
 // unlisted handles an entry the walk reports with err: one that vanished, or
 // a directory it cannot list.
 func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		b.stats.Vanished++
+	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+		return goneErr
+	} else if deleted {
 		return skipDirOrNil(path, d)
 	}
 	if !b.opts.SkipUnreadable {
@@ -274,8 +305,9 @@ func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error 
 
 // unstatable handles an entry whose information cannot be read.
 func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		b.stats.Vanished++
+	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+		return goneErr
+	} else if deleted {
 		return skipDirOrNil(path, d)
 	}
 	if !b.opts.SkipUnreadable {
@@ -294,9 +326,9 @@ func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) erro
 func (b *tarBuilder) addDir(path, rel string) error {
 	meta, err := statBasic(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			// Deleted since the walk listed it, like a file that vanishes.
-			b.stats.Vanished++
+		if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+			return goneErr
+		} else if deleted {
 			return filepath.SkipDir
 		}
 		if !b.opts.SkipUnreadable {
@@ -324,9 +356,13 @@ func (b *tarBuilder) addFile(path, rel string, size int64) error {
 	entry, err := b.writeFile(path, rel)
 	var unreadable *unreadableError
 	if errors.As(err, &unreadable) {
-		if errors.Is(unreadable.err, fs.ErrNotExist) && !unreadable.headerWritten {
-			b.stats.Vanished++
-			return nil
+		if !unreadable.headerWritten {
+			if deleted, goneErr := b.deleted(path, unreadable.err); goneErr != nil || deleted {
+				return goneErr
+			}
+		}
+		if err := b.sourceThere(); err != nil {
+			return err
 		}
 		if !b.opts.SkipUnreadable {
 			return err

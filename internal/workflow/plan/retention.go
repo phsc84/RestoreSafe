@@ -198,7 +198,7 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 		if ch := s.chains[info.Entry.ChainID]; !info.Entry.IsDiff() && ch != nil {
 			continue
 		}
-		if !removedChains[info.Entry.ChainID] && !s.newestComplete.IsZero() && newestPartModTime(info.Parts).Before(s.newestComplete) {
+		if !removedChains[info.Entry.ChainID] && !s.newestComplete.IsZero() && writtenBefore(info.Parts, s.newestComplete) {
 			out = append(out, info)
 		}
 	}
@@ -239,12 +239,13 @@ func surplusDifferentials(ch *chain, keep int) []catalog.SetInfo {
 	return diffs[keep:]
 }
 
-func newestPartModTime(parts []string) time.Time {
-	var newest time.Time
+// writtenBefore reports whether every part was last written before limit. A
+// part whose time can't be read may be a new one, so the answer is no.
+func writtenBefore(parts []string, limit time.Time) bool {
 	for _, p := range parts {
-		if fi, err := os.Stat(p); err == nil && fi.ModTime().After(newest) {
-			newest = fi.ModTime()
+		if fi, err := os.Stat(p); err != nil || !fi.ModTime().Before(limit) {
+			return false
 		}
 	}
-	return newest
+	return true
 }

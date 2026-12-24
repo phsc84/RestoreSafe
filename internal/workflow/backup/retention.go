@@ -16,6 +16,10 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
+// testHookBeforeRemoval, nil outside tests, runs before the parts of an old
+// set are deleted.
+var testHookBeforeRemoval func(set naming.BackupEntry)
+
 // applyRetentionPolicy deletes the backup sets that plan.Retention selects
 // for the source directories, then the log files no longer needed. Files
 // that do not follow the RestoreSafe 2 naming scheme (including 1.x backups)
@@ -73,6 +77,9 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 			continue
 		}
 		for _, info := range removals[directory] {
+			if testHookBeforeRemoval != nil {
+				testHookBeforeRemoval(info.Entry)
+			}
 			deleted, err := job.DeleteParts(info.Parts)
 			logDeleted(deleted)
 			if err != nil {
@@ -128,7 +135,9 @@ func retentionSummary(retentionKeep, keepDifferentials int) string {
 // deleteOrphanLogFiles removes log files whose backup run no longer has any
 // backup set, returning the base names of the log files it deleted. A log is
 // kept while any remaining set was written by its run (header run ID) or
-// carries its ID as chain ID, and 1.x logs next to 1.x backups are kept.
+// carries its ID as chain ID, and 1.x logs next to 1.x backups are kept. A set
+// whose header can't be read doesn't name its run, so every log of its date
+// is kept.
 func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
@@ -139,10 +148,13 @@ func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	}
 
 	active := make(map[string]bool)
+	unknownRun := make(map[string]bool) // by date
 	for _, info := range infos {
 		active[string(info.Entry.ChainID)] = true
 		if info.Header != nil {
 			active[info.Header.RunID] = true
+		} else {
+			unknownRun[info.Entry.Date] = true
 		}
 	}
 
@@ -165,8 +177,8 @@ func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 		if de.IsDir() {
 			continue
 		}
-		_, runID, isLog := naming.ParseLogFileName(de.Name())
-		if !isLog || active[string(runID)] || legacyLogs[de.Name()] {
+		date, runID, isLog := naming.ParseLogFileName(de.Name())
+		if !isLog || active[string(runID)] || unknownRun[date] || legacyLogs[de.Name()] {
 			continue
 		}
 		if err := os.Remove(filepath.Join(backupDir, de.Name())); err != nil {
