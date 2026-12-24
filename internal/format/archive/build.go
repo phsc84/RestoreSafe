@@ -407,8 +407,9 @@ func (b *tarBuilder) skipFile(rel string, err error, headerWritten bool) {
 
 // unchanged reports whether a file still matches its base entry. Equality
 // (not "newer than") makes the check immune to clock changes; the NTFS change
-// time is updated on every write and attribute change and cannot be reset by
-// ordinary programs, so a tool that restores the last-write time is caught.
+// time is updated on every WriteFile and attribute change and cannot be reset
+// by ordinary programs, so a tool that restores the last-write time is caught;
+// a write through a mapped view changes no time and is missed.
 // FAT and exFAT have no change time (0): there, the creation time and the
 // attributes catch what it would, such as a file that only became hidden or
 // read-only (core spec D6).

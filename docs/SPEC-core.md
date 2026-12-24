@@ -65,7 +65,7 @@ Main topics:
 | D3 | The manifest is embedded in the `.enc` part files (second encrypted section + trailer), not a separate file and not inside the TAR. | Hidden from the user, cannot be lost or overwritten independently. The trailer allows reading the manifest without decrypting the (possibly very large) data section. |
 | D4 | Key sets with slots (like BitLocker/LUKS) instead of deriving the data key directly from the credential. | Enables a recovery code without weakening encryption. YubiKey challenges live in the header; `.challenge` files are removed. |
 | D5 | One key set is reused for all backups in the backup directory until the user creates new keys. | One password entry and at most one YubiKey touch per backup run (1.x: two prompts per run). A differential and its base always share a key set, so restoring a differential needs one unlock. |
-| D6 | Change detection compares size, last-write time, NTFS change time, creation time and attributes for exact equality. | Fast (metadata only). Equality (not "newer than") makes it immune to clock changes. NTFS updates the change time on every write and attribute change, and applications that preserve the modification time (copy tools, archivers) leave it alone, closing the "tool preserved the modification time" gap. It is not tamper-proof: any program with write access can set it (`SetFileInformationByHandle`, `FileBasicInfo`); 13.1 covers that case. |
+| D6 | Change detection compares size, last-write time, NTFS change time, creation time and attributes for exact equality. | Fast (metadata only). Equality (not "newer than") makes it immune to clock changes. NTFS updates the change time on every write (`WriteFile`) and attribute change, and applications that preserve the modification time (copy tools, archivers) leave it alone, closing the "tool preserved the modification time" gap. It is not tamper-proof: any program with write access can set it (`SetFileInformationByHandle`, `FileBasicInfo`). And Windows changes no time when a program writes only through a mapped view of the file (`MapViewOfFile`) and doesn't set the time itself: measured on NTFS, not when the view is flushed or closed, nor a minute later (RF-207). The README names this limit; 13.1 covers both cases. |
 | D7 | Retention operates on chains. | A full is never deleted while a kept differential depends on it. |
 | D8 | Part files are written under temporary names and renamed only after the set is complete. | An interrupted backup never looks like a valid backup set or a usable base. |
 | D9 | Manifest format: JSON Lines, Go standard library only. | Streamable (constant memory to write), strictly typed, debuggable, no new dependency. |
@@ -660,7 +660,7 @@ Removed settings: `io_diagnostics` (2.0; `log_level: "debug"` includes the I/O d
 
 ### 13.1 Content-based change detection
 
-`differential.change_detection: metadata | content`. In `content` mode every source file is hashed and compared against the base's `h`, so changes that leave size and both timestamps untouched (raw disk writes, deliberate timestamp forging) are also detected. Costs one full read of the source per differential. No format change.
+`differential.change_detection: metadata | content`. In `content` mode every source file is hashed and compared against the base's `h`, so changes that leave size and both timestamps untouched (writes through a mapped view, raw disk writes, deliberate timestamp forging) are also detected. Costs one full read of the source per differential. No format change.
 
 ### 13.2 Block-level differentials
 

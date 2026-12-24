@@ -412,6 +412,7 @@ Restore reproduces directory structure, file names, file contents, creation and 
 - **Names Windows can't create are not backed up.** A file or folder named exactly like a device (`CON`, `NUL`, `AUX`, `COM1`; `aux.c` is fine), ending with a dot or a space, or containing `< > " | ? *` or a control character is left out of the backup, named in the log and counted on the result card. Rename it to back it up.
 - **Permissions are not carried over.** Original permission bits, ownership, and Windows ACLs are not restored; restored files get the default permissions of the destination.
 - **Other metadata is not restored:** last-access times, alternate data streams, and EFS encryption or NTFS compression flags.
+- **A few programs change files without a trace.** RestoreSafe finds changed files by their size and times, without reading them all. A program that changes a file only through memory mapping, as some databases do, leaves both as they were unless it sets the time itself: Windows doesn't. A differential then keeps the version of the full backup. If you back up the files of such a program, export its data into the folder, or choose **Full backup instead**, which reads every file.
 - **Changed files are copied whole.** A differential stores every changed file completely, even if only a small part of it changed (e.g. a large mail archive or virtual disk).
 
 If you require symlink or permission fidelity, capture that metadata with a separate tool before backing up.
