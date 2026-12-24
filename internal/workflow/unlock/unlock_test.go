@@ -227,16 +227,13 @@ func TestKeySetsAuthenticatesOncePerKeySet(t *testing.T) {
 	}
 }
 
-func TestPasswordFailurePrefix(t *testing.T) {
+func TestWrongPassword(t *testing.T) {
 	t.Parallel()
-	if got := PasswordFailurePrefix(true, false); got != "Wrong password or YubiKey." {
-		t.Fatalf("unexpected prefix for YubiKey: %q", got)
+	if got := wrongPassword(true); got != "Wrong password or YubiKey." {
+		t.Fatalf("unexpected text for YubiKey: %q", got)
 	}
-	if got := PasswordFailurePrefix(false, false); got != "Wrong password." {
-		t.Fatalf("unexpected prefix without YubiKey: %q", got)
-	}
-	if got := PasswordFailurePrefix(true, true); got != "Wrong YubiKey, or the backup is damaged." {
-		t.Fatalf("unexpected prefix for YubiKey-only: %q", got)
+	if got := wrongPassword(false); got != "Wrong password." {
+		t.Fatalf("unexpected text without YubiKey: %q", got)
 	}
 }
 

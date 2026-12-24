@@ -301,13 +301,6 @@ func TestSourceAliasFromFullPathPutsDriveFirstAndUsesSingleUnderscoreSeparator(t
 	}
 }
 
-func TestAliasFromPartsReturnsFallbackForEmptySlice(t *testing.T) {
-	t.Parallel()
-	if got := aliasFromParts([]string{}); got != "source" {
-		t.Fatalf("expected 'source' for empty parts, got %q", got)
-	}
-}
-
 func TestAssignNamesByGroupSetsCollisionErrorForIdenticalAliases(t *testing.T) {
 	t.Parallel()
 

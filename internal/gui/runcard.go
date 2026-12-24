@@ -350,7 +350,7 @@ func buttonWidth(t *widget.Theme, h win32.HWND) int32 {
 // with a theme of its own.
 func newRunCardWith(a *app, theme *widget.Theme, parent win32.HWND) (*runCard, error) {
 	r := &runCard{theme: theme, acts: actions{}, do: a.do}
-	c, err := newCard(theme, parent, 0, r.acts)
+	c, err := newCard(theme, parent, r.acts)
 	if err != nil {
 		return nil, err
 	}

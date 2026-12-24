@@ -100,7 +100,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 		if !errors.Is(err, cryptox.ErrWrongPassword) {
 			return nil, err
 		}
-		failure = errors.New(PasswordFailurePrefix(yubiSecret != nil, false))
+		failure = errors.New(wrongPassword(yubiSecret != nil))
 		if attempt < maxPasswordAttempts {
 			log.Warn("Wrong password or YubiKey; attempt %d/%d", attempt, maxPasswordAttempts)
 		}
@@ -218,13 +218,10 @@ func deriveYubiKeySecret(u interact.UI, slot container.Slot) ([]byte, error) {
 	return secret, nil
 }
 
-func PasswordFailurePrefix(requiresYubiKey, yubiKeyOnly bool) string {
-	switch {
-	case yubiKeyOnly:
-		return "Wrong YubiKey, or the backup is damaged."
-	case requiresYubiKey:
+// wrongPassword is the error text of a password that doesn't open the keys.
+func wrongPassword(withYubiKey bool) string {
+	if withYubiKey {
 		return "Wrong password or YubiKey."
-	default:
-		return "Wrong password."
 	}
+	return "Wrong password."
 }

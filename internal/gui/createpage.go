@@ -13,7 +13,6 @@ import (
 const (
 	idHeroPrimary = 401 + iota
 	idHeroSecondary
-	idCardLinks // idCardLinks+i is the link of card i
 	idHeroTitle = 409
 )
 
@@ -83,8 +82,8 @@ func newCreatePage(a *app) (*createPage, error) {
 	o.run.decorate = func(c *view.ResultCard) {
 		view.AddProblemHint(c, a.snapshot, a.opts.Config, time.Now(), false)
 	}
-	for i, c := range []**card{&o.folders, &o.storage, &o.keys} {
-		if *c, err = newCard(t, panel.HWND(), uint16(idCardLinks+i), o.acts); err != nil {
+	for _, c := range []**card{&o.folders, &o.storage, &o.keys} {
+		if *c, err = newCard(t, panel.HWND(), o.acts); err != nil {
 			return nil, err
 		}
 		(*c).panel.OnCommand = o.command
@@ -180,7 +179,7 @@ func (o *createPage) fillFolders() {
 	v := o.view.Folders
 	c := o.folders
 	c.reset(contentWidth(t, o.panel.HWND()))
-	c.heading(v.Title, nil)
+	c.heading(v.Title)
 	o.folderTable.set(v.Table(o.runStates()))
 	c.row(o.sizer.rowHeight(), o.folderTable.cell())
 	if v.Note != "" {
@@ -201,7 +200,7 @@ func (o *createPage) fillStorage() {
 	v := o.view.Storage
 	c := o.storage
 	c.reset(contentWidth(t, o.panel.HWND()))
-	c.heading(v.Title, nil)
+	c.heading(v.Title)
 	c.row(cardRowHeight,
 		cell{hwnd: c.panel.PathLabel(v.Path, widget.TextBody, t.Palette.Text), fill: true},
 		cell{hwnd: c.label(v.Used, widget.TextSmall, t.Palette.TextSecondary), px: measure(t, v.Used, widget.TextSmall)})
@@ -244,7 +243,7 @@ func (o *createPage) fillKeys() {
 	if v.Methods == "" && v.YubiKey != "" {
 		c.row(cardHeadingHeight, cell{hwnd: c.label(v.Title, widget.TextStrong, t.Palette.Text), fill: true}, yubi())
 	} else {
-		c.heading(v.Title, nil)
+		c.heading(v.Title)
 	}
 	switch {
 	case v.Methods != "" && v.YubiKey != "":

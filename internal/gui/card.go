@@ -1,7 +1,6 @@
 package gui
 
 import (
-	"github.com/phsc84/restoresafe/internal/gui/view"
 	"github.com/phsc84/restoresafe/internal/gui/widget"
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 )
@@ -9,18 +8,17 @@ import (
 // card is a framed panel whose rows are a stack, rebuilt on every update.
 type card struct {
 	*stack
-	linkID uint16
-	acts   actions
+	acts actions
 }
 
-func newCard(t *widget.Theme, parent win32.HWND, linkID uint16, acts actions) (*card, error) {
+func newCard(t *widget.Theme, parent win32.HWND, acts actions) (*card, error) {
 	p, err := widget.NewPanel(t, parent, 0, widget.PanelStyle{Back: t.Palette.Surface, Outer: t.Palette.Surface, Card: true})
 	if err != nil {
 		return nil, err
 	}
 	st := newStack(t, p, 0)
 	st.spacing = rowGap
-	return &card{stack: st, linkID: linkID, acts: acts}, nil
+	return &card{stack: st, acts: acts}, nil
 }
 
 // tip shows text when the mouse rests on hwnd.
@@ -41,14 +39,9 @@ func (c *card) label(text string, style widget.TextStyle, color widget.Color) wi
 	return c.panel.Label(text, style, color)
 }
 
-// heading adds the card's title and, with link, its link at the right.
-func (c *card) heading(title string, link *view.Button) {
-	cells := []cell{{hwnd: c.label(title, widget.TextStrong, c.t.Palette.Text), fill: true}}
-	if link != nil && link.Text != "" {
-		w, _ := c.t.Fonts.Measure(link.Text, widget.TextSmall)
-		cells = append(cells, cell{hwnd: c.acts.link(c.panel, *link, c.linkID), px: w + c.t.Scale.Px(linkPadding)})
-	}
-	c.row(cardHeadingHeight, cells...)
+// heading adds the card's title.
+func (c *card) heading(title string) {
+	c.row(cardHeadingHeight, cell{hwnd: c.label(title, widget.TextStrong, c.t.Palette.Text), fill: true})
 }
 
 // height returns the height the card needs, in pixels.

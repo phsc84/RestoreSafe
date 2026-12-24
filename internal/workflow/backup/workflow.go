@@ -204,10 +204,10 @@ func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*pla
 }
 
 // set replaces the size of folder i (from 0), once its type or what it read
-// is known.
-func (s stepProgress) set(i int, bytes int64, estimated bool) {
+// is known; it is no estimate then.
+func (s stepProgress) set(i int, bytes int64) {
 	if i < len(s.bytes) {
-		s.bytes[i], s.estimated[i] = bytes, estimated
+		s.bytes[i], s.estimated[i] = bytes, false
 	}
 }
 
@@ -264,7 +264,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		if base == nil {
 			// Also a planned differential whose full backup can't be used: it
 			// reads all files now.
-			step.set(index, o.sizes[directoryName].full, false)
+			step.set(index, o.sizes[directoryName].full)
 		}
 		index++
 		rep := job.Stamp(u, interact.PhaseBackingUp, index, n, step.bytes)
@@ -272,7 +272,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		if err != nil {
 			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}
-		step.set(index-1, stats.Read, false)
+		step.set(index-1, stats.Read)
 		setResult := logging.ResultOK
 		if stats.Skipped+stats.Stale > 0 {
 			warningCount++

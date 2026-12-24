@@ -176,16 +176,13 @@ func assignNamesByGroup(sources []Source, grouped map[string][]int) {
 	}
 }
 
-// fillMissingBackupNames ensures every source has a BackupName set.
-// Skipped sources inherit the name of their non-skipped counterpart; others fall back to base directory name.
+// fillMissingBackupNames names the sources that aren't backed up: a duplicate
+// like the source it repeats, one with an error after its directory.
 func fillMissingBackupNames(sources []Source) {
 	nameByPath := make(map[string]string)
 	for i := range sources {
 		if sources[i].Err != nil || sources[i].Skip {
 			continue
-		}
-		if sources[i].BackupName == "" {
-			sources[i].BackupName = naming.DirectoryBaseName(sources[i].Resolved)
 		}
 		nameByPath[sources[i].normalizedPath] = sources[i].BackupName
 	}
@@ -204,12 +201,9 @@ func fillMissingBackupNames(sources []Source) {
 	}
 }
 
+// sourceAliasFromFullPath returns the alias of the absolute path: its volume
+// and parent directories ("C_Users_Anna").
 func sourceAliasFromFullPath(path string) string {
-	parts := pathHintParts(path)
-	return aliasFromParts(parts)
-}
-
-func pathHintParts(path string) []string {
 	cleaned := filepath.Clean(path)
 	volumeName := filepath.VolumeName(cleaned)
 	volume := strings.TrimSuffix(volumeName, ":")
@@ -235,19 +229,7 @@ func pathHintParts(path string) []string {
 		}
 	}
 
-	if len(parts) == 0 {
-		return []string{"source"}
-	}
-
-	return parts
-}
-
-func aliasFromParts(parts []string) string {
-	alias := strings.Join(parts, "_")
-	if alias == "" {
-		return "source"
-	}
-	return alias
+	return strings.Join(parts, "_")
 }
 
 func sanitizeAliasPart(part string) string {
@@ -265,13 +247,9 @@ func sanitizeAliasPart(part string) string {
 			b.WriteRune(r)
 		default:
 			for _, by := range []byte(string(r)) {
-				b.WriteString(fmt.Sprintf("~%02X~", by))
+				fmt.Fprintf(&b, "~%02X~", by)
 			}
 		}
-	}
-
-	if b.Len() == 0 {
-		return "source"
 	}
 
 	return b.String()

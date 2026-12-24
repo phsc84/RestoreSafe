@@ -14,9 +14,9 @@ import (
 
 // spaceWarning is the warning for a differential that fits by its estimate
 // but not if it stored every file again.
-func spaceWarning(where string, est spaceEstimate, freeBytes uint64) string {
-	return fmt.Sprintf("Enough free space %s for the files changed since the full backup (about %s), but not if the differential stores everything again (up to %s; free: %s). Moved or renamed files count as new. If the space runs out, the backup stops and removes the unfinished backup set.",
-		where, fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)), fsx.FormatBytesBinary(freeBytes))
+func spaceWarning(est spaceEstimate, freeBytes uint64) string {
+	return fmt.Sprintf("Enough free space in the backup directory for the files changed since the full backup (about %s), but not if the differential stores everything again (up to %s; free: %s). Moved or renamed files count as new. If the space runs out, the backup stops and removes the unfinished backup set.",
+		fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)), fsx.FormatBytesBinary(freeBytes))
 }
 
 // validateTargetSpaceForBackup checks the free space in the backup
@@ -31,7 +31,7 @@ func validateTargetSpaceForBackup(backupDir string, est spaceEstimate) (warning 
 		return "", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes)
 	}
 	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, freeBytes) {
-		return spaceWarning("in the backup directory", est, freeBytes), nil
+		return spaceWarning(est, freeBytes), nil
 	}
 	return "", nil
 }

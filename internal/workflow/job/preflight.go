@@ -48,7 +48,7 @@ func UnlockPlan(ks *container.KeySet) interact.UnlockPlan {
 	mode := ks.AuthMode
 	return interact.UnlockPlan{
 		Password:     mode != config.AuthModeYubiKey,
-		YubiKey:      mode == config.AuthModePasswordYubiKey || mode == config.AuthModeYubiKey,
+		YubiKey:      mode.UsesYubiKey(),
 		RecoveryCode: ks.HasSlotType(container.SlotRecovery),
 	}
 }

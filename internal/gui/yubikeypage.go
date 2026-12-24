@@ -63,7 +63,7 @@ func newYubiKeyPage(a *app) (*yubiKeyPage, error) {
 		return nil, err
 	}
 	for _, c := range []**card{&p.checks, &p.guide, &p.details} {
-		if *c, err = newCard(t, panel.HWND(), 0, p.acts); err != nil {
+		if *c, err = newCard(t, panel.HWND(), p.acts); err != nil {
 			return nil, err
 		}
 		(*c).panel.OnCommand = p.command
@@ -137,7 +137,7 @@ func (p *yubiKeyPage) fillChecks() {
 	pal := t.Palette
 	c := p.checks
 	c.reset(contentWidth(t, p.panel.HWND()))
-	c.heading(p.view.ChecksTitle, nil)
+	c.heading(p.view.ChecksTitle)
 	line := lineHeight(t, widget.TextBody)
 	// The note starts under the text: past the icon, the label and their
 	// gaps.
@@ -168,7 +168,7 @@ func (p *yubiKeyPage) fillGuide() {
 	g := p.view.Guide
 	c := p.guide
 	c.reset(contentWidth(t, p.panel.HWND()))
-	c.heading(g.Title, nil)
+	c.heading(g.Title)
 	for i, s := range g.Steps {
 		if i > 0 {
 			c.gap(rowGap * 4)

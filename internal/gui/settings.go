@@ -53,7 +53,7 @@ func newSettingsPage(a *app) (*settingsPage, error) {
 	sp := &settingsPage{a: a, panel: panel, acts: actions{}}
 	sp.title = panel.Label(view.SettingsOf(a.opts.Config, a.opts.ConfigPath, a.backupDir, nil, nil).Title, widget.TextTitle, t.Palette.Text)
 	for _, c := range []**card{&sp.config, &sp.folders, &sp.backupDir, &sp.differential, &sp.retention, &sp.checks, &sp.keys, &sp.logging} {
-		if *c, err = newCard(t, panel.HWND(), 0, sp.acts); err != nil {
+		if *c, err = newCard(t, panel.HWND(), sp.acts); err != nil {
 			return nil, err
 		}
 		(*c).panel.OnCommand = sp.command
@@ -99,7 +99,7 @@ func (sp *settingsPage) update() {
 
 	c := sp.config
 	c.reset(sp.cardWidth(c))
-	c.heading(v.ConfigTitle, nil)
+	c.heading(v.ConfigTitle)
 	c.row(cardRowHeight+4,
 		cell{hwnd: c.panel.PathLabel(v.ConfigPath, widget.TextBody, pal.Text), fill: true},
 		sp.button(c, v.Edit, idSettingsEdit))
@@ -110,14 +110,14 @@ func (sp *settingsPage) update() {
 
 	c = sp.folders
 	c.reset(sp.cardWidth(c))
-	c.heading(v.FoldersTitle, nil)
+	c.heading(v.FoldersTitle)
 	sp.foldersTable.set(v.FoldersTable())
 	c.row(sp.sizer.rowHeight(), sp.foldersTable.cell())
 	sp.rows(c, v.FolderRows)
 
 	c = sp.backupDir
 	c.reset(sp.cardWidth(c))
-	c.heading(v.BackupDirTitle, nil)
+	c.heading(v.BackupDirTitle)
 	st := v.BackupDirState
 	c.row(cardRowHeight+4,
 		cell{hwnd: c.panel.PathLabel(v.BackupDir, widget.TextBody, pal.Text), fill: true, height: lineHeight(sp.a.theme, widget.TextBody)},
@@ -139,7 +139,7 @@ func (sp *settingsPage) fillCard(c *card, v view.SettingsCard) {
 	t := sp.a.theme
 	pal := t.Palette
 	c.reset(sp.cardWidth(c))
-	c.heading(v.Title, nil)
+	c.heading(v.Title)
 	sp.rows(c, v.Rows)
 	if v.MoreLink != "" {
 		w, _ := t.Fonts.Measure(v.MoreLink, widget.TextSmall)

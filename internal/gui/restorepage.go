@@ -102,7 +102,7 @@ func newRestorePage(a *app) (*restorePage, error) {
 	b.run.decorate = func(c *view.ResultCard) {
 		view.AddProblemHint(c, a.snapshot, a.opts.Config, time.Now(), true)
 	}
-	if b.lines, err = newCard(t, panel.HWND(), 0, b.acts); err != nil {
+	if b.lines, err = newCard(t, panel.HWND(), b.acts); err != nil {
 		return nil, err
 	}
 	b.lines.panel.OnCommand = b.command
