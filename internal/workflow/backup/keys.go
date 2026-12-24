@@ -182,13 +182,17 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	if err != nil {
 		return nil, nil, err
 	}
+	proven := false
+	defer func() {
+		if !proven {
+			cryptox.ZeroBytes(master)
+		}
+	}()
 	for _, s := range slots {
 		if err := memory.Ensure(params.MemoryKB); err != nil {
-			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 		if err := ks.AddSlot(master, s.slotType, s.label, s.secret, params, s.challenge, s.check); err != nil {
-			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 	}
@@ -196,18 +200,15 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	// Prove every slot opens before any backup is written with these keys.
 	for i, s := range slots {
 		if err := memory.Ensure(params.MemoryKB); err != nil {
-			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 		secret, err := secretToProve(s)
 		if err != nil {
-			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
 		check, err := ks.Unlock(i, secret)
 		cryptox.ZeroBytes(secret)
 		if err != nil || !bytes.Equal(check, master) {
-			cryptox.ZeroBytes(master)
 			if s.shown != nil {
 				return nil, nil, errShownCodeDoesntUnlock
 			}
@@ -216,11 +217,11 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 		cryptox.ZeroBytes(check)
 	}
 	if err := ks.Validate(); err != nil {
-		cryptox.ZeroBytes(master)
 		return nil, nil, problem.Errorf("Internal error: the new keys are invalid: %w.", err)
 	}
 
 	log.Info("New keys created (%s).", ks.Summary())
+	proven = true
 	return ks, master, nil
 }
 
