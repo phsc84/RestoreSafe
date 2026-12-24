@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-209 | Fifth full review of all critical packages (E.5) | Developer | open |
+| RF-210 | Sixth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-53, RF-210.
+Next free IDs: SF-58, RF-211.
 
 # Part A: Fixes and gaps
 
@@ -65,6 +65,11 @@ Next free IDs: SF-53, RF-210.
 | SF-50 | High, wrong result, rare | A restore into a symbolic link on this PC that leads to a network folder counted as local, so SF-43 wasn't fixed there. Found by RF-208. | The final path decides (core 7.7). | Done |
 | SF-51 | High, data loss, very rare | The finished parts got their final names, and nothing brought the names to the drive before retention deleted older backups. On FAT and exFAT, which have no journal, a power cut could leave the new set under its temporary names, which the next backup deletes, with the older ones gone. Found by RF-208 in the code, not seen. | The names are flushed first (core 4.7). | Done |
 | SF-52 | Medium | The status on Create backup stayed green while a folder never got a new backup, because the reminder looked at the newest backup of all folders. The run that failed said so, and the red note and the dates stayed. Found by RF-208. | Each folder counts by itself (GUI 3.5). | Done |
+| SF-53 | High, wrong result, rare | A file written again within the resolution of its times, right after the full backup had read it, kept its times: 2 seconds on FAT32, 10 milliseconds on exFAT, a tick of the clock on NTFS. With the same size, every differential took it for unchanged. Found by RF-209. | Files written shortly before or during the full backup are compared by content (core 6.5, 6.8). | Done |
+| SF-54 | Medium, restore | A file named like a short name of Windows (`rechnu~1.pdf` beside `rechnung 2020.pdf`) stopped the whole restore on a drive with short names, as `C:` usually is. Found by RF-209. | Such names are created first in their folder (core 7.2.1). | Done |
+| SF-55 | High, wrong result, very rare | For a source behind a symbolic link to a network folder, the file system of the local drive counted, so SF-45 and SF-49 were not fixed there. Found by RF-209. | The final path decides (core 6.8). | Done |
+| SF-56 | Low | A whole drive or share as a folder to back up failed only after the password was entered. Found by RF-209. | The plan and the health check refuse it (core 6.4.2). | Done |
+| SF-57 | Low, rare | Two folders that differ only in case, in a folder with case-sensitive names, counted as one, and the second was not backed up. The page called it a duplicate. Found by RF-209. | Windows is asked whether they are the same (core 6.4.2). | Done |
 
 ## A.3 Behaviour to know
 
@@ -345,7 +350,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207) and 3 (RF-208), all fixed; RF-209 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208) and 2 (RF-209), all fixed; RF-210 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -376,8 +381,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: which answer of Windows does the code take as given (a size, a time, a success, an error code), and what does that call promise on NTFS, exFAT, FAT32, and a network drive; and are the fixes of RF-204 to RF-207 right themselves?
 Acceptance: as RF-205.
 
-**RF-209 (P1) Fifth full review.** Evidence: RF-208 found three serious defects.
+**RF-209 (P1) Fifth full review.** Done 2026-12-24: two serious defects (SF-53, SF-55) and three smaller ones (SF-54, SF-56, SF-57). The resolution of times and short names were measured on a CI runner, on NTFS, ReFS, exFAT and FAT32, local, as shares and behind a link. Evidence: RF-208 found three serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-49 to SF-52 right themselves, and complete at every place that does the same; and for each result the user sees as done or as fine, which state of the files, the drive or the clock would make it false?
+Acceptance: as RF-205.
+
+**RF-210 (P1) Sixth full review.** Evidence: RF-209 found two serious defects.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-53 to SF-57 right themselves; and what does the code assume about names, paths and links (length, case, short names, drives, two ways to one folder) that Windows does not promise?
 Acceptance: as RF-205.
 
 # Done when
