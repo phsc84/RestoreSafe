@@ -254,9 +254,11 @@ The first measurement gave level 1. Level 2 asks that a person can understand ea
 |---|---|---|
 | Functions with a complexity over 20, without a reason | 21 | 0 |
 | Functions over 100 lines, without a reason | 5 | 0 |
-| Test coverage of the program | 63.4 % (tests alone) | 86.5 % (tests, and the GUI scripts of CI) |
+| Test coverage of the program | 63.4 % (tests alone) | 86.4 % (tests, and the GUI scripts of CI) |
 | Critical packages with 90 % coverage by their own tests | 14 of 18 | 18 of 18 |
 | `format/container` / `setwriter` / `archive` / `workflow/backup` | 85.9 / 85.2 / 87.5 / 89.6 % | 96.3 / 95.5 / 93.8 / 96.6 % |
+| Deliberate bugs the tests of the critical packages notice | 78.1 % (`setwriter` 51 %) | 83.7 % (`setwriter` 84 %) |
+| Level | 1 | **2** |
 
 ## D.3 Constraints
 
@@ -288,7 +290,7 @@ Done in `dacaa3e`.
 
 ## D.7 Not part of this round
 
-Level 3: the deliberate bugs, the failure tests for a missing drive, and a full review.
+The rest of level 3: failure tests for a missing drive and for a crash while backups are deleted, and a full review. The deliberate bugs (80 %) are met already.
 
 ## D.8 Carried over
 

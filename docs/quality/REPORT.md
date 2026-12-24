@@ -2,7 +2,7 @@
 
 Written by `go run ./tools/quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
 
-**Level 1 (Clean).** The goal is level 3. Measured 2026-12-24 at `4443ece`.
+**Level 2 (Maintainable).** The goal is level 3. Measured 2026-12-24 at `9bbf688`.
 
 ## Conditions
 
@@ -15,17 +15,17 @@ Written by `go run ./tools/quality` from the files beside it; do not edit it. [S
 | 1 | Findings of deadcode | 0 | 0 | met |
 | 1 | Findings of tests | 0 | 0 | met |
 | 1 | Checks run before every merge | yes | CI (`static`, `test`) on every push, required for `main` | met |
-| 2 | Functions with a complexity over 20 | 0 without a reason | 1, and 1 with a reason | **open** |
+| 2 | Functions with a complexity over 20 | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Functions over 100 lines | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Files over 500 lines | 0 without a reason | 0, and 1 with a reason | met |
-| 2 | Test coverage of the program | 75 % | 86.5 % | met |
+| 2 | Test coverage of the program | 75 % | 86.4 % | met |
 | 2 | Critical packages with 90 % coverage | all | 18 of 18 | met |
-| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 78.1 %, 6 packages missing or out of date | **unknown** |
+| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 83.7 % | met |
 | 3 | Failures with a test, for each operation that changes files | all | 10 of 16 | **open** |
 | 3 | Serious defects in the last full review | 0 | 4 (2026-12-22) | **open** |
 | 4 | Full reviews in a row without a serious defect | 2 | 0 | **open** |
 | 4 | Manual checklist passed | yes | no | **open** |
-| 4 | Days of real use without a serious defect | 90 | not in use | **open** |
+| 4 | Days of real use without a serious defect | 90 | 75 | **open** |
 
 ## Critical packages
 
@@ -35,18 +35,18 @@ Only a package's own tests count. A mutant is a deliberate bug.
 |---|---|---|---|
 | `internal/fsx` | 93.5 % | 80 % | 60 of 159 |
 | `internal/security/cryptox` | 94.3 % | 87 % | 60 of 107 |
-| `internal/security/recovery` | 98.5 % | 88 % | 57 of 57 |
+| `internal/security/recovery` | 98.5 % | 89 % | 57 of 57 |
 | `internal/security/password` | 100.0 % | 100 % | 60 of 81 |
-| `internal/format/archive` | 93.8 % | 83 %, out of date | 60 of 461 |
+| `internal/format/archive` | 93.8 % | 88 % | 60 of 461 |
 | `internal/format/catalog` | 94.1 % | 77 % | 60 of 105 |
-| `internal/format/container` | 96.3 % | 70 %, out of date | 60 of 361 |
-| `internal/format/manifest` | 93.0 % | 83 %, out of date | 60 of 209 |
+| `internal/format/container` | 96.3 % | 85 % | 60 of 361 |
+| `internal/format/manifest` | 93.0 % | 85 % | 60 of 205 |
 | `internal/format/naming` | 92.6 % | 82 % | 34 of 34 |
-| `internal/format/setwriter` | 95.5 % | 51 %, out of date | 55 of 55 |
-| `internal/workflow/backup` | 96.6 % | 77 %, out of date | 60 of 469 |
+| `internal/format/setwriter` | 95.5 % | 84 % | 58 of 58 |
+| `internal/workflow/backup` | 96.6 % | 88 % | 60 of 472 |
 | `internal/workflow/deletion` | 92.4 % | 75 % | 36 of 36 |
 | `internal/workflow/job` | 92.5 % | 75 % | 60 of 173 |
-| `internal/workflow/plan` | 94.7 % | 80 %, out of date | 60 of 221 |
+| `internal/workflow/plan` | 94.7 % | 82 % | 60 of 218 |
 | `internal/workflow/restore` | 94.4 % | 73 % | 60 of 132 |
 | `internal/workflow/restorepoint` | 91.5 % | 77 % | 60 of 76 |
 | `internal/workflow/unlock` | 91.5 % | 72 % | 60 of 95 |
@@ -54,11 +54,9 @@ Only a package's own tests count. A mutant is a deliberate bug.
 
 ## Above a size limit, without a reason
 
-Measured: 234 files, 1746 functions.
+Measured: 234 files, 1747 functions.
 
-| Where | Value |
-|---|---|
-| `internal/gui/shell.go app.do` | 23 complexity |
+None.
 
 ## Failure tests
 
@@ -79,18 +77,15 @@ Measured: 234 files, 1746 functions.
 
 After each of these changes all tests of the package still passed. Some change nothing that matters; the others show what a test is missing.
 
-<details><summary>internal/format/archive: 10</summary>
+<details><summary>internal/format/archive: 7</summary>
 
-- `build.go:285 tarBuilder.unstatable: without b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reas... (no test gets there)`
-- `build.go:287 tarBuilder.unstatable: return nil for the error filepath.SkipDir (no test gets there)`
-- `build.go:307 tarBuilder.addDir: return nil for the error filepath.SkipDir (no test gets there)`
+- `build.go:285 tarBuilder.unstatable: without b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reas...`
 - `measure.go:78 MeasureSource: m.Online-- for m.Online++ (no test gets there)`
 - `restore.go:233 Restorer.extractFile: return nil for the error err (no test gets there)`
 - `restore.go:271 Restorer.extractFile: return nil for the error problem.Errorf("%w. The incomplete file can't be deleted either: %w... (no test gets there)`
 - `restore.go:348 Restorer.Finish: return nil for the error err (no test gets there)`
 - `winfile.go:119 setHandleTimes: return nil for the error problem.Errorf("The times of %s can't be set: %w.", problem.Path(pa... (no test gets there)`
-- `winfile.go:133 setAttributes: return nil for the error err (no test gets there)`
-- `winfile.go:82 openForAttributes: return nil for the error err (no test gets there)`
+- `winfile.go:82 openForAttributes: return nil for the error err`
 
 </details>
 
@@ -113,41 +108,31 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/format/container: 18</summary>
+<details><summary>internal/format/container: 9</summary>
 
 - `header.go:115 Header.Validate: h.DiffNumber > 999 with >=`
-- `header.go:158 Header.Encode: return nil for the error problem.Errorf("Internal error: the new backup's header is invalid:... (no test gets there)`
 - `header.go:165 Header.Encode: return nil for the error problem.Errorf("Internal error: the backup's header is too large (%... (no test gets there)`
 - `header.go:170 Header.Encode: without buf[7] = 0`
-- `header.go:206 ReadHeader: return nil for the error problem.Errorf("The header of the backup can't be read: %w.", err).... (no test gets there)`
 - `header.go:90 NewHeader: return nil for the error err (no test gets there)`
-- `keyset.go:112 KeySet.AddSlot: return nil for the error err (no test gets there)`
 - `parts.go:69 partsReader.file: not (r.open != nil)`
 - `parts.go:93 partsReader.Close: return nil for the error err`
-- `set.go:105 encryptManifest: return nil for the error err (no test gets there)`
 - `set.go:107 encryptManifest: return nil for the error encErr`
-- `set.go:172 Set.Close: s == nil || s.parts == nil with &&`
 - `set.go:202 Set.ReadManifest: without pr.CloseWithError(errManifestStopped)`
-- `set.go:213 Set.ReadManifest: mh.SetType != h.SetType || mh.ChainID != h.ChainID || mh.DiffNumber... with &&`
-- `set.go:53 Write: return nil for the error err (no test gets there)`
-- `split.go:110 Writer.openNext: s.seq >= naming.MaxPartSequence with >`
 - `split.go:146 Writer.closeCurrent: not (s.syncOnClose)`
-- `split.go:56 Writer.SetSyncOnClose: without s.syncOnClose = enabled (no test gets there)`
 
 </details>
 
-<details><summary>internal/format/manifest: 10</summary>
+<details><summary>internal/format/manifest: 9</summary>
 
 - `manifest.go:136 NewBuilder: not (h.Exclude == nil)`
 - `manifest.go:184 Builder.Encode: return nil for the error err (no test gets there)`
 - `manifest.go:219 Decode: without sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)`
 - `manifest.go:226 Decode: lineNo-- for lineNo++`
-- `manifest.go:357 validateEntry: e.Size != 0 || e.Hash != "" with &&`
-- `manifest.go:358 validateEntry: return nil for the error manifestErr("skipped file %q has content fields", e.Path) (no test gets there)`
-- `manifest.go:368 validateEntry: return nil for the error manifestErr("file %q has a skip reason", e.Path) (no test gets there)`
-- `manifest.go:411 isValidHash: c < '0' with <=`
-- `manifest.go:411 isValidHash: c < 'a' || c > 'f' with &&`
-- `manifest.go:411 isValidHash: c > '9' with >=`
+- `manifest.go:351 validateEntry: hasContent || e.Void || e.Reason != "" with &&`
+- `manifest.go:359 validateEntry: return nil for the error manifestErr("skipped file %q has content fields", e.Path) (no test gets there)`
+- `manifest.go:426 isValidHash: c < '0' with <=`
+- `manifest.go:426 isValidHash: c < 'a' || c > 'f' with &&`
+- `manifest.go:426 isValidHash: c > '9' with >=`
 
 </details>
 
@@ -162,35 +147,17 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/format/setwriter: 27</summary>
+<details><summary>internal/format/setwriter: 9</summary>
 
-- `write.go:103 Write: return nil for the error err (no test gets there)`
-- `write.go:106 Write: without h.DiffNumber = p.Entry.DiffNumber (no test gets there)`
-- `write.go:107 Write: without h.BaseDate = p.Base.Header.Date (no test gets there)`
-- `write.go:108 Write: without h.BaseManifestSHA256 = p.Base.ManifestSHA256 (no test gets there)`
-- `write.go:114 Write: without sw.SetSyncOnClose(p.SyncParts)`
-- `write.go:151 Write: not (p.Counters.In != nil)`
-- `write.go:152 Write: without dataIn = &fsx.CountingReader{R: pr, Total: p.Counters.In} (no test gets there)`
-- `write.go:155 Write: not (p.Counters.Out != nil)`
-- `write.go:156 Write: without out = &fsx.CountingWriter{W: bw, Total: p.Counters.Out, Calls: p.Co... (no test gets there)`
-- `write.go:162 Write: without tarErr = <-tarErrCh`
-- `write.go:165 Write: return nil for the error tarErr (no test gets there)`
-- `write.go:171 Write: without tarErr = <-tarErrCh`
-- `write.go:178 Write: errors.Is(tarErr, errWriteStopped) && writeErr != nil with ||`
-- `write.go:186 Write: without removeAll(tempParts) (no test gets there)`
-- `write.go:187 Write: return nil for the error fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.",... (no test gets there)`
-- `write.go:192 Write: return nil for the error err (no test gets there)`
-- `write.go:205 FinalizeParts: return nil for the error problem.Errorf("Internal error: the part %s has no temporary name."... (no test gets there)`
-- `write.go:211 FinalizeParts: return nil for the error problem.Errorf("The finished backup file can't get its name %s: %w.... (no test gets there)`
-- `write.go:213 FinalizeParts: without final[i] = dst`
-- `write.go:92 Write: without setType = manifest.SetTypeDiff`
-- `write.go:93 Write: without baseManifest = p.Base.Manifest`
-- `write.go:94 Write: not (p.Base.Header.ChainID != string(p.Entry.ChainID))`
-- `write.go:94 Write: not (p.Base.Header.DirectoryName != p.Entry.DirectoryName) (no test gets there)`
-- `write.go:94 Write: not (p.Entry.DiffNumber < 1)`
-- `write.go:94 Write: p.Entry.DiffNumber < 1 with <=`
-- `write.go:94 Write: p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.C... with &&`
-- `write.go:94 Write: p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.C... with &&`
+- `write.go:125 Write: without tarErr = <-tarErrCh`
+- `write.go:128 Write: return nil for the error tarErr (no test gets there)`
+- `write.go:134 Write: without tarErr = <-tarErrCh`
+- `write.go:141 Write: errors.Is(tarErr, errWriteStopped) && writeErr != nil with ||`
+- `write.go:149 Write: without removeAll(tempParts) (no test gets there)`
+- `write.go:150 Write: return nil for the error fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.",... (no test gets there)`
+- `write.go:166 newHeader: p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.C... with &&`
+- `write.go:174 newHeader: return nil for the error err (no test gets there)`
+- `write.go:189 newPartWriter: without sw.SetSyncOnClose(p.SyncParts)`
 
 </details>
 
@@ -224,9 +191,8 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/security/recovery: 7</summary>
+<details><summary>internal/security/recovery: 6</summary>
 
-- `recovery.go:103 Parse: 'a' <= r with <`
 - `recovery.go:114 Parse: r >= utf8.RuneSelf with >`
 - `recovery.go:118 Parse: len(all) < cap(all) with <=`
 - `recovery.go:67 Generate: return nil for the error err (no test gets there)`
@@ -236,20 +202,13 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/workflow/backup: 14</summary>
+<details><summary>internal/workflow/backup: 7</summary>
 
-- `keys.go:148 enrollKeySet: without cryptox.ZeroBytes(s.shown)`
-- `keys.go:178 enrollKeySet: without code.Zero()`
-- `keys.go:217 enrollKeySet: without cryptox.ZeroBytes(check)`
-- `keys.go:309 createRecoveryCode: return nil for the error err (no test gets there)`
-- `keys.go:64 proveKeySet: return nil for the error problem.Errorf("The keys of the backup %s can't be checked: %w.", s... (no test gets there)`
-- `preflight.go:80 proposal.report: not (p.free.Err != nil)`
+- `keys.go:146 enrollKeySet: without cryptox.ZeroBytes(s.shown)`
 - `preflight.go:96 proposal.report: n > 0 with >=`
 - `retention.go:93 applyRetentionPolicy: without logDeleted(deletedLogs)`
-- `set.go:28 loadBase: return nil for the error err (no test gets there)`
 - `set.go:59 operation.backupDirectory: not (base != nil)`
-- `set.go:82 operation.backupDirectory: not (stale) (no test gets there)`
-- `space.go:89 validateBackupPartCount: parts > naming.MaxPartSequence with >=`
+- `workflow.go:336 operation.run: warningCount > 0 with >=`
 - `workflow.go:337 operation.run: without result = logging.ResultWarnings`
 - `workflow.go:92 Run: without job.ReportPhase(u, interact.PhaseUnlocking)`
 
@@ -289,13 +248,12 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/workflow/plan: 12</summary>
+<details><summary>internal/workflow/plan: 11</summary>
 
-- `folders.go:94 planFolder: info.Entry.DiffNumber > maxNumber with >=`
-- `folders.go:97 planFolder: newestDiff == nil && info.Complete() with ||`
-- `retention.go:156 retentionCandidates: not (ordered[i].id > ordered[j].id) (no test gets there)`
-- `retention.go:162 retentionCandidates: retentionKeep > 0 with >=`
-- `retention.go:230 newestPartModTime: not (err == nil) (no test gets there)`
+- `deletion.go:34 Deletion: without sets = sets[:0]`
+- `retention.go:166 folderSets.ranked: ordered[i].id > ordered[j].id with >= (no test gets there)`
+- `retention.go:177 retentionCandidates: retentionKeep > 0 with >=`
+- `retention.go:245 newestPartModTime: not (err == nil) (no test gets there)`
 - `sources.go:109 noteOverlaps: j == i || outer.Err != nil with &&`
 - `sources.go:109 noteOverlaps: j == i || outer.Err != nil || outer.Skip || s.normalizedPath == out... with &&`
 - `sources.go:140 groupSourcesByBasename: source.Err != nil || source.Skip with &&`
