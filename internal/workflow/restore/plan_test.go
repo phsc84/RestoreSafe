@@ -25,8 +25,9 @@ func TestRestorePlanDescribesTheRestore(t *testing.T) {
 	noYubiKey := func() error { return nil }
 	planFor := func() interact.RestorePlan {
 		items := buildRestorePreflight(selected, infos, fx.RestoreRoot)
-		details := restorePreflightReport(cfg, fx.BackupDir, fx.RestoreRoot, items, config.AuthModePassword, noYubiKey)
-		return restorePlan(items, fx.RestoreRoot, fx.KeySet, details)
+		free := readTargetSpace(fx.RestoreRoot)
+		details := restorePreflightReport(cfg, fx.BackupDir, fx.RestoreRoot, free, items, config.AuthModePassword, noYubiKey)
+		return restorePlan(items, fx.RestoreRoot, free, fx.KeySet, details)
 	}
 
 	p := planFor()

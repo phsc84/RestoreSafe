@@ -28,6 +28,7 @@ type proposal struct {
 	keys      plan.Keys
 	folders   map[string]*plan.Folder
 	est       spaceEstimate
+	free      fsx.FreeSpace // of the backup directory
 }
 
 // report describes what the backup will do: each source directory with its
@@ -39,7 +40,6 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	for _, size := range p.est.folders {
 		maxPartCount = max(maxPartCount, estimatePartCount(size.full, size.files, splitSizeBytes))
 	}
-	freeBytes, freeErr := fsx.QueryFreeSpaceBytes(p.backupDir)
 
 	directories := []interact.Row{interact.Heading("Source directory(s)")}
 	for _, src := range p.sources {
@@ -77,10 +77,10 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	if p.est.anyDiff {
 		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files moved or renamed since the full backup; a differential stores them again."))
 	}
-	if freeErr != nil {
-		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", freeErr)))
+	if p.free.Err != nil {
+		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", p.free.Err)))
 	} else {
-		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(freeBytes)))
+		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(p.free.Bytes)))
 	}
 	settings = append(settings, interact.Field("Split size", fmt.Sprintf("%d MB", p.cfg.SplitSizeMB)))
 	if advisory := partCountAdvisory(maxPartCount); advisory != "" {
@@ -154,10 +154,10 @@ func keptSettings(cfg *config.Config, keys plan.Keys) *config.Argon2 {
 // partErr is the result of validateBackupPartCount, which does not depend on
 // the plan. A differential whose estimate fits, but that would not fit if it
 // stored every file again, gets a warning instead of an error.
-func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEstimate, partErr, yubiKeysErr error) ([]interact.Issue, error) {
+func backupPreflightIssues(free fsx.FreeSpace, sources []plan.Source, est spaceEstimate, partErr, yubiKeysErr error) ([]interact.Issue, error) {
 	var issues []interact.Issue
 	var first error
-	targetWarn, targetErr := validateTargetSpaceForBackup(backupDir, est)
+	targetWarn, targetErr := validateTargetSpaceForBackup(free, est)
 	for _, check := range []struct {
 		err  error
 		code interact.Code
@@ -257,15 +257,12 @@ func (p proposal) plan(removes []catalog.SetInfo, details interact.Report) inter
 		BackupDir:   p.backupDir,
 		NeededBytes: p.est.likely,
 		AllBytes:    p.est.full,
-		FreeBytes:   -1,
+		FreeBytes:   p.free.Known(),
 		Keys:        keyPlanFor(p.cfg, p.keys),
 		VerifyAfter: p.cfg.VerifyAfterBackup,
 		Removes:     removes,
 		Issues:      details.Issues,
 		Details:     details,
-	}
-	if free, err := fsx.QueryFreeSpaceBytes(p.backupDir); err == nil {
-		bp.FreeBytes = int64(free)
 	}
 	for _, src := range p.sources {
 		fp := interact.FolderPlan{Name: src.BackupName, Path: src.Resolved, Skipped: src.Skip, Warning: src.Warning, Note: src.Note}

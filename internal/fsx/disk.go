@@ -8,12 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// QueryFreeSpaceBytes returns available free bytes for the filesystem containing path.
-func QueryFreeSpaceBytes(path string) (uint64, error) {
-	free, _, err := QueryDiskSpace(path)
-	return free, err
-}
-
 // QueryDiskSpace returns the free bytes available to this user and the total
 // size of the filesystem containing path.
 func QueryDiskSpace(path string) (free, total uint64, err error) {
@@ -47,4 +41,26 @@ func FileSystemName(path string) (string, error) {
 		return "", problem.Errorf("The drive of %s can't be read: %w.", problem.Path(path), err)
 	}
 	return windows.UTF16ToString(name), nil
+}
+
+// FreeSpace is the free space of a file system, read once: a plan, its
+// checks and its report show the same number. Err is set when it can't be
+// read.
+type FreeSpace struct {
+	Bytes uint64
+	Err   error
+}
+
+// ReadFreeSpace reads the free space of the file system containing path.
+func ReadFreeSpace(path string) FreeSpace {
+	free, _, err := QueryDiskSpace(path)
+	return FreeSpace{Bytes: free, Err: err}
+}
+
+// Known returns the free bytes, or -1 when they are unknown.
+func (f FreeSpace) Known() int64 {
+	if f.Err != nil {
+		return -1
+	}
+	return int64(f.Bytes)
 }

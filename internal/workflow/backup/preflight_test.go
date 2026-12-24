@@ -317,7 +317,7 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 	partErr := validateBackupPartCount(cfg, []plan.Source{{Resolved: sourceDir, BackupName: "huge"}}, sourceSizes{measures: map[string]archive.SourceMeasure{"huge": {Total: 1 << 40}}})
 	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
-	issues, err := backupPreflightIssues(root, sources, estimateBackupSpace(cfg, root, sources, nil), partErr, nil)
+	issues, err := backupPreflightIssues(fsx.ReadFreeSpace(root), sources, estimateBackupSpace(cfg, root, sources, nil), partErr, nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "One folder can't be backed up.") {
 		t.Fatalf("expected the source error first, got %v", err)
 	}
@@ -328,7 +328,7 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 		t.Fatalf("expected codes %s and %s, got %+v", interact.CodeSourceInvalid, interact.CodePartLimit, issues)
 	}
 
-	if issues, err := backupPreflightIssues(root, nil, spaceEstimate{}, nil, nil); err != nil || len(issues) != 0 {
+	if issues, err := backupPreflightIssues(fsx.ReadFreeSpace(root), nil, spaceEstimate{}, nil, nil); err != nil || len(issues) != 0 {
 		t.Fatalf("no sources to check: got %+v, %v", issues, err)
 	}
 }
@@ -361,7 +361,7 @@ func TestSeveralYubiKeysBlockTheBackup(t *testing.T) {
 		t.Fatal("one YubiKey")
 	}
 
-	issues, blockErr := backupPreflightIssues(t.TempDir(), nil, spaceEstimate{}, nil, err)
+	issues, blockErr := backupPreflightIssues(fsx.ReadFreeSpace(t.TempDir()), nil, spaceEstimate{}, nil, err)
 	if blockErr == nil || len(issues) != 1 || issues[0].Code != interact.CodeYubiKeysConnected || issues[0].Status != interact.StatusError || issues[0].Remedy == "" {
 		t.Fatalf("the issue must block: %+v, %v", issues, blockErr)
 	}
@@ -373,7 +373,7 @@ func TestProposalReportStructure(t *testing.T) {
 	cfg := &config.Config{SplitSizeMB: 64, AuthenticationMode: config.AuthModeYubiKey, LogLevel: "info"}
 	sources := []plan.Source{{Resolved: root, BackupName: filepath.Base(root)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
-	r := proposal{cfg: cfg, backupDir: root, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys"}}.report(func() error { return errors.New("no") })
+	r := proposal{cfg: cfg, backupDir: root, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys"}, free: fsx.ReadFreeSpace(root)}.report(func() error { return errors.New("no") })
 	if r.Title != "Backup preflight" || len(r.Sections) != 2 {
 		t.Fatalf("unexpected report: %+v", r)
 	}
@@ -470,12 +470,8 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 
 func TestValidateTargetSpaceForBackupFailsOnlyWhenTheEstimateDoesNotFit(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	free, err := fsx.QueryFreeSpaceBytes(dir)
-	if err != nil {
-		t.Skip("free space unknown")
-	}
-	tooMuch := int64(free) + 1<<30
+	free := fsx.FreeSpace{Bytes: 10 << 30}
+	tooMuch := int64(free.Bytes) + 1<<30
 
 	cases := []struct {
 		name     string
@@ -489,34 +485,26 @@ func TestValidateTargetSpaceForBackupFailsOnlyWhenTheEstimateDoesNotFit(t *testi
 		{"differential fits only by its estimate", spaceEstimate{full: tooMuch, likely: 1, anyDiff: true}, false, true},
 	}
 	for _, c := range cases {
-		for where, check := range map[string]func() (string, error){
-			"target": func() (string, error) { return validateTargetSpaceForBackup(dir, c.est) },
-		} {
-			warning, err := check()
-			if (err != nil) != c.wantErr || (warning != "") != c.wantWarn {
-				t.Errorf("%s / %s: warning %q, error %v", c.name, where, warning, err)
-			}
-			if warning != "" && !strings.Contains(warning, "Moved or renamed files count as new") {
-				t.Errorf("%s / %s: the warning must explain the risk: %q", c.name, where, warning)
-			}
+		warning, err := validateTargetSpaceForBackup(free, c.est)
+		if (err != nil) != c.wantErr || (warning != "") != c.wantWarn {
+			t.Errorf("%s: warning %q, error %v", c.name, warning, err)
+		}
+		if warning != "" && !strings.Contains(warning, "Moved or renamed files count as new") {
+			t.Errorf("%s: the warning must explain the risk: %q", c.name, warning)
 		}
 	}
 
 	// Unknown free space never blocks.
-	if w, err := validateTargetSpaceForBackup(filepath.Join(dir, "missing"), spaceEstimate{full: tooMuch, likely: tooMuch}); err != nil || w != "" {
+	if w, err := validateTargetSpaceForBackup(fsx.FreeSpace{Err: errors.New("no drive")}, spaceEstimate{full: tooMuch, likely: tooMuch}); err != nil || w != "" {
 		t.Fatalf("unknown free space: %q, %v", w, err)
 	}
 }
 
 func TestBackupPreflightIssuesWarnsForALargeDifferential(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	free, err := fsx.QueryFreeSpaceBytes(dir)
-	if err != nil {
-		t.Skip("free space unknown")
-	}
-	est := spaceEstimate{full: int64(free) + 1<<30, likely: 1, anyDiff: true}
-	issues, err := backupPreflightIssues(dir, nil, est, nil, nil)
+	free := fsx.FreeSpace{Bytes: 10 << 30}
+	est := spaceEstimate{full: int64(free.Bytes) + 1<<30, likely: 1, anyDiff: true}
+	issues, err := backupPreflightIssues(free, nil, est, nil, nil)
 	if err != nil || len(issues) != 1 || issues[0].Status != interact.StatusWarn || issues[0].Code != interact.CodeSpaceEstimateOnly {
 		t.Fatalf("expected one warning and no error, got %+v, %v", issues, err)
 	}
@@ -542,7 +530,7 @@ func estimateBackupSpace(cfg *config.Config, backupDir string, sources []plan.So
 // firstBackup is the proposal of a first backup of sources: new keys, every
 // folder a full backup.
 func firstBackup(cfg *config.Config, backupDir string, sources []plan.Source) proposal {
-	return proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys found in the backup directory"}, est: estimateBackupSpace(cfg, backupDir, sources, nil)}
+	return proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys found in the backup directory"}, est: estimateBackupSpace(cfg, backupDir, sources, nil), free: fsx.ReadFreeSpace(backupDir)}
 }
 
 func TestKeyPlanForSaysWhichKeysLockTheBackups(t *testing.T) {

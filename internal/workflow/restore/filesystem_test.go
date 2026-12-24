@@ -9,6 +9,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/testutil/inventory"
@@ -43,7 +44,7 @@ func TestPreflightNamesTheLimitsOfFATDrives(t *testing.T) {
 		{"FAT32", []restorePreflightItem{large}, []interact.Code{interact.CodeRestoreTimesRounded, interact.CodeRestoreFileTooLarge}},
 	} {
 		fakeFileSystem(t, tc.fs)
-		report := restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), tc.items, config.AuthModePassword, func() error { return nil })
+		report := restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), fsx.FreeSpace{Bytes: 1 << 40}, tc.items, config.AuthModePassword, func() error { return nil })
 		var got []interact.Code
 		for _, issue := range report.Issues {
 			if issue.Code == interact.CodeRestoreTimesRounded || issue.Code == interact.CodeRestoreFileTooLarge {

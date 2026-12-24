@@ -19,19 +19,18 @@ func spaceWarning(est spaceEstimate, freeBytes uint64) string {
 		fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)), fsx.FormatBytesBinary(freeBytes))
 }
 
-// validateTargetSpaceForBackup checks the free space in the backup
+// validateTargetSpaceForBackup checks the free space of the backup
 // directory: an error when even the estimate does not fit, a warning when
 // only the estimate fits.
-func validateTargetSpaceForBackup(backupDir string, est spaceEstimate) (warning string, err error) {
-	freeBytes, err := fsx.QueryFreeSpaceBytes(backupDir)
-	if err != nil {
+func validateTargetSpaceForBackup(free fsx.FreeSpace, est spaceEstimate) (warning string, err error) {
+	if free.Err != nil {
 		return "", nil
 	}
-	if fsx.IsSpaceInsufficient(est.likely, freeBytes) {
-		return "", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes)
+	if fsx.IsSpaceInsufficient(est.likely, free.Bytes) {
+		return "", fsx.InsufficientBackupSpace(uint64(est.likely), free.Bytes)
 	}
-	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, freeBytes) {
-		return spaceWarning(est, freeBytes), nil
+	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, free.Bytes) {
+		return spaceWarning(est, free.Bytes), nil
 	}
 	return "", nil
 }

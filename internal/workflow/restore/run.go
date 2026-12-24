@@ -56,13 +56,14 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 
 	keys := &sel.First().Header.KeySet
 	preflight := buildRestorePreflight(sel.Selected, sel.Inventory, restorePath)
-	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, keys.AuthMode, yubikey.CheckConnected)
+	free := readTargetSpace(restorePath)
+	details := restorePreflightReport(cfg, backupDir, restorePath, free, preflight, keys.AuthMode, yubikey.CheckConnected)
 	sel.AddLockIssue(&details)
-	u.ShowRestorePlan(restorePlan(preflight, restorePath, keys, details))
+	u.ShowRestorePlan(restorePlan(preflight, restorePath, free, keys, details))
 	if err := validateRestorePreflight(preflight); err != nil {
 		return err
 	}
-	if err := validateRestoreTargetSpace(restorePath, preflight); err != nil {
+	if err := validateRestoreTargetSpace(free, preflight); err != nil {
 		return err
 	}
 

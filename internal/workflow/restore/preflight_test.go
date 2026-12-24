@@ -12,6 +12,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
 )
 
@@ -53,7 +54,7 @@ func TestBuildRestorePreflightReportsErrors(t *testing.T) {
 	}
 
 	var sb strings.Builder
-	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), restorePath, items[3:], config.AuthModePassword, func() error { return nil }))
+	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), restorePath, readTargetSpace(restorePath), items[3:], config.AuthModePassword, func() error { return nil }))
 	if !strings.Contains(sb.String(), "→ with full backup Pics_PIC001_2026-03-01_FULL (parts: 2)") {
 		t.Fatalf("expected the required full backup in the preflight: %q", sb.String())
 	}
@@ -72,7 +73,7 @@ func TestRestorePreflightReportShowsRestoreDirectoriesWithPerDirectoryErrors(t *
 	}}
 
 	var sb strings.Builder
-	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, backupDir, restorePath, items, config.AuthModePassword, func() error { return nil }))
+	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, backupDir, restorePath, readTargetSpace(restorePath), items, config.AuthModePassword, func() error { return nil }))
 	output := sb.String()
 
 	selectionLine := "  [OK] " + docsEntry.String() + " (parts: 4)"
@@ -102,7 +103,7 @@ func TestRestorePreflightReportShowsYubiKeyStatus(t *testing.T) {
 	} {
 		var sb strings.Builder
 		connected := tc.connected
-		interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), items, config.AuthModePasswordYubiKey, func() error { return connected }))
+		interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), fsx.FreeSpace{Bytes: 1 << 40}, items, config.AuthModePasswordYubiKey, func() error { return connected }))
 		output := sb.String()
 		authIdx := strings.Index(output, "Authentication: password + YubiKey")
 		statusIdx := strings.Index(output, tc.want)
@@ -120,7 +121,7 @@ func TestRestorePreflightReportShowsInsufficientSpaceError(t *testing.T) {
 
 	items := []restorePreflightItem{{Entry: docsEntry, PartCount: 1, TotalSizeBytes: math.MaxInt64}}
 	var sb strings.Builder
-	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), items, config.AuthModePassword, func() error { return nil }))
+	interacttest.WriteReport(&sb, restorePreflightReport(&config.Config{}, t.TempDir(), t.TempDir(), fsx.FreeSpace{Bytes: 1 << 40}, items, config.AuthModePassword, func() error { return nil }))
 	if !strings.Contains(sb.String(), "[ERROR] Not enough free space for the restore:") {
 		t.Fatalf("expected insufficient-space restore error line, got: %q", sb.String())
 	}
@@ -146,23 +147,22 @@ func TestValidateRestorePreflight(t *testing.T) {
 func TestValidateRestoreTargetSpace(t *testing.T) {
 	t.Parallel()
 
-	err := validateRestoreTargetSpace(t.TempDir(), []restorePreflightItem{{Entry: docsEntry, PartCount: 1, TotalSizeBytes: math.MaxInt64}})
+	err := validateRestoreTargetSpace(fsx.FreeSpace{Bytes: 1 << 40}, []restorePreflightItem{{Entry: docsEntry, PartCount: 1, TotalSizeBytes: math.MaxInt64}})
 	if err == nil || !strings.Contains(err.Error(), "Not enough free space for the restore:") {
 		t.Fatalf("expected insufficient-space error, got: %v", err)
 	}
-	if err := validateRestoreTargetSpace(t.TempDir(), []restorePreflightItem{{TotalSizeBytes: 0}}); err != nil {
+	if err := validateRestoreTargetSpace(fsx.FreeSpace{Bytes: 1 << 40}, []restorePreflightItem{{TotalSizeBytes: 0}}); err != nil {
 		t.Fatalf("expected nil when estimated bytes is zero, got: %v", err)
 	}
 }
 
-func TestQueryRestoreTargetFreeBytes(t *testing.T) {
+func TestReadTargetSpace(t *testing.T) {
 	t.Parallel()
 
 	base := t.TempDir()
 	for _, p := range []string{base, filepath.Join(base, "missing", "subdir")} {
-		free, err := queryRestoreTargetFreeBytes(p)
-		if err != nil || free == 0 {
-			t.Fatalf("queryRestoreTargetFreeBytes(%q) = %d, %v", p, free, err)
+		if free := readTargetSpace(p); free.Err != nil || free.Bytes == 0 {
+			t.Fatalf("readTargetSpace(%q) = %+v", p, free)
 		}
 	}
 }

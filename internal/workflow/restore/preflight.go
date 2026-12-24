@@ -73,6 +73,7 @@ func existingRestoreDir(dir string) string {
 func restorePreflightReport(
 	cfg *config.Config,
 	backupDir, restorePath string,
+	free fsx.FreeSpace,
 	items []restorePreflightItem,
 	mode config.AuthMode,
 	checkYubiKeyConnected func() error,
@@ -84,16 +85,15 @@ func restorePreflightReport(
 
 	estimatedRestoreBytes := estimateRestoreBytes(items)
 	destDisplay := displayRestoreOutputDir(restorePath)
-	restoreFreeBytes, restoreFreeErr := queryRestoreTargetFreeBytes(restorePath)
 
 	rows = append(rows, interact.Heading("Restore destination"))
-	if restoreFreeErr != nil {
+	if free.Err != nil {
 		rows = append(rows, interact.Item(interact.StatusError, destDisplay))
-		addError(interact.CodeFreeSpaceUnknown, problem.Errorf("The free space of the destination %s can't be read: %w.", destDisplay, restoreFreeErr))
+		addError(interact.CodeFreeSpaceUnknown, problem.Errorf("The free space of the destination %s can't be read: %w.", destDisplay, free.Err))
 	} else {
 		rows = append(rows, interact.Item(interact.StatusOK, destDisplay))
-		if fsx.IsSpaceInsufficient(estimatedRestoreBytes, restoreFreeBytes) {
-			addError(interact.CodeSpaceInsufficient, fsx.InsufficientRestoreSpace(uint64(estimatedRestoreBytes), restoreFreeBytes))
+		if fsx.IsSpaceInsufficient(estimatedRestoreBytes, free.Bytes) {
+			addError(interact.CodeSpaceInsufficient, fsx.InsufficientRestoreSpace(uint64(estimatedRestoreBytes), free.Bytes))
 		}
 	}
 
@@ -114,10 +114,10 @@ func restorePreflightReport(
 	if estimatedRestoreBytes > 0 {
 		summary[0].Text = fsx.FormatBytesBinary(uint64(estimatedRestoreBytes))
 	}
-	if restoreFreeErr != nil {
-		summary = append(summary, interact.Field("Free space", problem.Format("unknown (%v)", restoreFreeErr)))
+	if free.Err != nil {
+		summary = append(summary, interact.Field("Free space", problem.Format("unknown (%v)", free.Err)))
 	} else {
-		summary = append(summary, interact.Field("Free space", fsx.FormatBytesBinary(restoreFreeBytes)))
+		summary = append(summary, interact.Field("Free space", fsx.FormatBytesBinary(free.Bytes)))
 	}
 	summary = append(summary, interact.Field("Log level", strings.ToLower(cfg.LogLevel)))
 
@@ -141,30 +141,24 @@ func validateRestorePreflight(items []restorePreflightItem) error {
 	)
 }
 
-func validateRestoreTargetSpace(restorePath string, items []restorePreflightItem) error {
-	estimatedRestoreBytes := estimateRestoreBytes(items)
-	if estimatedRestoreBytes <= 0 {
+// validateRestoreTargetSpace blocks a restore that doesn't fit into free, the
+// destination's free space. Unknown free space or sizes don't block it.
+func validateRestoreTargetSpace(free fsx.FreeSpace, items []restorePreflightItem) error {
+	needed := estimateRestoreBytes(items)
+	if free.Err != nil || !fsx.IsSpaceInsufficient(needed, free.Bytes) {
 		return nil
 	}
-
-	restoreFreeBytes, err := queryRestoreTargetFreeBytes(restorePath)
-	if err != nil {
-		return nil
-	}
-
-	if !fsx.IsSpaceInsufficient(estimatedRestoreBytes, restoreFreeBytes) {
-		return nil
-	}
-
-	return fsx.InsufficientRestoreSpace(uint64(estimatedRestoreBytes), restoreFreeBytes)
+	return fsx.InsufficientRestoreSpace(uint64(needed), free.Bytes)
 }
 
 func estimateRestoreBytes(items []restorePreflightItem) int64 {
 	return job.SelectionBytes(selections(items))
 }
 
-func queryRestoreTargetFreeBytes(restorePath string) (uint64, error) {
-	return fsx.QueryFreeSpaceBytes(existingAncestor(restorePath))
+// readTargetSpace reads the free space of the destination, which may not
+// exist yet.
+func readTargetSpace(restorePath string) fsx.FreeSpace {
+	return fsx.ReadFreeSpace(existingAncestor(restorePath))
 }
 
 // existingAncestor returns the nearest folder of path that exists: path
