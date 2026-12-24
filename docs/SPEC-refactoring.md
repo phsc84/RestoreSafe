@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; no round is running. The last one is Part D of [PLAN-next-release.md](PLAN-next-release.md) |
+| Status | Living; the current round is in [PLAN.md](PLAN.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 
@@ -12,7 +12,7 @@ Technical debt grows with every feature. A refactoring round pays it down on pur
 
 The goal of the rounds is a level of [SPEC-quality.md](SPEC-quality.md): level 3 for a release that counts as proven, level 4 in the long run. Its report shows what is open, and the rounds stop when the level is reached.
 
-This document says how a round works. The plan of the current round is always Part B of `docs/PLAN-next-release.md`, next to the features of the same release (Part A); a new round replaces its content, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
+This document says how a round works. The plan of the current round is the part "Refactoring" of `docs/PLAN.md` ([SPEC-docs.md](SPEC-docs.md) section 3), next to the changes of the same release; the plan of the next release replaces it, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
 
 **When to start a round:**
 
@@ -122,7 +122,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - A test that something is absent can fail: a search for a name or text the code no longer uses always passes. Break the code once, or check that the same search finds the thing where it is present (refactoring before 2.4.0 RF-189).
 - The format fixtures restore bit-exact.
 - The GUI scripts in `scripts/gui-test` still find every control (`ids_test.go`) and run.
-- The manual checklist (`docs/GUIDE-gui-test.md`) has no row that a script could cover instead.
+- The manual checklist (`docs/GUIDE-test.md`) has no row that a script could cover instead.
 - Elevated and not elevated: code whose behaviour depends on the process's privileges (backup semantics, file locks, ACLs) is tested both ways. The CI runner is elevated, users usually are not; refactoring 2.0 RF-59 was found only by that difference. A test that needs a permission to be denied (an ACL deny entry) did not take effect on every runner; such a test skips with the reason, and a second test reaches the same code in a way that works everywhere, so the floor does not depend on the runner (RF-68).
 
 ### 5.6 Tooling, build and CI
@@ -187,12 +187,12 @@ A round is done when every P1 and P2 item is done or dropped with a reason, and 
 2. Copy the unfinished items (P3, and parts of P1 or P2 items that were explicitly deferred), with their evidence re-checked, into a "Carried over" section at the end of the plan; the next round starts from there.
 3. Update this document with what the round taught: a new checklist point for a kind of finding the checklist missed, a new standing constraint, a better command.
 4. Mark the plan "Done <date>" in `docs/README.md`.
-5. Right after the next release, replace Part B of `PLAN-next-release.md` with the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
+5. Right after the next release, put into the new `PLAN.md` the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
 
 ## 9. Template for a round's plan
 
 ```markdown
-# Part B: Refactoring round after <release>
+# Refactoring: <goal of the round>
 
 | | |
 |---|---|

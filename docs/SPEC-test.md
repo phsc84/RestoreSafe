@@ -4,7 +4,7 @@
 |---|---|
 | Status | Living. Section 9 is planned, not built |
 | Covers | What RestoreSafe's tests must catch, which kinds there are, when each runs, and the rules for writing them |
-| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-gui-test.md](GUIDE-gui-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 11 |
+| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-test.md](GUIDE-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 11 |
 
 ## 1. What the tests are for
 
@@ -30,7 +30,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 | GUI scripts | `scripts/gui-test` | The real window: backup, restore, verify, the hero of each condition |
 | Comparison of two builds | `tools/ci visual` (section 6) | Every visible change, wanted or not |
 | Throughput | opt-in benchmarks | A backup or restore that became slower |
-| Manual tests | GUIDE-gui-test | What only a person or real hardware can judge |
+| Manual tests | GUIDE-test | What only a person or real hardware can judge |
 
 ## 3. What runs when
 
@@ -89,7 +89,7 @@ It takes over mouse and keyboard for about 4 minutes and isn't part of `ci.yml`.
 
 ## 7. Manual tests
 
-[GUIDE-gui-test.md](GUIDE-gui-test.md) holds what automation can't judge: real YubiKeys and Windows Security prompts, Narrator, high contrast, changing the scaling, pulling a drive or network cable, logging off during a backup, and the usability session. It is a guide of what to test, not a record of results. A row that a script could cover gets a script.
+[GUIDE-test.md](GUIDE-test.md) holds what automation can't judge: real YubiKeys and Windows Security prompts, Narrator, high contrast, changing the scaling, pulling a drive or network cable, logging off during a backup, and the usability session. It is a guide of what to test, not a record of results. A row that a script could cover gets a script.
 
 A check that needs a person or hardware for one item of a plan names who does it and before which release, in the item itself.
 
@@ -99,7 +99,7 @@ A release ships only when all five CI jobs are green and every dependency and to
 
 - the GUI scripts pass at 100 % and 150 %;
 - the rows of the checklist that the changes touch are tested by hand (all rows for a major release or a redesign of the window), or accepted with a reason;
-- the usability session, when one is due (GUIDE-gui-test section 10), found no task that failed.
+- the usability session, when one is due (GUIDE-test section 10), found no task that failed.
 
 After the build, the ZIP is downloaded from the draft release and tested before it is published ([GUIDE-development.md](GUIDE-development.md) section 13).
 
@@ -117,7 +117,7 @@ A test-only program that opens every page and dialog directly from view models, 
 | VC-4 | A test compares the catalog with the view constructors of `gui/view` and fails on a screen without a shot. |
 | VC-5 | With the tag, `win32.DpiForWindow` returns the scaling the gallery sets: 96, 120, 144, 168, 192 and 240 dpi, default and minimum window size, and dialogs on a work area of 1366 × 768. |
 
-Limits: check boxes, scroll bars, the title bar and task dialogs follow the real scaling, and high contrast is a setting of the system, so a gallery can only give RestoreSafe's own drawing those colors. Changing the scaling by hand with the main window and a dialog open (GUIDE-gui-test section 8) stays; it takes the same path as moving to another monitor. Virtual monitors, a VM or scripted scaling changes aren't worth their cost: scaling defects are cosmetic and can't affect a backup.
+Limits: check boxes, scroll bars, the title bar and task dialogs follow the real scaling, and high contrast is a setting of the system, so a gallery can only give RestoreSafe's own drawing those colors. Changing the scaling by hand with the main window and a dialog open (GUIDE-test section 8) stays; it takes the same path as moving to another monitor. Virtual monitors, a VM or scripted scaling changes aren't worth their cost: scaling defects are cosmetic and can't affect a backup.
 
 ### 9.2 Structure snapshots
 

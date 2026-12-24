@@ -1,4 +1,4 @@
-﻿# Check-Interactions.ps1 - walks the rows of docs/GUIDE-gui-test.md that a
+﻿# Check-Interactions.ps1 - walks the rows of docs/GUIDE-test.md that a
 # script can cover beyond the smoke test, on the setup that
 # Smoke-BackupRestore.ps1 leaves (its backups must exist):
 #   BP-4  Full backup instead switches every folder to a full backup, Back to

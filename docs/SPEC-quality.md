@@ -130,5 +130,5 @@ Some tests cannot pass inside a sandbox. For them, `sandbox` in `project.json` n
   git push origin --delete mutation/run
   ```
 
-- **Manual checklist:** [GUIDE-gui-test.md](GUIDE-gui-test.md).
+- **Manual checklist:** [GUIDE-test.md](GUIDE-test.md).
 - **Exceptions** come from what SPEC-refactoring 5.8 decided against.

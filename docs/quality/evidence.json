@@ -4,7 +4,7 @@
   ],
   "realUseSince": "2026-10-10",
   "defects": [],
-  "checklist": {"file": "docs/GUIDE-gui-test.md", "passed": ""},
+  "checklist": {"file": "docs/GUIDE-test.md", "passed": ""},
   "operations": [
     {"name": "Create a backup", "tests": {
       "crash": "internal/workflow/backup TestRemoveLeftoverTempPartsDeletesOnlyTempParts",

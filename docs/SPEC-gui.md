@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | Living; describes 2.3.0 (2026-12-21) and what `dev` has added since. What the code doesn't do yet is marked "not built yet" with its item in [PLAN-next-release.md](PLAN-next-release.md). |
+| Status | Living; describes 2.3.0 (2026-12-21) and what `dev` has added since. What the code doesn't do yet is marked "not built yet" with its item in [PLAN.md](PLAN.md). |
 | Planned | Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
-| Manual tests | [GUIDE-gui-test.md](GUIDE-gui-test.md) |
+| Manual tests | [GUIDE-test.md](GUIDE-test.md) |
 | Dependencies | None new: Win32 through `golang.org/x/sys/windows`, no cgo |
 
 ## 0. How to use this document (read first)

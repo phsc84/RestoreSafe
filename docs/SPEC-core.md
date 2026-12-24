@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. Reviewed 2026-10-24 for gaps, security and robustness; what the code doesn't do yet is marked "not built yet" with its item in [PLAN-next-release.md](PLAN-next-release.md). |
+| Status | Living. Introduced with 2.0.0 (2026-10-10); YubiKey paths tested on hardware in the GUI checklist run of 2026-10-09. The on-disk format (sections 4 and 5) is frozen for 2.x. Reviewed 2026-10-24 for gaps, security and robustness; what the code doesn't do yet is marked "not built yet" with its item in [PLAN.md](PLAN.md). |
 | Compatibility | 2.x cannot read 1.x backups; 1.x cannot read 2.x backups. |
 | User interface | [SPEC-gui.md](SPEC-gui.md) |
 

@@ -277,7 +277,7 @@ go run ./tools/ci fast
 ## 11. Manual testing
 
 - `sandbox\` is the personal folder for manual tests (configurations, source and backup directories). It is ignored by Git.
-- `scripts\gui-test\` contains the PowerShell UI automation used for the manual GUI checklist (`docs\GUIDE-gui-test.md`); see its README.
+- `scripts\gui-test\` contains the PowerShell UI automation used for the manual GUI checklist (`docs\GUIDE-test.md`); see its README.
 
 ### Throughput benchmarks
 
@@ -383,4 +383,4 @@ git push
 
 ### Step 7 – Start the next plan
 
-Right after the release, on `dev`: replace the content of `docs\PLAN-next-release.md`. Part A takes the open SF items, Part B the finished round's result as its first baseline and its carried-over items (SPEC-refactoring section 8, step 5).
+Right after the release, on `dev`: replace the content of `docs\PLAN.md` with the plan of the next release (SPEC-docs section 3). It takes over the open items, and the finished round's result as the baseline of the next one (SPEC-refactoring section 8, step 5).

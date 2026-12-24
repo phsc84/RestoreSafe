@@ -1,14 +1,27 @@
-# Plan: 2.4.0, the release after 2.3.0
+# Plan: 2.4.0
 
 | | |
 |---|---|
-| Status | Part A built (SF-22 to SF-34) and Part B done, both 2026-12-22; Parts C and D done 2026-12-24; owner tests of all four open (A.4) |
+| Status | Parts A to D done (2026-12-22 and 2026-12-24); Part E in progress; owner tests open (A.4) |
+| Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
 | Part C | A second refactoring round, on what the tools don't report (RF-184 to RF-198) |
 | Part D | A third round, towards level 2 of [SPEC-quality.md](SPEC-quality.md) (RF-199 to RF-203) |
+| Part E | A fourth round, towards level 3 (from RF-204) |
 | Origin | Bug hunt and review of the encryption after 2.3.0, 2026-12-22 |
 | Earlier plans | 2.3.0 (SF-1 to SF-21, RF-133 to RF-162): `git show v2.3.0:docs/PLAN-next-release.md`; before that `docs/PLAN-refactoring.md` at `v2.2.0`, `v2.1.0` and `v2.0.0` |
+
+# Open
+
+| ID | What | Who | State |
+|---|---|---|---|
+| A.4 | Owner tests over everything | Owner | open |
+| RF-204 | Tests for a missing drive and for a crash while deleting (E.4) | Developer | open |
+| RF-205 | Full review of all critical packages (E.5) | Developer | open |
+| — | Release 2.4.0, after the two | Developer, with the owner's OK | open |
+
+Next free IDs: SF-35, RF-206.
 
 # Part A: Fixes and gaps
 
@@ -53,7 +66,7 @@ Once, over everything, on Windows 11:
 4. Move the last part of a full backup that has a differential elsewhere, run a backup with `retention_keep: 3`, move the part back, restore the differential.
 5. Back up to the NAS once.
 6. A backup of a folder with very many small files on the NAS: the Create backup window opens sooner than with 2.3.0 (SF-33).
-7. New keys: the new CR-2 row of [GUIDE-gui-test.md](GUIDE-gui-test.md) section 2 (passwords that are refused).
+7. New keys: the new CR-2 row of [GUIDE-test.md](GUIDE-test.md) section 2 (passwords that are refused).
 
 ## A.5 Decisions
 
@@ -295,6 +308,44 @@ The rest of level 3: failure tests for a missing drive and for a crash while bac
 ## D.8 Carried over
 
 Nothing. The next round's IDs go on from RF-204.
+
+# Part E: Fourth refactoring round before 2.4.0: level 3
+
+| | |
+|---|---|
+| Status | In progress since 2026-12-24 |
+| Follows | [SPEC-refactoring.md](SPEC-refactoring.md), with the measurement of [SPEC-quality.md](SPEC-quality.md) |
+| Baseline | `5989824` |
+| Scope | What the quality report shows as open for level 3. Not touched: the backup format, the texts, the order of questions, the log. |
+
+## E.1 Purpose
+
+Level 3 asks for proof: a test for each failure that can hit an operation, and a full review that finds no serious defect.
+
+## E.2 Baseline (measured 2026-12-24)
+
+| Measure | This round's start | Result |
+|---|---|---|
+| Failures without a test | 6 | |
+| Deliberate bugs the tests of the critical packages notice | 83.7 % | |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | |
+| Level | 2 | |
+
+## E.3 Constraints
+
+The standing constraints of SPEC-refactoring section 2. A failure counts as tested only if the test makes it happen, and a review counts with what it found, also after the fix.
+
+## E.4 Tests
+
+**RF-204 (P2) Each failure has a test.** Evidence: the report names six: a missing drive while a backup is created, restored, deleted and cleaned up, and a crash while backups are deleted and cleaned up.
+Change: a test for each, against the real operation.
+Acceptance: no open cell in the table "Failure tests" of the report.
+
+## E.5 Review
+
+**RF-205 (P1) Full review of the critical packages.** Evidence: the last one (2026-12-22) found four serious defects.
+Change: all 18 packages read with the checklist of SPEC-refactoring section 5; each finding becomes an item with a test that fails on the old code.
+Acceptance: the review is entered in `quality/evidence.json` with its count.
 
 # Done when
 
