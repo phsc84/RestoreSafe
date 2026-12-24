@@ -260,16 +260,15 @@ func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newS
 	if err := checkYubiKeyConnectedFn(); err != nil {
 		return newSlot{}, yubikey.ErrRequired
 	}
-	combined, challengeJSON, err := combineWithPasswordFn(password, mode == config.AuthModeYubiKey)
+	combined, challenge, err := combineWithPasswordFn(password, mode == config.AuthModeYubiKey)
 	if err != nil {
 		return newSlot{}, err
 	}
-	cd, err := yubikey.ParseChallengeJSON(challengeJSON)
-	if err != nil {
+	if err := challenge.Validate(); err != nil {
 		cryptox.ZeroBytes(combined)
 		return newSlot{}, problem.Errorf("The YubiKey can't be registered: %w.", err)
 	}
-	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &cd}, nil
+	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &challenge}, nil
 }
 
 // errShownCodeDoesntUnlock stops an enrollment whose recovery code, read as

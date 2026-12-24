@@ -2,7 +2,6 @@ package backup
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -43,9 +42,9 @@ func stubEnrollment(t *testing.T, s *enrollStub) {
 	}
 	s.ui = &interacttest.Script{Secrets: passwords}
 	checkYubiKeyConnectedFn = func() error { return nil }
-	combineWithPasswordFn = func(pw []byte, noPassword bool) ([]byte, string, error) {
-		raw, _ := json.Marshal(yubikey.ChallengeData{Version: 1, NoPassword: noPassword, CredID: "Y3JlZC1h", Salt: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="})
-		return yubikey.CombinePasswordWithSecret(pw, s.yubiKey), string(raw), nil
+	combineWithPasswordFn = func(pw []byte, noPassword bool) ([]byte, yubikey.ChallengeData, error) {
+		challenge := yubikey.ChallengeData{Version: 1, NoPassword: noPassword, CredID: "Y3JlZC1h", Salt: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="}
+		return yubikey.CombinePasswordWithSecret(pw, s.yubiKey), challenge, nil
 	}
 	code, _ := recovery.Generate()
 	s.code, s.secret = string(code.Display()), code.Secret()

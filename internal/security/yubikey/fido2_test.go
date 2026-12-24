@@ -45,87 +45,60 @@ func TestCheckConnectedPropagatesError(t *testing.T) {
 	}
 }
 
-// ── ValidateChallengeJSON tests ───────────────────────────────────────────────
+// ── Validate tests ───────────────────────────────────────────────
 
-func makeValidChallengeJSON(t *testing.T) string {
-	t.Helper()
-	cd := ChallengeData{
+func validChallenge() ChallengeData {
+	return ChallengeData{
 		Version: 1,
 		CredID:  base64.StdEncoding.EncodeToString(make([]byte, 64)),
 		Salt:    base64.StdEncoding.EncodeToString(make([]byte, fido2SaltSize)),
 	}
-	b, err := json.Marshal(cd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }
 
-func TestValidateChallengeJSONAcceptsValid(t *testing.T) {
+func TestValidateChallengeAcceptsValid(t *testing.T) {
 	t.Parallel()
-	if err := ValidateChallengeJSON(makeValidChallengeJSON(t)); err != nil {
+	if err := validChallenge().Validate(); err != nil {
 		t.Fatalf("expected no error, got: %v", err)
 	}
 }
 
-func TestValidateChallengeJSONRejectsEmpty(t *testing.T) {
-	t.Parallel()
-	if err := ValidateChallengeJSON(""); err == nil {
-		t.Fatal("expected error for empty input")
-	}
-}
-
-func TestValidateChallengeJSONRejectsMalformedJSON(t *testing.T) {
-	t.Parallel()
-	err := ValidateChallengeJSON("not-json")
-	if err == nil {
-		t.Fatal("expected error for malformed JSON")
-	}
-	if !strings.Contains(err.Error(), "not valid JSON") {
-		t.Fatalf("expected JSON decode error, got: %v", err)
-	}
-}
-
-func TestValidateChallengeJSONRejectsMissingCredID(t *testing.T) {
+func TestValidateChallengeRejectsMissingCredID(t *testing.T) {
 	t.Parallel()
 	cd := ChallengeData{
 		Version: 1,
 		CredID:  "",
 		Salt:    base64.StdEncoding.EncodeToString(make([]byte, fido2SaltSize)),
 	}
-	b, _ := json.Marshal(cd)
-	if err := ValidateChallengeJSON(string(b)); err == nil {
+	if err := cd.Validate(); err == nil {
 		t.Fatal("expected error for missing cred_id")
 	}
 }
 
-func TestValidateChallengeJSONRejectsOversizedCredID(t *testing.T) {
+func TestValidateChallengeRejectsOversizedCredID(t *testing.T) {
 	t.Parallel()
 	cd := ChallengeData{
 		Version: 1,
 		CredID:  base64.StdEncoding.EncodeToString(make([]byte, fido2CredIDMax+1)),
 		Salt:    base64.StdEncoding.EncodeToString(make([]byte, fido2SaltSize)),
 	}
-	b, _ := json.Marshal(cd)
-	if err := ValidateChallengeJSON(string(b)); err == nil {
+	if err := cd.Validate(); err == nil {
 		t.Fatal("expected error for oversized cred_id")
 	}
 }
 
-func TestValidateChallengeJSONRejectsWrongSaltLength(t *testing.T) {
+func TestValidateChallengeRejectsWrongSaltLength(t *testing.T) {
 	t.Parallel()
 	cd := ChallengeData{
 		Version: 1,
 		CredID:  base64.StdEncoding.EncodeToString(make([]byte, 64)),
 		Salt:    base64.StdEncoding.EncodeToString(make([]byte, 16)), // wrong size
 	}
-	b, _ := json.Marshal(cd)
-	if err := ValidateChallengeJSON(string(b)); err == nil {
+	if err := cd.Validate(); err == nil {
 		t.Fatal("expected error for wrong salt length")
 	}
 }
 
-func TestParseChallengeAcceptsMatchingChecksum(t *testing.T) {
+func TestValidateChallengeAcceptsMatchingChecksum(t *testing.T) {
 	t.Parallel()
 	cd := ChallengeData{
 		Version: 1,
@@ -133,13 +106,12 @@ func TestParseChallengeAcceptsMatchingChecksum(t *testing.T) {
 		Salt:    base64.StdEncoding.EncodeToString(make([]byte, fido2SaltSize)),
 	}
 	cd.Sum = challengeChecksum(cd)
-	b, _ := json.Marshal(cd)
-	if err := ValidateChallengeJSON(string(b)); err != nil {
+	if err := cd.Validate(); err != nil {
 		t.Fatalf("expected valid challenge with matching checksum, got: %v", err)
 	}
 }
 
-func TestParseChallengeRejectsCorruptedChecksum(t *testing.T) {
+func TestValidateChallengeRejectsCorruptedChecksum(t *testing.T) {
 	t.Parallel()
 	salt := make([]byte, fido2SaltSize)
 	cd := ChallengeData{
@@ -151,9 +123,7 @@ func TestParseChallengeRejectsCorruptedChecksum(t *testing.T) {
 	// Corrupt the salt after the checksum was computed, keeping a valid length.
 	salt[0] = 0xFF
 	cd.Salt = base64.StdEncoding.EncodeToString(salt)
-	b, _ := json.Marshal(cd)
-
-	err := ValidateChallengeJSON(string(b))
+	err := cd.Validate()
 	if err == nil {
 		t.Fatal("expected error for corrupted challenge checksum")
 	}
@@ -170,16 +140,12 @@ func TestCombineWithPasswordWritesChecksum(t *testing.T) {
 	fido2MakeCredFn = func() ([]byte, error) { return []byte("cred"), nil }
 	fido2GetHmacFn = func(_, _ []byte) ([]byte, error) { return make([]byte, fido2SaltSize), nil }
 
-	_, chalJSON, err := CombineWithPassword([]byte("pw"), false)
+	_, cd, err := CombineWithPassword([]byte("pw"), false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	cd, err := parseChallengeData(chalJSON)
-	if err != nil {
-		t.Fatalf("failed to parse challenge JSON: %v", err)
-	}
 	if cd.Sum == "" {
-		t.Fatal("expected non-empty integrity checksum in challenge JSON")
+		t.Fatal("expected non-empty integrity checksum in the challenge")
 	}
 	if cd.Sum != challengeChecksum(cd) {
 		t.Fatal("written checksum does not match recomputed checksum")
@@ -206,18 +172,15 @@ func TestCombineWithPasswordSucceeds(t *testing.T) {
 	}
 
 	password := []byte("backup-pw")
-	combined, chalJSON, err := CombineWithPassword(password, false)
+	combined, cd, err := CombineWithPassword(password, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if chalJSON == "" {
-		t.Fatal("expected non-empty challenge JSON")
 	}
 	if len(combined) != len(password)+len(wantSecret) {
 		t.Fatalf("combined length: got %d, want %d", len(combined), len(password)+len(wantSecret))
 	}
-	if err := ValidateChallengeJSON(chalJSON); err != nil {
-		t.Fatalf("returned challenge JSON is invalid: %v", err)
+	if err := cd.Validate(); err != nil {
+		t.Fatalf("returned challenge is invalid: %v", err)
 	}
 }
 
@@ -243,13 +206,9 @@ func TestCombineWithPasswordSetsNoPWFlag(t *testing.T) {
 	fido2MakeCredFn = func() ([]byte, error) { return []byte("cred"), nil }
 	fido2GetHmacFn = func(_, _ []byte) ([]byte, error) { return make([]byte, fido2SaltSize), nil }
 
-	_, chalJSON, err := CombineWithPassword([]byte{}, true)
+	_, cd, err := CombineWithPassword([]byte{}, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	cd, err := parseChallengeData(chalJSON)
-	if err != nil {
-		t.Fatalf("failed to parse challenge JSON: %v", err)
 	}
 	if !cd.NoPassword {
 		t.Fatal("expected NoPassword=true in YubiKey-only mode")
@@ -368,25 +327,6 @@ func TestBuildClientData(t *testing.T) {
 	}
 }
 
-func TestParseChallengeJSONReadsValidChallenge(t *testing.T) {
-	t.Parallel()
-
-	cd, err := ParseChallengeJSON(makeValidChallengeJSON(t))
-	if err != nil {
-		t.Fatalf("ParseChallengeJSON returned error: %v", err)
-	}
-	if cd.Version != 1 {
-		t.Fatalf("expected version 1, got %d", cd.Version)
-	}
-}
-
-func TestParseChallengeJSONRejectsInvalidContent(t *testing.T) {
-	t.Parallel()
-	if _, err := ParseChallengeJSON("not-json"); err == nil {
-		t.Fatal("expected error for invalid challenge content")
-	}
-}
-
 func TestSetParentWindowSetsTheDialogParent(t *testing.T) {
 	t.Cleanup(func() { SetParentWindow(0) })
 	SetParentWindow(0x1234)
@@ -402,10 +342,5 @@ func TestSetParentWindowSetsTheDialogParent(t *testing.T) {
 // deriveSecret asks for the secret of one valid challenge.
 func deriveSecret(t *testing.T) ([]byte, error) {
 	t.Helper()
-	cd, err := ParseChallengeJSON(makeValidChallengeJSON(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, err := DeriveFIDO2Secret(cd)
-	return secret, err
+	return DeriveFIDO2Secret(validChallenge())
 }

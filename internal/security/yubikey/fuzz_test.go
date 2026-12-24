@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// FuzzParseChallengeJSON checks that accepted challenge data survives a
-// round trip through JSON.
-func FuzzParseChallengeJSON(f *testing.F) {
+// FuzzChallengeData checks that a challenge accepted from a backup header
+// survives a round trip through JSON.
+func FuzzChallengeData(f *testing.F) {
 	seed, _ := json.Marshal(ChallengeData{
 		Version: 1,
 		CredID:  base64.StdEncoding.EncodeToString(make([]byte, 64)),
@@ -17,16 +17,17 @@ func FuzzParseChallengeJSON(f *testing.F) {
 	f.Add(string(seed))
 	f.Add(`{"version":1}`)
 	f.Fuzz(func(t *testing.T, s string) {
-		cd, err := ParseChallengeJSON(s)
-		if err != nil {
+		var cd ChallengeData
+		if json.Unmarshal([]byte(s), &cd) != nil || cd.Validate() != nil {
 			return
 		}
 		again, err := json.Marshal(cd)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if cd2, err := ParseChallengeJSON(string(again)); err != nil || cd2 != cd {
-			t.Fatalf("%q parsed as %+v, which does not parse again (%v)", s, cd, err)
+		var cd2 ChallengeData
+		if err := json.Unmarshal(again, &cd2); err != nil || cd2 != cd || cd2.Validate() != nil {
+			t.Fatalf("%q parsed as %+v, then as %+v (%v)", s, cd, cd2, err)
 		}
 	})
 }

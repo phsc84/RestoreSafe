@@ -3,7 +3,6 @@ package container
 import (
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -269,11 +268,7 @@ func validateSlot(s Slot) error {
 		if s.Challenge == nil {
 			return fmt.Errorf("missing YubiKey challenge")
 		}
-		raw, err := json.Marshal(s.Challenge)
-		if err != nil {
-			return err
-		}
-		if err := yubikey.ValidateChallengeJSON(string(raw)); err != nil {
+		if err := s.Challenge.Validate(); err != nil {
 			return err
 		}
 		if s.Challenge.NoPassword != (s.Type == SlotYubiKey) {
