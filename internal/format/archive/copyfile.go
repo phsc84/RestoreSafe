@@ -2,17 +2,20 @@ package archive
 
 import (
 	"archive/tar"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
-	"golang.org/x/sys/windows"
 )
 
 // copyBufferSize is the size of the reads from source files and the writes of
@@ -106,8 +109,9 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 	}
 	// A program that rewrites the file in place while it is copied leaves a
 	// mixture of old and new content of the same size (core spec 6.5).
-	if err := checkUnchangedWhileCopied(f, size, meta); err != nil {
-		return manifest.Entry{}, newUnreadable(path, err, true)
+	sum := hasher.Sum(nil)
+	if err := b.checkCopied(f, path, size, meta, sum); err != nil {
+		return manifest.Entry{}, err
 	}
 
 	return manifest.Entry{
@@ -118,10 +122,30 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 		ChangeTime:   meta.ChangeTime,
 		CreationTime: meta.CreationTime,
 		Attributes:   meta.Attributes,
-		Hash:         hex.EncodeToString(hasher.Sum(nil)),
+		Hash:         hex.EncodeToString(sum),
 		Origin:       b.origin,
 		Offset:       &offset,
 	}, nil
+}
+
+// checkCopied returns nil when the file at path, open as f, didn't change
+// while its first size bytes with the checksum sum were copied; meta is what
+// it had before.
+func (b *tarBuilder) checkCopied(f *os.File, path string, size int64, meta basicInfo, sum []byte) error {
+	// Where the times come late, a program that still has it open leaves them
+	// as they were, so the content is read twice; one that closed it doesn't.
+	twice := b.timesComeLate(meta) && openForWriting(path)
+	err := checkUnchangedWhileCopied(f, size, meta)
+	if err == nil && twice {
+		err = b.sameContent(f, size, sum)
+	}
+	if ctxErr := b.ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	if err != nil {
+		return newUnreadable(path, err, true)
+	}
+	return nil
 }
 
 // errChangedWhileCopied is why a file that changed during its copy isn't
@@ -141,6 +165,38 @@ func checkUnchangedWhileCopied(f *os.File, size int64, before basicInfo) error {
 		return err
 	}
 	if fi.Size() != size || after.ModTime != before.ModTime || after.ChangeTime != before.ChangeTime {
+		return errChangedWhileCopied
+	}
+	return nil
+}
+
+// timesComeLate reports whether the file system of the source updates the
+// times of a file only when a program that wrote it closes or flushes it, so
+// that they say nothing about a file that is open for writing: measured on
+// FAT32 and exFAT, also on a share; NTFS and ReFS update them with each write
+// (core spec 6.8). meta is that of a file in the source.
+func (b *tarBuilder) timesComeLate(meta basicInfo) bool {
+	return b.lateTimes || meta.ChangeTime == 0
+}
+
+// lateTimes reports whether dir is on a file system of the FAT family; tests
+// replace it.
+var lateTimes = func(dir string) bool {
+	name, err := fsx.FileSystemName(dir)
+	return err == nil && strings.Contains(strings.ToUpper(name), "FAT")
+}
+
+// sameContent reads the open file f again and compares its first size bytes
+// with sum, the checksum of what was copied.
+func (b *tarBuilder) sameContent(f *os.File, size int64, sum []byte) error {
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	hasher := sha256.New()
+	if _, err := io.CopyBuffer(&fsx.ContextWriter{Ctx: b.ctx, W: hasher}, io.LimitReader(f, size), b.buf); err != nil {
+		return err
+	}
+	if !bytes.Equal(hasher.Sum(nil), sum) {
 		return errChangedWhileCopied
 	}
 	return nil

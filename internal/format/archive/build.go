@@ -129,6 +129,8 @@ type tarBuilder struct {
 	// files of the full backup a differential is based on, by path.
 	origin    string
 	baseFiles map[string]*manifest.Entry
+	// lateTimes is set on FAT and exFAT (timesComeLate).
+	lateTimes bool
 	// siblings are the lower-case names recorded so far in the folder the
 	// walk is in, and in each folder above it, by depth.
 	siblings []map[string]struct{}
@@ -147,6 +149,7 @@ func newTarBuilder(ctx context.Context, w io.Writer, opts BuildOptions, mb *mani
 	if b.stats == nil {
 		b.stats = &BuildStats{}
 	}
+	b.lateTimes = lateTimes(b.srcDir)
 	b.excludes = normalizeExcludes(b.srcDir, opts.ExcludeDirs)
 	if opts.Base != nil {
 		b.origin = manifest.OriginDiff
@@ -349,9 +352,10 @@ func (b *tarBuilder) addDir(path, rel string) error {
 // addFile records a file: unchanged since the full backup, or stored in the
 // TAR, or skipped when it cannot be read. The size is read from the file:
 // the listing of its folder has an old one while a program has it open.
+// Where the times come late too, a file open for writing counts as changed.
 func (b *tarBuilder) addFile(path, rel string) error {
 	if base := b.baseFiles[rel]; base != nil {
-		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) {
+		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) && !(b.timesComeLate(meta) && openForWriting(path)) {
 			b.mb.Add(fromBase(base, false, false))
 			b.stats.Unchanged++
 			return nil

@@ -20,7 +20,7 @@
 | RF-208 | Fourth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-49, RF-209.
+Next free IDs: SF-50, RF-209.
 
 # Part A: Fixes and gaps
 
@@ -61,6 +61,7 @@ Next free IDs: SF-49, RF-209.
 | SF-46 | Low | A file named only with a no-break space ended the backup of its folder with an internal error. Found by RF-207. | It is backed up. | Done |
 | SF-47 | Low | On a drive or server without file locks, a restore was refused with "a backup is running". Found by RF-207. | It goes on with a warning, as on a read-only medium (core 14). | Done |
 | SF-48 | Medium, restore | A differential was refused for lack of space when it and its full backup together didn't fit, although its files did. Found by RF-207. | The file list decides, before anything is written (core 7.2). | Done |
+| SF-49 | High, wrong result, rare | On FAT and exFAT, a write through an open file changes no time until the program closes it. A differential took such a file for unchanged when its size stayed the same, and a mixture of old and new content copied meanwhile wasn't noticed. Found by RF-208. | There, a file open for writing counts as changed and is read twice (core 6.5, 6.8). | Done |
 
 ## A.3 Behaviour to know
 

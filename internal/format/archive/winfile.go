@@ -3,6 +3,7 @@
 package archive
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,6 +175,23 @@ func openSource(path string) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	return os.NewFile(uintptr(h), path), nil
+}
+
+// openForWriting reports whether another program has the file at path open
+// and may write to it: Windows then refuses to open it for a reader that
+// allows no writers. Without backup semantics, as in openSource, which would
+// pass that check.
+func openForWriting(path string) bool {
+	p, err := windows.UTF16PtrFromString(extendedPath(path))
+	if err != nil {
+		return false
+	}
+	h, err := windows.CreateFile(p, windows.FILE_READ_DATA, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return errors.Is(err, windows.ERROR_SHARING_VIOLATION)
+	}
+	windows.CloseHandle(h) //nolint:errcheck
+	return false
 }
 
 // extendedPath adds the \\?\ prefix to a long absolute path, as os.Open
