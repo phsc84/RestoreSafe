@@ -3,6 +3,7 @@ package fsx
 import (
 	"errors"
 	"os"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -73,6 +74,42 @@ func (fl *Flusher) Finish() error {
 		return fail(err)
 	}
 	return nil
+}
+
+// Renamed brings the names of files to the drive that were just renamed;
+// their content is there already. On NTFS and ReFS that is the journal. FAT
+// and exFAT have none, and Windows writes their folders in any order: a power
+// cut could undo a rename but not a deletion made after it. There, and on a
+// network drive, flushing a file writes its name too.
+func (fl *Flusher) Renamed(paths []string) error {
+	if fl.together {
+		return fl.Finish()
+	}
+	for _, p := range paths {
+		if err := flushWhenFree(p, 500*time.Millisecond, 30*time.Second); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// flushWhenFree flushes the file at path. A virus scanner may hold a new
+// file for a moment and allow no writers: then it tries again until timeout.
+func flushWhenFree(path string, wait, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err == nil {
+			return errors.Join(flushed(f.Sync()), f.Close())
+		}
+		if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+			return nil // a drive that lets nobody change a finished file
+		}
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(wait)
+	}
 }
 
 // flushed returns err, the result of a flush, unless the file system doesn't

@@ -154,8 +154,18 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.SyncParts {
+		// Before retention deletes an older backup (core spec 4.7).
+		if err := flushNames(p.OutputDir, finalParts); err != nil {
+			return nil, problem.Errorf("The names of the finished backup files can't be written to the drive of %s: %w.", problem.Path(p.OutputDir), err).WithRemedy("Check the drive and its connection, then start the backup again.")
+		}
+	}
 	return &Result{Parts: finalParts, Header: h, Manifest: mb.Footer(), Stats: stats}, nil
 }
+
+// flushNames brings the names of the renamed parts to the drive of dir;
+// tests replace it.
+var flushNames = func(dir string, parts []string) error { return fsx.NewFlusher(dir).Renamed(parts) }
 
 // newHeader returns the header of the backup p describes, and refuses a
 // differential that doesn't belong to its base.

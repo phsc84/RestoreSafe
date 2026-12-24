@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 
 	"github.com/phsc84/restoresafe/internal/testutil/drive"
+	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 )
 
 func TestFlusher(t *testing.T) {
@@ -95,5 +97,57 @@ func TestFlusherFollowsALinkToAShare(t *testing.T) {
 	}
 	if NewFlusher(link).together {
 		t.Error("the files of a network drive behind a link are flushed together")
+	}
+}
+
+// SF-51: the names of renamed files are on the drive before anything else
+// happens, or the caller learns that they aren't.
+func TestFlusherRenamed(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path, missing := filepath.Join(dir, "a"), filepath.Join(dir, "missing")
+	if err := os.WriteFile(path, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, fl := range []*Flusher{NewFlusher(dir), newFlusher(dir, true)} {
+		if err := fl.Renamed([]string{path}); err != nil {
+			t.Errorf("%+v: %v", *fl, err)
+		}
+	}
+	if err := (&Flusher{dir: dir}).Renamed([]string{path, missing}); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a missing file: %v", err)
+	}
+	if (&Flusher{dir: missing, together: true}).Renamed([]string{path}) == nil {
+		t.Error("a missing folder was flushed")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "content" {
+		t.Errorf("the flush changed the file: %q, %v", got, err)
+	}
+}
+
+func TestFlushWhenFreeWaitsForAHeldFile(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "a")
+	if err := os.WriteFile(path, []byte("content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := filelock.Hold(t, path)
+	const timeout = 100 * time.Millisecond
+	start := time.Now()
+	if err := flushWhenFree(path, 10*time.Millisecond, timeout); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) || time.Since(start) < timeout {
+		t.Fatalf("held: %v after %v", err, time.Since(start))
+	}
+	go func() { time.Sleep(50 * time.Millisecond); release() }()
+	if err := flushWhenFree(path, 10*time.Millisecond, 30*time.Second); err != nil {
+		t.Fatalf("free again: %v", err)
+	}
+	// Where nobody may change a finished file, nothing can be flushed.
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if err := flushWhenFree(path, 10*time.Millisecond, timeout); err != nil {
+		t.Fatalf("read-only: %v", err)
 	}
 }
