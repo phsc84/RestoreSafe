@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +98,10 @@ func TestFlusherFollowsALinkToAShare(t *testing.T) {
 	}
 	if NewFlusher(link).together {
 		t.Error("the files of a network drive behind a link are flushed together")
+	}
+	// Its file system is that of the server's drive, not of this PC's (SF-55).
+	if root, err := volumeRoot(link); err != nil || !strings.HasPrefix(windows.UTF16ToString(root), `\\localhost\`) {
+		t.Errorf("the drive of %s is %s, %v", link, windows.UTF16ToString(root), err)
 	}
 }
 

@@ -123,13 +123,6 @@ func flushed(err error) error {
 
 // onNetwork reports whether path, which exists, is on a network drive.
 func onNetwork(path string) bool {
-	p, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return false
-	}
-	root := make([]uint16, windows.MAX_LONG_PATH)
-	if err := windows.GetVolumePathName(p, &root[0], uint32(len(root))); err != nil {
-		return false
-	}
-	return windows.GetDriveType(&root[0]) == windows.DRIVE_REMOTE
+	root, err := volumeRoot(path)
+	return err == nil && windows.GetDriveType(&root[0]) == windows.DRIVE_REMOTE
 }
