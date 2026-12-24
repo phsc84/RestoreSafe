@@ -436,7 +436,7 @@ The walk classifies every entry by its attributes and reparse tag, not by what a
 | Device, pipe, or other non-file | not recorded | |
 | Any entry whose name Windows can't create (5.2.1), checked first | not recorded, with its subtree | A warning: renaming it backs it up. |
 
-Every entry that is not recorded is counted per kind, and its path is written to the log; the result and the preflight of the next run state the count ("12 links were not backed up"). Nothing is left out without a word. The source directory itself may be a junction or mount point (a redirected Documents folder): it is resolved once, and its target is walked.
+Every entry that is not recorded is counted per kind, and its path is written to the log; the result and the preflight of the next run state the count ("12 links were not backed up"). Nothing is left out without a word. The source directory itself may be a junction or mount point (a redirected Documents folder): it is resolved once, and its target is walked. Where Windows doesn't know the target's path, as on some virtual drives, the link itself is walked; a source that is no folder any more ends the backup, so it never passes for an empty one (2.4.0 SF-58).
 
 #### 6.4.2 Overlapping folders
 

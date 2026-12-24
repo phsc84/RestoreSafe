@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
@@ -171,6 +173,9 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 		return err
 	}
 	if path == b.srcDir {
+		if err == nil && !isWalkedDir(d) {
+			err = windows.ERROR_DIRECTORY // there is something else now
+		}
 		if err != nil {
 			return sourceGone(b.opts.SourceDir, err)
 		}

@@ -164,9 +164,10 @@ func isWalkedDir(d fs.DirEntry) bool {
 
 // walk is filepath.WalkDir, except that it also descends into a directory
 // whose reparse point holds data (isWalkedDir); like WalkDir, it follows no
-// link. The code follows filepath.WalkDir, with isWalkedDir for d.IsDir.
+// link below root; root itself may be one that resolveRoot couldn't resolve.
+// The code follows filepath.WalkDir, with isWalkedDir for d.IsDir.
 func walk(root string, fn fs.WalkDirFunc) error {
-	info, err := os.Lstat(root)
+	info, err := os.Stat(root)
 	if err != nil {
 		err = fn(root, nil, err)
 	} else {
@@ -222,13 +223,17 @@ func skipDirOrNil(d fs.DirEntry) error {
 // or, when it is a junction, symbolic link or mount point (a redirected
 // Documents folder), its target, resolved once (core spec 6.4.1). The walk
 // follows no link, so without this a linked source would be backed up
-// empty. A path that can't be resolved is returned as it is.
+// empty. A path that can't be resolved, as on some virtual drives, whose
+// final paths Windows doesn't know, is returned as it is.
 func resolveRoot(dir string) string {
 	if fi, err := os.Lstat(dir); err != nil || fi.IsDir() {
 		return dir
 	}
-	if target, ok := fsx.ResolvePath(dir); ok {
+	if target, ok := resolvePath(dir); ok {
 		return target
 	}
 	return dir
 }
+
+// resolvePath is fsx.ResolvePath; tests replace it.
+var resolvePath = fsx.ResolvePath
