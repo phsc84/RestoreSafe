@@ -4,11 +4,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/phsc84/restoresafe/internal/fsx"
 )
 
 // What the walk records of each entry (core spec 6.4.1): it classifies an
@@ -52,10 +53,6 @@ const (
 	// attrRecallOnDataAccess marks a cloud file whose data is not on the
 	// device: reading it downloads it.
 	attrRecallOnDataAccess = 0x00400000
-	// The flags of GetFinalPathNameByHandle for a normalized path with a
-	// drive letter (FILE_NAME_NORMALIZED, VOLUME_NAME_DOS; x/sys has none).
-	fileNameNormalized = 0x0
-	volumeNameDOS      = 0x0
 )
 
 // kindOf classifies an entry from its attributes and its reparse tag (0
@@ -204,22 +201,8 @@ func resolveRoot(dir string) string {
 	if fi, err := os.Lstat(dir); err != nil || fi.IsDir() {
 		return dir
 	}
-	f, err := os.Open(dir)
-	if err != nil {
-		return dir
+	if target, ok := fsx.ResolvePath(dir); ok {
+		return target
 	}
-	defer f.Close()
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetFinalPathNameByHandle(windows.Handle(f.Fd()), &buf[0], uint32(len(buf)), fileNameNormalized|volumeNameDOS)
-	if err != nil || n == 0 || int(n) >= len(buf) {
-		return dir
-	}
-	p := windows.UTF16ToString(buf[:n])
-	switch {
-	case strings.HasPrefix(p, `\\?\UNC\`):
-		p = `\\` + p[len(`\\?\UNC\`):]
-	case strings.HasPrefix(p, `\\?\`):
-		p = p[len(`\\?\`):]
-	}
-	return p
+	return dir
 }
