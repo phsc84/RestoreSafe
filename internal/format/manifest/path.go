@@ -74,7 +74,7 @@ func ValidatePath(p string) error {
 	invalid := func(reason string) error {
 		return problem.Errorf("The backup holds a path that isn't allowed (%s): %s.", reason, problem.Path(p)).WithRemedy("Don't use this backup; use only unmodified backups from a source you trust.")
 	}
-	if strings.TrimSpace(p) == "" {
+	if strings.Trim(p, " ") == "" {
 		return invalid("empty")
 	}
 	if !utf8.ValidString(p) {

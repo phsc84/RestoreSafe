@@ -127,3 +127,19 @@ func TestRestoreSkipsNamesWindowsCantCreate(t *testing.T) {
 		t.Fatalf("damaged content of a name not restored: got %v", err)
 	}
 }
+
+// A file named only with a no-break space, as a slip of the keyboard makes
+// it, ended the backup of its folder with an internal error.
+func TestANameOfOnlyANoBreakSpaceIsBackedUp(t *testing.T) {
+	t.Parallel()
+
+	src, dest := t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(src, "\u00a0"), []byte("x"))
+	m, tarData := build(t, src)
+	if err := restore(t, m, tarData, dest, false); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, "\u00a0")); err != nil || string(got) != "x" {
+		t.Errorf("restored %q, %v", got, err)
+	}
+}
