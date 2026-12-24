@@ -181,11 +181,11 @@ func (b *tarBuilder) timesComeLate(meta basicInfo) bool {
 	return b.lateTimes || meta.ChangeTime == 0
 }
 
-// lateTimes reports whether dir is on a file system of the FAT family; tests
-// replace it.
+// lateTimes reports whether dir is on a file system of the FAT family, or may
+// be, as Windows doesn't name it (2.4.0 SF-62); tests replace it.
 var lateTimes = func(dir string) bool {
 	name, err := fsx.FileSystemName(dir)
-	return err == nil && strings.Contains(strings.ToUpper(name), "FAT")
+	return err != nil || strings.Contains(strings.ToUpper(name), "FAT")
 }
 
 // sameContent reads the open file f again and compares its first size bytes

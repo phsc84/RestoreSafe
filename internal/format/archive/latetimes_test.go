@@ -154,9 +154,6 @@ func TestLateTimes(t *testing.T) {
 	if dir := t.TempDir(); lateTimes(dir) {
 		t.Errorf("the times in %s are said to come late", dir)
 	}
-	if lateTimes("a\x00b") {
-		t.Error("a path that doesn't exist")
-	}
 	for meta, want := range map[basicInfo]bool{{ChangeTime: 1}: false, {}: true} {
 		if got := (&tarBuilder{}).timesComeLate(meta); got != want {
 			t.Errorf("%+v: %v", meta, got)
@@ -172,7 +169,7 @@ func TestOpenForWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reader.Close()
-	if openForWriting(path) || openForWriting(path+"-missing") || openForWriting("a\x00b") {
+	if openForWriting(path) {
 		t.Error("no program has it open for writing")
 	}
 	f := openWithoutTimes(t, path)
