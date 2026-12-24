@@ -266,7 +266,7 @@ None of these checks authenticates anything: a forged set with a valid header an
 
 ### 5.1 Format
 
-JSON Lines, UTF-8, `\n` line endings, one object per line. Line 1 is the header object, followed by one entry per line in walk order, and a footer as last line.
+JSON Lines, UTF-8, `\n` line endings, one object per line. Line 1 is the header object, followed by one entry per line in walk order, and a footer as last line. A line has less than 1 MiB; a backup whose exclude patterns make the header longer ends with an error (2.4.0 SF-63).
 
 Header line:
 

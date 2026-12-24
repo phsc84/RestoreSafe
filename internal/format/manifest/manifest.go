@@ -173,6 +173,11 @@ func (b *Builder) Encode(w io.Writer) error {
 		return problem.Errorf("Internal error: the new backup's file list is invalid: %w.", err)
 	}
 
+	// The header is the only line without a limit of its own (2.4.0 SF-63).
+	if line, err := json.Marshal(m.Header); err != nil || len(line) >= maxLineBytes {
+		return problem.New("The exclude patterns are too long for a backup, which can hold 1 MB of them.").WithCause(err).WithRemedy("Use fewer or shorter patterns under exclude in config.yaml.")
+	}
+
 	bw := bufio.NewWriter(w)
 	enc := json.NewEncoder(bw)
 	enc.SetEscapeHTML(false)
