@@ -22,7 +22,7 @@ func TestFlusher(t *testing.T) {
 	if _, err := f.WriteString("content"); err != nil {
 		t.Fatal(err)
 	}
-	flushers := []*Flusher{NewFlusher(dir), {dir: dir}, {dir: dir, together: true}}
+	flushers := []*Flusher{NewFlusher(dir), newFlusher(dir, true), {dir: dir}, {dir: dir, together: true}}
 	for _, fl := range flushers {
 		if err := errors.Join(fl.File(f), fl.Finish()); err != nil {
 			t.Errorf("%+v: %v", *fl, err)
@@ -43,9 +43,9 @@ func TestFlusher(t *testing.T) {
 			t.Errorf("%q was flushed", bad)
 		}
 	}
-	// A server has what was closed.
-	if fl := (&Flusher{dir: filepath.Join(dir, "missing"), onServer: true}); fl.File(f) != nil || fl.Finish() != nil {
-		t.Error("a file on a server was flushed from here")
+	// A file on a server is flushed by itself, whatever the server's drive.
+	if newFlusher(dir, true).together {
+		t.Error("the files of a network drive are flushed together")
 	}
 }
 
@@ -75,7 +75,7 @@ func TestOnNetwork(t *testing.T) {
 	if _, err := os.Stat(share); err != nil {
 		t.Skip("this PC has no share to test with")
 	}
-	if fl := NewFlusher(share); !fl.onServer {
+	if NewFlusher(share).together {
 		t.Error("a share doesn't count as a network drive")
 	}
 }

@@ -18,28 +18,25 @@ const flushDataOnly = 1
 // this PC to the drive, so that a power cut can't take their content.
 type Flusher struct {
 	dir string
-	// onServer is set on a network drive: a closed file is with the server
-	// then, out of reach of a power cut here.
-	onServer bool
 	// together is set on NTFS and ReFS: File writes only the data, and
 	// Finish does the rest once for all files, which takes much less time.
 	together bool
 }
 
 // NewFlusher returns the Flusher for files below dir, which exists.
-func NewFlusher(dir string) *Flusher {
-	if onNetwork(dir) {
-		return &Flusher{dir: dir, onServer: true}
-	}
+func NewFlusher(dir string) *Flusher { return newFlusher(dir, onNetwork(dir)) }
+
+// newFlusher returns the Flusher for dir; network tells that it is on a
+// network drive. There, each file is flushed completely, also when the
+// server has NTFS: Windows sends what it holds of a file to the server after
+// the file was closed, and nobody learns when the server no longer takes it.
+func newFlusher(dir string, network bool) *Flusher {
 	name, err := FileSystemName(dir)
-	return &Flusher{dir: dir, together: err == nil && (name == "NTFS" || name == "ReFS")}
+	return &Flusher{dir: dir, together: !network && err == nil && (name == "NTFS" || name == "ReFS")}
 }
 
 // File flushes f, which is open for writing.
 func (fl *Flusher) File(f *os.File) error {
-	if fl.onServer {
-		return nil
-	}
 	if fl.together {
 		var status windows.IO_STATUS_BLOCK
 		if r, _, _ := procNtFlushBuffersFileEx.Call(f.Fd(), flushDataOnly, 0, 0, uintptr(unsafe.Pointer(&status))); uint32(r) == 0 {

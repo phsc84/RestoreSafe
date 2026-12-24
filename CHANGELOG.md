@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.
+- A restore to a network drive could report files as complete that the server never got in full, when it ran out of space or the connection broke just after a file was closed. The restore now waits until the server has each file, and fails when it doesn't take one.
 - When the drive or network share with a folder to back up went away during the backup, RestoreSafe took the files it could no longer find for deleted ones. The backup ended as successful without them, and the cleanup could then delete older backups that still had them. Such a backup now fails, and older backups stay.
 - A file on a network share that comes and goes is now treated as one that can't be read, not as deleted, when Windows gives no clear answer.
 - When the drive with the backups went away while old backups were deleted, by the cleanup or with **Delete…**, RestoreSafe reported them as deleted although they were still there. The deletion now fails and says so.
