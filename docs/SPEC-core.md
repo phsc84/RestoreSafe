@@ -482,7 +482,7 @@ As today (walk -> TAR -> encrypt -> split), plus:
 1. Load and validate the base manifest (5.2) into a map.
 2. Walk the source in the same order as a full backup. For each entry:
    - Directory: record in the manifest.
-   - File present in base as `t:"f"`, not stale, with identical `s`, `m`, `c`, `b` and `a`: record with the base's `h` and `o = "F"`. Not read. When `c` is `0` (FAT/exFAT), only size, times and attributes decide; a change that keeps all of them is missed, as described in D6.
+   - File present in base as `t:"f"`, not stale, with identical `s`, `m`, `c`, `b` and `a`: record with the base's `h` and `o = "F"`. Not read. All of them are read from the file itself: the listing of its folder has the old size while a program has the file open (2.4.0 SF-45). When `c` is `0` (FAT/exFAT), only size, times and attributes decide; a change that keeps all of them is missed, as described in D6.
    - Otherwise (new or changed): stream into the TAR, hash while copying, record with `o = "D"` and `off`.
    - Unreadable: see 6.5.
 3. Paths in the base but not in the walk are deleted; they simply do not appear in the new manifest.

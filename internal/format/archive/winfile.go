@@ -76,6 +76,21 @@ func statBasic(path string) (basicInfo, error) {
 	return basicInfoFromHandle(h)
 }
 
+// statFile reads the size and the metadata of a file as statBasic does.
+func statFile(path string) (int64, basicInfo, error) {
+	h, err := openForAttributes(path, windows.FILE_READ_ATTRIBUTES)
+	if err != nil {
+		return 0, basicInfo{}, err
+	}
+	defer windows.CloseHandle(h) //nolint:errcheck
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return 0, basicInfo{}, err
+	}
+	meta, err := basicInfoFromHandle(h)
+	return int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow), meta, err
+}
+
 func openForAttributes(path string, access uint32) (windows.Handle, error) {
 	p, err := windows.UTF16PtrFromString(extendedPath(path))
 	if err != nil {

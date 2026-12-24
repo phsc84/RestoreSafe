@@ -221,7 +221,7 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 	if kind == kindDir {
 		return b.addDir(path, rel)
 	}
-	return b.addFile(path, rel, info.Size())
+	return b.addFile(path, rel)
 }
 
 // sameButForCase reports whether an entry was recorded whose name differs
@@ -346,11 +346,12 @@ func (b *tarBuilder) addDir(path, rel string) error {
 	return nil
 }
 
-// addFile records a file of size bytes: unchanged since the full backup, or
-// stored in the TAR, or skipped when it cannot be read.
-func (b *tarBuilder) addFile(path, rel string, size int64) error {
+// addFile records a file: unchanged since the full backup, or stored in the
+// TAR, or skipped when it cannot be read. The size is read from the file:
+// the listing of its folder has an old one while a program has it open.
+func (b *tarBuilder) addFile(path, rel string) error {
 	if base := b.baseFiles[rel]; base != nil {
-		if meta, err := statBasic(path); err == nil && unchanged(base, size, meta) {
+		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) {
 			b.mb.Add(fromBase(base, false, false))
 			b.stats.Unchanged++
 			return nil
