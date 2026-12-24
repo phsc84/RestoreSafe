@@ -124,16 +124,6 @@ func (p *Panel) add(c child, class, text string, style uint32, id uintptr) win32
 	return hwnd
 }
 
-// SetColor changes the text color of a label.
-func (p *Panel) SetColor(hwnd win32.HWND, color Color) {
-	for i := range p.children {
-		if p.children[i].hwnd == hwnd {
-			p.children[i].color = color
-			win32.Invalidate(hwnd)
-		}
-	}
-}
-
 // Clear destroys the panel's children.
 func (p *Panel) Clear() {
 	for _, c := range p.children {
@@ -153,15 +143,6 @@ func (p *Panel) Restyle() {
 		}
 	}
 	win32.Invalidate(p.hwnd)
-}
-
-// Destroy destroys the panel and its children.
-func (p *Panel) Destroy() {
-	win32.DestroyWindow(p.hwnd)
-	if p.brush != 0 {
-		win32.DeleteObject(p.brush)
-		p.brush = 0
-	}
 }
 
 func (p *Panel) paint(hdc uintptr, r win32.Rect) {
@@ -249,9 +230,6 @@ func (p *Panel) message(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) (ui
 	}
 	return 0, false
 }
-
-// SetText changes the text of a control.
-func (p *Panel) SetText(hwnd win32.HWND, text string) { win32.SetText(hwnd, text) }
 
 // Show shows or hides the panel. A hidden panel is also disabled, so the
 // access keys of its controls cannot fire.

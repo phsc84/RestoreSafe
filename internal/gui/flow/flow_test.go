@@ -200,19 +200,19 @@ func TestUIRecoveryCodeAnswers(t *testing.T) {
 func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	if u.Bridge().FinalResult() != nil || u.Bridge().LogPath() != "" {
+	if u.b.FinalResult() != nil || u.b.LogPath() != "" {
 		t.Fatal("a new operation has no result and no log")
 	}
 	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", `C:\Temp\restoresafe-1-2026-09-30_ABC123.log`)
 	u.Progress(interact.Progress{Item: "Docs", Done: 7})
 	u.ShowResult(interact.Result{Warnings: 2})
-	if r := u.Bridge().FinalResult(); r == nil || r.Warnings != 2 {
+	if r := u.b.FinalResult(); r == nil || r.Warnings != 2 {
 		t.Fatalf("result %+v", r)
 	}
-	if u.Bridge().LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.Bridge().TakeProgress().Done != 7 {
+	if u.b.LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.b.TakeProgress().Done != 7 {
 		t.Fatal("log path or progress lost")
 	}
-	if path, live := u.Bridge().LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
+	if path, live := u.b.LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
 		t.Fatalf("live log %q, %q", path, live)
 	}
 }
@@ -223,7 +223,7 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 func TestUILogFailureReachesTheRun(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	b := u.Bridge()
+	b := u.b
 	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", "")
 	if b.LogFailure() != nil || b.RunLog() != "D:/Backups/2026-09-30_ABC123.log" {
 		t.Fatalf("before a failure: %+v, %q", b.LogFailure(), b.RunLog())
@@ -278,7 +278,7 @@ func TestMachineClosesAfterTheUserConfirmedCancelAndClose(t *testing.T) {
 func TestUICancelAnswersQuestions(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	u.Bridge().Close()
+	u.b.Close()
 	if choice, err := u.ConfirmBackupStart(interact.BackupStartOptions{}); choice != interact.BackupCancel || err != nil {
 		t.Fatalf("start after cancel: %v, %v", choice, err)
 	}

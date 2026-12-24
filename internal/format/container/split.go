@@ -46,9 +46,6 @@ func NewWriter(nameFunc NameFunc, maxBytes int64) *Writer {
 
 // SetPartOpenedHook registers a callback invoked when a new part file is opened.
 func (s *Writer) SetPartOpenedHook(hook func(seq int, path string)) {
-	if s == nil {
-		return
-	}
 	s.onPartOpened = hook
 }
 
@@ -56,9 +53,6 @@ func (s *Writer) SetPartOpenedHook(hook func(seq int, path string)) {
 // Sync before it is closed. It defaults to true. Disable it only where
 // durability does not matter, such as in tests.
 func (s *Writer) SetSyncOnClose(enabled bool) {
-	if s == nil {
-		return
-	}
 	s.syncOnClose = enabled
 }
 

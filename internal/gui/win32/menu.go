@@ -51,11 +51,10 @@ const (
 	CB_SETCURSEL     = 0x014E
 	CBN_SELCHANGE    = 1
 
-	WM_MOUSEMOVE   = 0x0200
-	WM_LBUTTONUP   = 0x0202
-	WM_SETCURSOR   = 0x0020
-	WM_CONTEXTMENU = 0x007B
-	IDC_SIZENS     = 32645
+	WM_MOUSEMOVE = 0x0200
+	WM_LBUTTONUP = 0x0202
+	WM_SETCURSOR = 0x0020
+	IDC_SIZENS   = 32645
 )
 
 // MenuItem is an entry of a context menu; Text "" is a separator.

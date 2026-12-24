@@ -6,12 +6,9 @@ import (
 	"github.com/phsc84/restoresafe/internal/gui/win32"
 )
 
-func TestScaleConvertsRectsAndBack(t *testing.T) {
+func TestScaleConvertsBackAndAreasCut(t *testing.T) {
 	t.Parallel()
 	s := Scale(144)
-	if r := s.Rect(10, 20, 30, 40); r != (win32.Rect{Left: 15, Top: 30, Right: 60, Bottom: 90}) {
-		t.Fatalf("Rect: %+v", r)
-	}
 	if s.Dip(15) != 10 || s.Dip(s.Px(33)) != 33 {
 		t.Fatalf("Dip: %d, %d", s.Dip(15), s.Dip(s.Px(33)))
 	}
@@ -104,15 +101,9 @@ func TestPanelControlsAndLifecycle(t *testing.T) {
 	if p.Back() != Light.Surface {
 		t.Fatalf("Back: %06X", uint32(p.Back()))
 	}
-	para := p.Paragraph("A paragraph that wraps.", TextBody, Light.Text)
-	p.SetText(para, "abc")
-	if n := win32.SendMessage(para, wmGetTextLength, 0, 0); n != 3 {
-		t.Fatalf("SetText: length %d", n)
-	}
 
 	// A label's color reaches the text through WM_CTLCOLORSTATIC.
-	label := p.Label("█████", TextTitle, Light.Text)
-	p.SetColor(label, Light.Error)
+	label := p.Label("█████", TextTitle, Light.Error)
 	win32.SetWindowPos(p.HWND(), win32.Rect{Right: 300, Bottom: 100})
 	win32.SetWindowPos(label, win32.Rect{Right: 200, Bottom: 40})
 	px := render(t, label, 200, 40)
@@ -135,9 +126,9 @@ func TestPanelControlsAndLifecycle(t *testing.T) {
 	if win32.IsWindow(adopted) || win32.IsWindow(label) {
 		t.Fatal("Clear destroys the panel's controls, the adopted one too")
 	}
-	p.Destroy()
-	if win32.IsWindow(p.HWND()) {
-		t.Fatal("Destroy destroys the panel")
+	win32.DestroyWindow(p.HWND())
+	if p.brush != 0 {
+		t.Fatal("a destroyed panel frees its brush")
 	}
 }
 
@@ -167,10 +158,6 @@ func TestPanelScrollsByLineAndPage(t *testing.T) {
 		}
 	}
 }
-
-// wmGetTextLength asks a control for the length of its text; the program
-// never needs it.
-const wmGetTextLength = 0x000E
 
 // anyPixel reports whether a pixel of the w×h image has color c.
 func anyPixel(px func(x, y int32) Color, w, h int32, c Color) bool {

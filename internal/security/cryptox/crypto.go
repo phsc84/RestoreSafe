@@ -65,10 +65,6 @@ const (
 	gcmTagLen = 16
 	// maxEncryptedChunkSize is the largest valid GCM-sealed chunk payload.
 	maxEncryptedChunkSize = ChunkSize + gcmTagLen
-	// FullEncryptedChunkSize is the on-disk size of every chunk except the last
-	// one of a stream (framing + full ciphertext + tag). Fixed chunk sizes make
-	// chunk positions computable for random access.
-	FullEncryptedChunkSize = chunkPrefixLen + maxEncryptedChunkSize
 	// chunkFlagFinal marks the final authenticated chunk in a stream.
 	chunkFlagFinal = byte(1)
 )

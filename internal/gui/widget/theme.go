@@ -68,9 +68,7 @@ const (
 	CardRadius                      = 8
 	ControlRadius                   = 4
 	ButtonHeight                    = 28
-	SmallButtonHeight               = 26
 	EditHeight                      = 26
-	ListRowHeight                   = 28
 	HeroIconSize                    = 52
 	SelectionBarWidth               = 3
 )
@@ -123,8 +121,6 @@ var (
 	GlyphFolder   = Glyph{0xE8B7, "▭"}
 	GlyphDrive    = Glyph{0xEDA2, "▭"}
 	GlyphKey      = Glyph{0xE8D7, "⚿"}
-	GlyphPlay     = Glyph{0xE768, "▶"}
-	GlyphRefresh  = Glyph{0xE72C, "↻"}
 )
 
 // FontFace is the face of the interface text; Windows 11 has it. Without

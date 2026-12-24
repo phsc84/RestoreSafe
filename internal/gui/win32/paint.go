@@ -31,12 +31,6 @@ const (
 	VK_UP            = 0x26
 	VK_DOWN          = 0x28
 
-	BS_OWNERDRAW = 0x0B
-	ODS_SELECTED = 0x0001
-	ODS_DISABLED = 0x0004
-	ODS_FOCUS    = 0x0010
-	ODS_NOACCEL  = 0x0100
-
 	DT_LEFT         = 0x0000
 	DT_CENTER       = 0x0001
 	DT_RIGHT        = 0x0002

@@ -362,7 +362,6 @@ const (
 // Exported for the windows that show them without a view model.
 const (
 	PlanTitle        = planTitle
-	PlanPreparing    = progressPreparing
 	PlanDetailsTitle = "Backup plan details"
 	PlanColumnFolder = "Folder"
 	PlanColumnType   = "Type"
@@ -371,7 +370,6 @@ const (
 	ButtonCancel     = buttonCancel
 	ButtonCopy       = "Copy"
 	ButtonCopied     = "Copied"
-	LogTitle         = "Log"
 	DetailsOfResult  = "Details"
 )
 

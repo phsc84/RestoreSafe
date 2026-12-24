@@ -92,16 +92,12 @@ const (
 	BS_PUSHBUTTON    = 0x0
 	BS_DEFPUSHBUTTON = 0x1
 
-	SS_LEFT         = 0x0
-	SS_CENTERIMAGE  = 0x200
 	SS_PATHELLIPSIS = 0x8000
 	SS_NOPREFIX     = 0x80
 
 	ES_MULTILINE   = 0x4
 	ES_READONLY    = 0x800
 	ES_AUTOVSCROLL = 0x40
-
-	CW_USEDEFAULT = ^0x7fffffff
 
 	// Class styles: repaint the whole window when its width (H) or height
 	// (V) changes, not only the part a resize uncovers.
@@ -117,16 +113,12 @@ const (
 	WM_CLOSE          = 0x0010
 	WM_GETMINMAXINFO  = 0x0024
 	WM_SETFONT        = 0x0030
-	WM_SETICON        = 0x0080
 	WM_COMMAND        = 0x0111
 	WM_CTLCOLORSTATIC = 0x0138
 	WM_DPICHANGED     = 0x02E0
 	WM_APP            = 0x8000
 
 	BN_CLICKED = 0
-
-	ICON_SMALL = 0
-	ICON_BIG   = 1
 
 	SWP_NOZORDER   = 0x0004
 	SWP_NOACTIVATE = 0x0010
@@ -140,10 +132,8 @@ const (
 	// SM_CXVSCROLL is the width of a vertical scroll bar.
 	SM_CXVSCROLL = 2
 	SM_CXICON    = 11
-	SM_CYICON    = 12
 	SM_CXSMICON  = 49
 	SM_CXBORDER  = 5
-	SM_CYSMICON  = 50
 	// SM_CYFULLSCREEN is the client height of a full-screen window.
 	SM_CYFULLSCREEN = 17
 	// WM_SIZING is sent while the user drags a window's frame.
@@ -169,9 +159,6 @@ const (
 	EM_SETBKGNDCOLOR       = 0x0443
 	EM_SETTEXTEX           = 0x0461
 	EM_SETZOOM             = 0x04E1
-	EM_SETMARGINS          = 0x00D3
-	EC_LEFTMARGIN          = 0x1
-	EC_RIGHTMARGIN         = 0x2
 	ST_DEFAULT             = 0
 	ST_SELECTION           = 2
 	EM_EXGETSEL            = 0x0434

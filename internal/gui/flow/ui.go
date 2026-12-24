@@ -51,9 +51,6 @@ var _ interact.UI = (*UI)(nil)
 // NewUI returns the interact.UI of an operation.
 func NewUI(b *Bridge, d Dialogs) *UI { return &UI{b: b, d: d} }
 
-// Bridge returns the bridge of the operation.
-func (u *UI) Bridge() *Bridge { return u.b }
-
 func (u *UI) Progress(p interact.Progress) { u.b.Progress(p) }
 func (u *UI) ShowResult(r interact.Result) { u.b.SetResult(r) }
 func (u *UI) LogStarted(path, live string) { u.b.SetLogPath(path, live) }

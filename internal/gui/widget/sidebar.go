@@ -50,9 +50,6 @@ func NewSidebar(t *Theme, parent win32.HWND, id uintptr, items []SidebarItem) (*
 // HWND returns the sidebar's window.
 func (s *Sidebar) HWND() win32.HWND { return s.hwnd }
 
-// Selected returns the index of the selected item.
-func (s *Sidebar) Selected() int { return s.selected }
-
 // Select selects item index without calling OnSelect.
 func (s *Sidebar) Select(index int) {
 	if index < 0 || index >= len(s.items) || index == s.selected || s.hidden[index] {
@@ -72,9 +69,6 @@ func (s *Sidebar) SetHidden(index int, hidden bool) {
 	s.hidden[index] = hidden
 	win32.Invalidate(s.hwnd)
 }
-
-// Hidden tells whether item index is hidden.
-func (s *Sidebar) Hidden(index int) bool { return s.hidden[index] }
 
 // announce names the sidebar for screen readers after the selected item.
 func (s *Sidebar) announce() {

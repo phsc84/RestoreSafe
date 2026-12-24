@@ -12,6 +12,9 @@ import (
 	"testing"
 )
 
+// fullEncryptedChunkSize is the size of every chunk but a stream's last one.
+const fullEncryptedChunkSize = chunkPrefixLen + maxEncryptedChunkSize
+
 type failReader struct{ err error }
 
 func (r *failReader) Read([]byte) (int, error) { return 0, r.err }
@@ -65,7 +68,7 @@ func TestStreamNonFinalChunksHaveFixedSize(t *testing.T) {
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, bytes.Repeat([]byte{1}, 2*ChunkSize+5), key, nil)
 	lastChunk := chunkPrefixLen + 5 + gcmTagLen
-	if want := 2*FullEncryptedChunkSize + lastChunk; len(ciphertext) != want {
+	if want := 2*fullEncryptedChunkSize + lastChunk; len(ciphertext) != want {
 		t.Fatalf("ciphertext length = %d, want %d", len(ciphertext), want)
 	}
 }
@@ -118,7 +121,7 @@ func TestDecryptStreamRejectsMissingFinalChunk(t *testing.T) {
 
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, bytes.Repeat([]byte{2}, ChunkSize+10), key, nil)
-	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:FullEncryptedChunkSize]), key, nil)
+	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:fullEncryptedChunkSize]), key, nil)
 	if err == nil || !strings.Contains(err.Error(), "ends too early") {
 		t.Fatalf("expected missing-final-chunk error, got %v", err)
 	}

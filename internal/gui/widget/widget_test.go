@@ -202,8 +202,8 @@ func TestSidebarSelection(t *testing.T) {
 	}
 	second := s.rowRect(1, win32.ClientRect(s.HWND()))
 	win32.SendMessage(s.HWND(), win32.WM_LBUTTONDOWN, 0, uintptr(second.Top+2)<<16|uintptr(second.Left+2))
-	if s.Selected() != 1 || chosen[len(chosen)-1] != 1 {
-		t.Fatalf("a click must select the row: selected %d, %v", s.Selected(), chosen)
+	if s.selected != 1 || chosen[len(chosen)-1] != 1 {
+		t.Fatalf("a click must select the row: selected %d, %v", s.selected, chosen)
 	}
 	s.Select(2)
 	if len(chosen) != 4 {
@@ -254,7 +254,7 @@ func TestSidebarBottomGroupAndHiddenItems(t *testing.T) {
 	}
 
 	s.SetHidden(3, true)
-	if !s.Hidden(3) {
+	if !s.hidden[3] {
 		t.Fatal("SetHidden")
 	}
 	if _, ok := s.lineRect(client); ok {
@@ -266,16 +266,16 @@ func TestSidebarBottomGroupAndHiddenItems(t *testing.T) {
 	}
 	win32.SendMessage(s.HWND(), win32.WM_LBUTTONDOWN, 0, uintptr(yk.Top+2)<<16|uintptr(yk.Left+2))
 	s.Select(3)
-	if len(chosen) != 0 || s.Selected() != 2 {
-		t.Fatalf("a hidden item can't be chosen: %v, selected %d", chosen, s.Selected())
+	if len(chosen) != 0 || s.selected != 2 {
+		t.Fatalf("a hidden item can't be chosen: %v, selected %d", chosen, s.selected)
 	}
 
 	// Hiding the top item: Home goes to the first shown one.
 	s.SetHidden(3, false)
 	s.SetHidden(0, true)
 	win32.SendMessage(s.HWND(), win32.WM_KEYDOWN, win32.VK_HOME, 0)
-	if s.Selected() != 1 || s.rowRect(1, client).Top != client.Top+th.Scale.Px(sidebarPadding) {
-		t.Fatalf("Home with the first item hidden: selected %d", s.Selected())
+	if s.selected != 1 || s.rowRect(1, client).Top != client.Top+th.Scale.Px(sidebarPadding) {
+		t.Fatalf("Home with the first item hidden: selected %d", s.selected)
 	}
 }
 

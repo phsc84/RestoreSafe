@@ -31,7 +31,6 @@ const (
 	LVM_GETSUBITEMRECT   = lvmFirst + 56
 	LVM_SUBITEMHITTEST   = lvmFirst + 57
 	LVM_GETITEMW         = lvmFirst + 75
-	LVM_SETITEMW         = lvmFirst + 76
 	LVM_INSERTITEMW      = lvmFirst + 77
 	LVM_INSERTCOLUMNW    = lvmFirst + 97
 	LVM_SETITEMTEXTW     = lvmFirst + 116
@@ -40,7 +39,6 @@ const (
 	LVM_REMOVEALLGROUPS  = lvmFirst + 160
 	LVM_ENABLEGROUPVIEW  = lvmFirst + 157
 	LVM_GETFOCUSEDGROUP  = lvmFirst + 93
-	LVM_HITTEST          = lvmFirst + 18
 	LVM_GETGROUPRECT     = lvmFirst + 98
 
 	LVNI_SELECTED = 0x0002
@@ -56,16 +54,13 @@ const (
 	LVCF_FMT     = 0x0001
 	LVCF_WIDTH   = 0x0002
 	LVCF_TEXT    = 0x0004
-	LVCFMT_LEFT  = 0x0000
 	LVCFMT_RIGHT = 0x0001
 
 	LVGF_HEADER      = 0x00000001
 	LVGF_STATE       = 0x00000004
 	LVGF_GROUPID     = 0x00000010
-	LVGS_NORMAL      = 0x00000000
 	LVGS_COLLAPSED   = 0x00000001
 	LVGS_COLLAPSIBLE = 0x00000008
-	LVGS_FOCUSED     = 0x00000010
 
 	LVHT_ONITEM = 0x0000000E
 
@@ -75,7 +70,6 @@ const (
 	LVN_LINKCLICK   = lvnFirst - 84
 	NM_RCLICK       = ^uint32(4)  // -5
 	NM_CUSTOMDRAW   = ^uint32(11) // -12
-	NM_SETFOCUS     = ^uint32(6)  // -7
 
 	CDDS_PREPAINT          = 0x00000001
 	CDDS_ITEM              = 0x00010000
@@ -86,9 +80,7 @@ const (
 	CDRF_SKIPDEFAULT       = 0x00000004
 	CDRF_NOTIFYITEMDRAW    = 0x00000020
 	CDRF_NOTIFYSUBITEMDRAW = 0x00000020
-	LVCDI_ITEM             = 0x00000000
 	LVCDI_GROUP            = 0x00000001
-	CDIS_SELECTED          = 0x0001
 )
 
 // lvColumn is LVCOLUMNW.

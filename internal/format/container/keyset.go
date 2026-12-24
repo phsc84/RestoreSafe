@@ -61,11 +61,6 @@ func (s Slot) UsesYubiKey() bool {
 	return s.Type == SlotPasswordYubiKey || s.Type == SlotYubiKey
 }
 
-// UsesPassword reports whether unlocking this slot requires the password.
-func (s Slot) UsesPassword() bool {
-	return s.Type == SlotPassword || s.Type == SlotPasswordYubiKey
-}
-
 // KeySet is a random master key plus the slots that each hold a wrapped copy
 // of it. It is created once at enrollment and copied unchanged into the header
 // of every set written with it.
