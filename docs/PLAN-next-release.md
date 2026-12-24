@@ -220,6 +220,8 @@ Done in `9d29f8c`.
 
 RF-189 found a health test that could never fail: it looked for a scope name the code doesn't use. The test now checks the problem itself, and SPEC-refactoring 5.5 names the pattern.
 
+RF-194 removed covered code from `security/yubikey`, which put it below its floor in CI (59.9 % of 61 %), not on this PC. The device lookups that never ran in CI now have tests that use whatever devices the machine has (`anydevice_test.go`).
+
 ## C.7 Documentation
 
 **RF-198 (P3) The checklist names what this round looked for.** SPEC-refactoring 5.2 and 5.5. Done with this part.
