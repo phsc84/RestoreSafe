@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The README recommends a second, offline copy of your backups, and an encrypted system drive.
 
 ### Fixed
+- A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.
 - When the drive or network share with a folder to back up went away during the backup, RestoreSafe took the files it could no longer find for deleted ones. The backup ended as successful without them, and the cleanup could then delete older backups that still had them. Such a backup now fails, and older backups stay.
 - When the drive with the backups went away while old backups were deleted, by the cleanup or with **Delete…**, RestoreSafe reported them as deleted although they were still there. The deletion now fails and says so.
 - When RestoreSafe ended in the middle of deleting a backup, for example in a power cut, what was left could stop every later cleanup until you deleted it by hand. The next cleanup now removes it. A backup that another program is using is now left whole instead of losing some of its files.

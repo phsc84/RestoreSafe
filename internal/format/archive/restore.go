@@ -49,7 +49,17 @@ type Restorer struct {
 	// destination refused (core spec 7.2), with the reason.
 	noMetadata []MetadataFailure
 	buf        []byte
+	// drive flushes the restored files (core spec 7.7).
+	drive flusher
 }
+
+// flusher is a *fsx.Flusher; tests replace newFlusher to see a drive fail.
+type flusher interface {
+	File(f *os.File) error
+	Finish() error
+}
+
+var newFlusher = func(dir string) flusher { return fsx.NewFlusher(dir) }
 
 // MetadataFailure is a file or folder that was restored and checked, but
 // whose times or attributes the destination didn't take, as some network
@@ -68,10 +78,14 @@ var testHookSetMetadata func(path string) error
 // in this set, e.g. to verify a differential's own data without its base.
 func (r *Restorer) ExpectOwnContentOnly() { r.ownOnly = true }
 
-// NewRestorer prepares a restore of target into destDir. In verify mode
+// NewRestorer prepares a restore of target into destDir, which exists. In verify mode
 // (verifyOnly) nothing is written; every file's content is hashed and checked.
 func NewRestorer(target *manifest.Manifest, destDir string, verifyOnly bool) *Restorer {
-	return &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), buf: make([]byte, copyBufferSize)}
+	r := &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), buf: make([]byte, copyBufferSize)}
+	if !verifyOnly {
+		r.drive = newFlusher(destDir)
+	}
+	return r
 }
 
 func (r *Restorer) targetPath(rel string) (string, error) {
@@ -96,6 +110,7 @@ func (r *Restorer) CreateDirectories() error {
 	if err := checkNotReparsePoint(r.destDir); err != nil {
 		return err
 	}
+
 	for _, e := range r.target.Entries {
 		if e.Type != manifest.TypeDir || manifest.CheckWindowsName(e.Path) != nil {
 			continue
@@ -246,6 +261,9 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
 	var hashErr, timesErr error
 	if copyErr == nil {
+		copyErr = r.drive.File(f)
+	}
+	if copyErr == nil {
 		hashErr = r.checkHash(e, hasher.Sum(nil))
 	}
 	if copyErr == nil && hashErr == nil {
@@ -310,8 +328,10 @@ func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
 
 // Finish checks that every file of the target manifest was restored exactly
 // once, then applies directory timestamps and attributes (deepest first,
-// because writing files changes the parent directory's times). It returns an
-// error listing the missing files if the restore is incomplete.
+// because writing files changes the parent directory's times), and flushes
+// what is still in memory, so that a power cut can't take content from a
+// restore that was reported as complete. It returns an error listing the
+// missing files if the restore is incomplete.
 func (r *Restorer) Finish() error {
 	var missing []string
 	for _, e := range r.target.Entries {
@@ -348,6 +368,9 @@ func (r *Restorer) Finish() error {
 			return err
 		}
 		r.finishMetadata(p, &d, timesWith(p, func() error { return setTimes(p, d.CreationTime, d.ModTime) }))
+	}
+	if err := r.drive.Finish(); err != nil {
+		return problem.Errorf("The restored files can't be written completely to the drive of %s: %w.", problem.Path(r.destDir), err).WithRemedy("Check the drive and its connection, then restore again.")
 	}
 	return nil
 }
