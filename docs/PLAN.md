@@ -334,8 +334,8 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 | Measure | This round's start | Result |
 |---|---|---|
 | Failures without a test | 6 | 0 |
-| Deliberate bugs the tests of the critical packages notice | 83.7 % | |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | |
+| Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), all fixed; RF-207 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
