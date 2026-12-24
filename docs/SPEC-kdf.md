@@ -2,27 +2,26 @@
 
 |          |                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------- |
-| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 8. Implemented in RestoreSafe 2.2.0 (released 2026-12-13); MountSafe 1.0 implements it. Earlier drafts (0.1–0.7): git history. |
-| Applies  | RestoreSafe (key sets, RestoreSafe SPEC-core 4.4) and MountSafe (vault header, MountSafe SPEC-core 5.1) |
+| Status   | Agreed 2026-10-25. Defaults, limits and memory check decided and measured on the development PC (sections 4, 6); decisions K1–K4 in section 7. Implemented in RestoreSafe 2.2.0 (released 2026-12-13). Earlier drafts (0.1–0.7): git history. |
+| Applies  | Key sets (SPEC-core 4.4) |
 | Origin   | Review of SPEC-refactoring 5.4, refactoring round after 2.1.0                                      |
 | Sources  | RFC 9106 sections 4 and 7; OWASP Password Storage Cheat Sheet                                       |
-| Copies   | Identical in RestoreSafe and MountSafe (`docs/SPEC-kdf.md` in each). A change to one is made to the other too. |
 
-This document sets the Argon2id parameters with which RestoreSafe and MountSafe derive the key-encryption key of a slot, the limits they enforce, and why. It replaces the defaults of 512 MiB, 3 passes, 4 threads and the single set of bounds in `cryptox` (64 MiB–4 GiB, 2–20 passes, 1–255 threads).
+This document sets the Argon2id parameters with which RestoreSafe derives the key-encryption key of a slot, their limits, and why. It replaces the defaults of 512 MiB, 3 passes, 4 threads and the single set of bounds in `cryptox` (64 MiB–4 GiB, 2–20 passes, 1–255 threads).
 
 ## 1. Threat model
 
-Neither tool is a login application. The attacker holds the encrypted files (a stolen drive, a copied NAS share, a cloud account) and guesses offline: no rate limit, no lockout, unlimited time, and any hardware they can buy or rent. Guidance for login servers (OWASP's minimums, "under one second", server load) does not apply; it led to the current parameters.
+RestoreSafe is not a login application. The attacker holds the encrypted files (a stolen drive, a copied NAS share, a cloud account) and guesses offline: no rate limit, no lockout, unlimited time, and any hardware they can buy or rent. Guidance for login servers (OWASP's minimums, "under one second", server load) does not apply; it led to the current parameters.
 
-The defender pays the cost once per unlock: once per backup run, restore or verification, once per mount. A few seconds and several GiB of RAM are affordable.
+The defender pays the cost once per unlock: once per backup run, restore or verification. A few seconds and several GiB of RAM are affordable.
 
 The parameters decide the outcome only where an attacker can guess the input:
 
 | Slot | Brute force possible? | Role of the parameters |
 | ---- | --------------------- | ---------------------- |
 | Password (mode 1) | Yes | Decisive, together with the password's strength. |
-| Password + YubiKey (mode 2) | Only if the YubiKey and its PIN were stolen too: the hmac-secret needs both (RestoreSafe SPEC-core 4.4.3), and the YubiKey locks its PIN after 8 wrong tries | Decisive in that case. |
-| YubiKey only (mode 3) | Only with the YubiKey and its PIN, which the YubiKey rate-limits | None: the hmac-secret has 256 random bits, as many as the master key V, which an attacker could search directly instead (RestoreSafe SPEC-core 4.4.1). |
+| Password + YubiKey (mode 2) | Only if the YubiKey and its PIN were stolen too: the hmac-secret needs both (SPEC-core 4.4.3), and the YubiKey locks its PIN after 8 wrong tries | Decisive in that case. |
+| YubiKey only (mode 3) | Only with the YubiKey and its PIN, which the YubiKey rate-limits | None: the hmac-secret has 256 random bits, as many as the master key V, which an attacker could search directly instead (SPEC-core 4.4.1). |
 | Recovery code | No: 125 random bits | A second line of defence: the code is the weakest secret of a key set, and each guess costs a full derivation (about 2²³ Argon2 blocks at the defaults, roughly 25–30 bits of extra work) and holds m of memory. This matters only if 125 bits ever come within reach. |
 
 Every slot uses the same parameters, the YubiKey slot too, although it gains nothing from them: one way to build a slot keeps the code simple, it costs a few seconds per unlock, and it is what gives the recovery code its full parameters. A slot type may never get lighter parameters than the recovery slot.
@@ -92,13 +91,13 @@ Extra passes reuse memory that is already allocated: they add time, not memory. 
 **What none of the parameters defends against:**
 
 - **Weak passwords.** A dictionary word or a reused, leaked password falls in few guesses at any cost per guess. Each additional random character multiplies the attacker's work by the alphabet size (roughly 60 to 90); going from 1 GiB to 4 GiB multiplies the cost per guess by roughly 4 to 16. [SPEC-password.md](SPEC-password.md) refuses the ones an attacker tries first.
-- **Malware on the user's machine:** keyloggers, a memory dump while a backup runs or a vault is mounted, screen capture.
+- **Malware on the user's machine:** keyloggers, a memory dump while a backup runs, screen capture.
 - **A stolen YubiKey together with the password**, or an exposed recovery code.
-- **Plaintext outside the encryption:** a mounted vault read by another process, restored files.
+- **Plaintext outside the encryption:** the source files, restored files.
 
 ## 4. Defaults and limits
 
-### 4.1 Defaults (new key sets and new vaults)
+### 4.1 Defaults (new key sets)
 
 | Parameter | Default | Reason |
 | --------- | ------- | ------ |
@@ -110,7 +109,7 @@ The unlock time with the defaults is measured on the weakest machine the user wa
 
 2 GiB with t=3 (3.13 s) was the alternative that always fits into the free memory of the development PC; by the cost model of 2.4 it costs an attacker about a third of the default per guess, so the default stays at 4 GiB.
 
-### 4.2 Enrollment limits (what a new key set or vault should be created with)
+### 4.2 Enrollment limits (what a new key set should be created with)
 
 | Parameter | Minimum | Maximum |
 | --------- | ------- | ------- |
@@ -119,8 +118,8 @@ The unlock time with the defaults is measured on the weakest machine the user wa
 | p | 1 | 16 |
 
 - The minimum equals the default (K2): Windows 11 PCs in use have at least 8 GiB, which is what the rule of 4.4 step 2 needs for 4 GiB, so no machine needs less. It replaces 64 MiB.
-- MountSafe enforces these limits. RestoreSafe still creates keys with configured values that are outside them but within the read limits of 4.3, which include every value 2.0 and 2.1 accepted, and warns that they should be changed in `config.yaml` (5.1).
-- **Values above the default are for machines with very large RAM only.** The memory is needed by **every machine that ever unlocks the key set**, not only by the one that creates it: a replacement laptop after the original was stolen, another PC that mounts the vault. A backup with 32 GiB keys cannot be restored on a 16 GB laptop in reasonable time. Before raising m, make sure every machine that may have to restore has at least twice that much RAM.
+- RestoreSafe still creates keys with configured values that are outside them but within the read limits of 4.3, which include every value 2.0 and 2.1 accepted, and warns that they should be changed in `config.yaml` (5.1).
+- **Values above the default are for machines with very large RAM only.** The memory is needed by **every machine that ever unlocks the key set**, not only by the one that creates it: for example a replacement laptop after the original was stolen. A backup with 32 GiB keys cannot be restored on a 16 GB laptop in reasonable time. Before raising m, make sure every machine that may have to restore has at least twice that much RAM.
 - Raise t only when m cannot grow further on the weakest machine and time is left (2.4).
 
 ### 4.3 Read limits (what a slot from disk is accepted with)
@@ -147,9 +146,9 @@ Only the last case needs the user. Therefore, before every derivation:
 
 1. Read the installed memory (`GetPhysicallyInstalledSystemMemory`), the total and available physical memory and the available commit (`GlobalMemoryStatusEx`: `ullTotalPhys`, `ullAvailPhys`, `ullAvailPageFile`). `ullTotalPhys` is lower than the installed memory by what the firmware and an integrated GPU reserve: a few hundred MiB without integrated graphics, several GiB with it (the development PC reports 13.9 GiB of 16 GiB, section 6), so the enrollment rule uses the installed memory; if that call fails, `ullTotalPhys` rounded up to the next GiB. `ullAvailPageFile` is only the commit available **now**: a system-managed page file (the Windows default) grows when a program asks for more, so it understates what a derivation can get (step 3).
 2. **Enrollment:** if m is larger than half the installed memory, refuse: *"These key settings need 8 GiB of memory; this PC has 8 GiB. Use at most 4 GiB."* With the default of 4 GiB, a PC with 8 GiB installed passes.
-3. **Unlock and enrollment, the memory can't be committed:** when m + 512 MiB is larger than `ullAvailPageFile`, the tool asks Windows to commit m + 512 MiB (`VirtualAlloc` with `MEM_RESERVE | MEM_COMMIT`) and releases it at once. The 512 MiB cover what the process needs besides the matrix: the Go runtime, and in RestoreSafe the manifest map (up to about 350 MB, RestoreSafe SPEC-core 5.3) and the chunk buffers. Windows grows the page file to satisfy the request where it can, so a successful probe shows that the memory can be had. It reserves nothing: Windows shrinks the page file again later (on the development PC it was back at its earlier size within the hour, section 6), and the derivation's own allocation grows it again. Only if this probe fails, refuse, since the process would end: *"Opening these keys needs 4 GiB of memory, but Windows can provide only 3.1 GiB right now (memory and page file). Close other programs and try again."* – **Try again** / **Cancel**. Comparing m with `ullAvailPageFile` alone would refuse the everyday case: the development PC reported 3.5 GiB available commit with programs open, and a 4 GiB derivation in that state succeeded while Windows grew the page file (section 6).
+3. **Unlock and enrollment, the memory can't be committed:** when m + 512 MiB is larger than `ullAvailPageFile`, the tool asks Windows to commit m + 512 MiB (`VirtualAlloc` with `MEM_RESERVE | MEM_COMMIT`) and releases it at once. The 512 MiB cover what the process needs besides the matrix: the Go runtime, the manifest map (up to about 350 MB, SPEC-core 5.3) and the chunk buffers. Windows grows the page file to satisfy the request where it can, so a successful probe shows that the memory can be had. It reserves nothing: Windows shrinks the page file again later (on the development PC it was back at its earlier size within the hour, section 6), and the derivation's own allocation grows it again. Only if this probe fails, refuse, since the process would end: *"Opening these keys needs 4 GiB of memory, but Windows can provide only 3.1 GiB right now (memory and page file). Close other programs and try again."* – **Try again** / **Cancel**. Comparing m with `ullAvailPageFile` alone would refuse the everyday case: the development PC reported 3.5 GiB available commit with programs open, and a 4 GiB derivation in that state succeeded while Windows grew the page file (section 6).
    - **Order at unlock:** the question of step 4, when it applies, comes before the probe. A damaged or hostile header can ask for up to 32 GiB (4.3); the user then sees "needs 32 GiB" and can cancel before the probe grows the page file by that much.
-   - **What the probe can't prevent:** another program can take the memory between the probe and the derivation, and the process then ends as described above. This is accepted because every derivation comes before anything is written: a backup unlocks or enrolls before its first part file, a restore before it creates its destination folder, MountSafe before it mounts. Implementations keep that order.
+   - **What the probe can't prevent:** another program can take the memory between the probe and the derivation, and the process then ends as described above. This is accepted because every derivation comes before anything is written: a backup unlocks or enrolls before its first part file, a restore before it creates its destination folder. Changes keep that order.
 4. **Unlock, m larger than the total physical memory minus 2 GiB:** ask: *"Opening these keys needs 4 GiB of memory; this PC has 5.9 GiB in all. Opening them can take very long. Close other programs and try again, or continue."* – **Try again** / **Continue** / **Cancel**. The 2 GiB margin is measured (section 6): on the development PC, 10 GiB (3.9 GiB below the total) still took about as long as the smaller sizes predict, 12 GiB (1.9 GiB below) 2.6 times as long.
 5. **Unlock, m larger than the available physical memory** (and neither 3 nor 4): no question. The progress text says *"Unlocking… Windows is making room in memory; this takes a few seconds longer."*
 
@@ -158,7 +157,7 @@ Only the last case needs the user. Therefore, before every derivation:
 ### 5.1 Behaviour
 
 - New key sets use the defaults of 4.1 unless `config.yaml` sets other values within the read limits of 4.3.
-- Existing key sets are not changed; they are reused as before (RestoreSafe SPEC-core D5). When the current key set uses parameters below the enrollment minimum of 4.2, the Keys card and the preflight say so and offer **New keys + full backup…**; nothing is forced. While `config.yaml` itself sets values below 4.2 (`ARGON2_BELOW_RECOMMENDED`), new keys would be just as weak, so the offer is replaced by that warning's remedy: raise the values in `config.yaml` first; the offer appears once the configuration is reloaded with values within 4.2.
+- Existing key sets are not changed; they are reused as before (SPEC-core D5). When the current key set uses parameters below the enrollment minimum of 4.2, the Keys card and the preflight say so and offer **New keys + full backup…**; nothing is forced. While `config.yaml` itself sets values below 4.2 (`ARGON2_BELOW_RECOMMENDED`), new keys would be just as weak, so the offer is replaced by that warning's remedy: raise the values in `config.yaml` first; the offer appears once the configuration is reloaded with values within 4.2.
 - **New keys above the default memory.** 2.0 and 2.1 capped `memory_mb` above 4096 to 4096 (`ARGON2_CAPPED`); this version uses the configured value, so a `memory_mb: 8192` that 2.1 ignored now takes effect. Whenever a backup creates new keys with m above the default, its preflight says what that means: *"New keys need 8 GiB of memory on every PC that restores these backups."* The release notes of 2.2.0 say so too.
 - The memory check of 4.4 runs before every derivation.
 - `config.yaml`: the argon2 settings keep their names; their documentation in `config-SAMPLE.yaml` says MiB (refactoring RF-98) and points to sections 2 and 3 of this spec. The argon2 values are used only when new keys are created, so they never stop RestoreSafe from starting, restoring or verifying:
@@ -179,11 +178,11 @@ The format does not change: the slot's `kdf` object already carries `time`, `mem
 
 - `cryptox`: two sets of bounds: the read limits keep the names `MinArgon…`/`MaxArgon…`, the enrollment limits are `EnrollMinArgon…`/`EnrollMaxArgon…`; `ValidateArgon2Params` takes which set applies. `DefaultArgon2Params` = 4 GiB, t=2, p=4.
 - Package config validates the argon2 values against the read set (outside: `ARGON2_OUT_OF_RANGE`) and compares them with the enrollment set (outside: `ARGON2_BELOW_RECOMMENDED`); it neither caps nor rejects (5.1).
-- A memory check (4.4) in `fsx`, as in MountSafe (MountSafe SPEC-core, package table), called by unlock and enrollment.
+- A memory check (4.4) in `fsx`, called by unlock and enrollment.
 
 ## 6. Measurements
 
-Measured 2026-10-24 with `tools/kdfbench` of MountSafe (`argon2.IDKey` as both tools call it, 32-byte key, median of 3 derivations; Go 1.27.2). Development PC: a six-year-old entry-level AMD Ryzen, 8 logical CPUs, 16 GB RAM (13.9 GiB usable). It is also the weakest machine that must restore (4.1), so there is no separate row for one.
+Measured 2026-10-24 with a small benchmark program (`argon2.IDKey` as RestoreSafe calls it, 32-byte key, median of 3 derivations; Go 1.27.2). Development PC: a six-year-old entry-level AMD Ryzen, 8 logical CPUs, 16 GB RAM (13.9 GiB usable). It is also the weakest machine that must restore (4.1), so there is no separate row for one.
 
 Memory figures of the development PC on 2026-10-25 with everyday programs open (`Win32_PhysicalMemory`, `Win32_OperatingSystem`): 16 GiB installed, 13.9 GiB visible to Windows (the rest is reserved for the integrated graphics), 3.8 GiB physical memory available, 3.5 GiB commit available. The available commit is below the default of 4 GiB, so 4.4 step 3 probes instead of comparing. In this state, with the system-managed page file (`AutomaticManagedPagefile` true), a derivation with the default (4 GiB / 2 / 4) succeeded in 6.77 s with 3.4 GiB available, and Windows grew `C:\pagefile.sys` from 6,912 to 7,594 MiB (in use: 931 to 1,533 MiB) to provide the memory: the derivation gets more than `ullAvailPageFile` reports.
 
@@ -202,27 +201,23 @@ Memory figures of the development PC on 2026-10-25 with everyday programs open (
 
 **Close to the total physical memory** (2026-10-25, programs closed, 13.9 GiB visible to Windows): 4 GiB with t=1 takes 2.97 s, about 0.74 s per GiB, which predicts 5.9 s for 8 GiB, 7.4 s for 10 GiB and 8.9 s for 12 GiB. 8 and 10 GiB took 8.23 s and 9.36 s: about 2 s more, the cost of paging out other memory, as in the everyday column. 12 GiB, 1.9 GiB below the total, took 23.48 s, 2.6 times the prediction: there the derivation's own memory is paged. This knee is what the 2 GiB margin of 4.4 step 4 is set at. No run aborted. Afterwards the page file was back at its size before the step 3 measurement (6,912 MiB, 1,919 MiB in use).
 
-## 7. MountSafe
-
-MountSafe uses the same defaults and limits from its first version (MountSafe SPEC-core 5.1). It has no older vaults, so its read limits can equal its enrollment limits. K1's compatibility argument does not apply to it, but its unlock-time argument does, so it uses t=2 as well. The memory check of 4.4 runs before Create vault and before every mount.
-
-## 8. Decisions
+## 7. Decisions
 
 | # | Question | Decision |
 | - | -------- | -------- |
 | K1 | t=1 (optimal per unit of time; new backups need this version to restore) or t=2 at 4 GiB (twice the unlock time, about three times the attacker cost, 2.0 and 2.1 can still restore; 2.4, 5.2)? | **Decided 2026-10-24: t=2.** 4.35 s on the development PC (section 6), within the budget, and the second pass costs only about 1.4 s. |
-| K2 | Enrollment minimum 1 GiB, 2 GiB (RFC 9106's first recommended option), or 4 GiB? | **Decided 2026-10-25: 4 GiB**, equal to the default (first decided 2 GiB on 2026-10-24). Windows 11 PCs in use have at least 8 GiB, enough for 4 GiB by 4.4 step 2; a PC with less can't create keys, which is accepted. In RestoreSafe, configured values below it but within 4.3 stay valid, with a warning (5.1). |
-| K3 | `password_min_length` stays 12, or rises with this change? | **Decided 2026-10-24: 12 stays**, in RestoreSafe and MountSafe. In mode 1 the password's strength and these parameters together set the attacker's cost (section 3); the new default raises the cost per guess about fiftyfold over the old one at the same password length (memory × time, 2.4: 8 times the memory, held about 7 times as long, section 6). |
+| K2 | Enrollment minimum 1 GiB, 2 GiB (RFC 9106's first recommended option), or 4 GiB? | **Decided 2026-10-25: 4 GiB**, equal to the default (first decided 2 GiB on 2026-10-24). Windows 11 PCs in use have at least 8 GiB, enough for 4 GiB by 4.4 step 2; a PC with less can't create keys, which is accepted. Configured values below it but within 4.3 stay valid, with a warning (5.1). |
+| K3 | `password_min_length` stays 12, or rises with this change? | **Decided 2026-10-24: 12 stays.** In mode 1 the password's strength and these parameters together set the attacker's cost (section 3); the new default raises the cost per guess about fiftyfold over the old one at the same password length (memory × time, 2.4: 8 times the memory, held about 7 times as long, section 6). |
 | K4 | Release as 2.2.0 (format unchanged, ranges extended) or 3.0.0? | **Decided 2026-10-24: 2.2.0**, with the compatibility note of 5.2 in the release notes. The format does not change; every older backup opens; backups with the new default keys (4 GiB, t=2) also restore with 2.0 and 2.1, whose limits include 4096 MiB and t=2 (`cryptox` `MaxArgonMemoryKB`, `MinArgonTime`). |
 
-## 9. Tests
+## 8. Tests
 
-In both tools unless marked; the memory figures of Windows come through an interface the tests replace, so no test needs a machine with a given amount of memory.
+The memory figures of Windows come through an interface the tests replace, so no test needs a machine with a given amount of memory.
 
 - **Bounds (4.2, 4.3):** each parameter at, below and above each limit; a slot from disk outside 4.3 is refused before anything is allocated (the test's allocation counter stays at zero); p above 255 can't reach `argon2.IDKey`.
-- **Configuration (5.1, RestoreSafe):** values within 4.2 load without a finding; between 4.2 and 4.3, including the old sample block 3 / 512 / 4, they load, create keys with exactly those values and report `ARGON2_BELOW_RECOMMENDED`; outside 4.3 they load, report `ARGON2_OUT_OF_RANGE`, block a backup that creates new keys and leave a backup with the current keys, restore and verify alone; nothing is capped.
-- **Offers (5.1, RestoreSafe):** weak current keys with a configuration within 4.2 offer **New keys + full backup…**; with a configuration below 4.2 they don't, and the remedy names the key; new keys above the default memory show the preflight line with the memory needed.
+- **Configuration (5.1):** values within 4.2 load without a finding; between 4.2 and 4.3, including the old sample block 3 / 512 / 4, they load, create keys with exactly those values and report `ARGON2_BELOW_RECOMMENDED`; outside 4.3 they load, report `ARGON2_OUT_OF_RANGE`, block a backup that creates new keys and leave a backup with the current keys, restore and verify alone; nothing is capped.
+- **Offers (5.1):** weak current keys with a configuration within 4.2 offer **New keys + full backup…**; with a configuration below 4.2 they don't, and the remedy names the key; new keys above the default memory show the preflight line with the memory needed.
 - **Memory check (4.4):** every step with faked figures: installed 8 GiB with `ullTotalPhys` 7.8 GiB passes enrollment at 4 GiB; installed memory unavailable falls back to `ullTotalPhys` rounded up; m above half the installed memory refuses enrollment; m + 512 MiB above `ullAvailPageFile` runs the probe, a succeeding probe goes on, a failing probe refuses with **Try again** / **Cancel**; m above the total minus 2 GiB asks before the probe runs; m above the available memory only changes the progress text.
-- **Order (4.4 step 3):** each workflow (backup with and without enrollment, restore, verify; MountSafe: create, mount) derives before its first write; a test makes the derivation fail and checks that nothing was written.
-- **Compatibility (5.2, RestoreSafe):** the format fixtures of 2.0.0 (512 MiB, t=3) open unchanged; a key set with the defaults stays within the bounds of 2.0 and 2.1 (4096 MiB, t ≥ 2), checked against those constants written into the test.
+- **Order (4.4 step 3):** each workflow (backup with and without enrollment, restore, verify) derives before its first write; a test makes the derivation fail and checks that nothing was written.
+- **Compatibility (5.2):** the format fixtures of 2.0.0 (512 MiB, t=3) open unchanged; a key set with the defaults stays within the bounds of 2.0 and 2.1 (4096 MiB, t ≥ 2), checked against those constants written into the test.
 - **Slots (section 1):** every slot of a new key set, recovery slot included, carries the same parameters.

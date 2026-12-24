@@ -3,9 +3,6 @@
 // common words, names, years, repetitions and rows of keys. A password it
 // accepts isn't proven strong. It applies when a password is chosen, never
 // when keys are unlocked.
-//
-// MountSafe has a copy of this package, so it depends on the standard
-// library only.
 package password
 
 import (

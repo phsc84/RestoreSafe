@@ -2,20 +2,19 @@
 
 | | |
 |---|---|
-| Status | Agreed 2026-12-22. Implemented in RestoreSafe 2026-12-22 (SF-32), not released; not implemented in MountSafe |
-| Applies | RestoreSafe (new keys in modes 1 and 2, SPEC-core 6.3, 6.6) and MountSafe (Create vault in modes 1 and 2, MountSafe SPEC-core 6.1) |
+| Status | Agreed 2026-12-22. Implemented 2026-12-22 (SF-32), not released |
+| Applies | New keys in modes 1 and 2 (SPEC-core 6.3, 6.6) |
 | Origin | Review of the encryption after RestoreSafe 2.3.0: the password of mode 1 is the weakest link, and only its length is checked |
-| Copies | Identical in RestoreSafe and MountSafe (`docs/SPEC-password.md` in each). RestoreSafe is the master, as for SPEC-kdf |
 
 ## 1. Why
 
 An attacker with a copy of the files guesses offline, without limit (SPEC-kdf 1). Argon2id makes each guess expensive, but `Password2026!` is among the first guesses, whatever one costs. With `password_min_length` alone, `aaaaaaaaaaaa` is accepted.
 
-**Goal:** refuse passwords an attacker tries early. **Not a goal:** to measure strength. A password that passes isn't proven strong, and neither program says that it is.
+**Goal:** refuse passwords an attacker tries early. **Not a goal:** to measure strength. A password that passes isn't proven strong, and RestoreSafe never says that it is.
 
 ## 2. When the rules apply
 
-- Only when a password is **chosen**: new keys in RestoreSafe, Create vault in MountSafe. Never when unlocking, so every existing backup and vault opens as before.
+- Only when a password is **chosen**, for new keys. Never when unlocking, so every existing backup opens as before.
 - In mode 2 as in mode 1: the password is what is left once the YubiKey and its PIN are stolen.
 - The rules can't be switched off. `password_min_length` stays (default 12, at least 8) and is checked first.
 
@@ -48,7 +47,7 @@ A unit is a piece an attacker guesses at once. Go through the password from the 
 ### 3.2 The word list
 
 - One word per line in lower case, sorted, embedded in the program: `internal/security/password/common.txt`. The first version, of 2026-12-22, has 8,338 words; the units of 7.1 belong to it.
-- **Source:** the entries of `10k-most-common.txt` of SecLists (MIT) that consist of at least 4 letters and nothing else, plus a short own list: German and English seasons, months and weekdays, `passwort`, `kennwort`, `geheim`, `backup`, `sicherung`, `tresor`, `restoresafe`, `mountsafe` and the like.
+- **Source:** the entries of `10k-most-common.txt` of SecLists (MIT) that consist of at least 4 letters and nothing else, plus a short own list: German and English seasons, months and weekdays, `passwort`, `kennwort`, `geheim`, `backup`, `sicherung`, `tresor`, `restoresafe` and the like.
 - The file starts with comment lines that name the source, its date and the MIT licence text.
 - The list may change in any release: it affects only passwords chosen later.
 
@@ -62,7 +61,7 @@ The Windows user name and the computer name, each split at characters that aren'
 
 > At least 12 characters. Safe choices: one your password manager creates, or six random words.
 
-RestoreSafe adds, as before: "You need it for every backup and every restore."
+The dialog adds, as before: "You need it for every backup and every restore."
 
 **Refusals**, under the fields, where the length error is today:
 
@@ -74,26 +73,24 @@ RestoreSafe adds, as before: "You need it for every backup and every restore."
 
 - The text never says **which** part was recognised: the dialog may be seen by others.
 - There is no strength meter and no "strong": the check can't know it (section 1).
-- **RestoreSafe** checks on **Next**, as it does the length. A refused new password no longer ends the backup after three tries: nobody is guessing here, and **Cancel** is always there. The limit of three stays for unlocking.
-- **MountSafe** checks while the user types, like the other fields of the window. The text appears once the password has the minimum length, and **Create** stays disabled.
+- The password is checked on **Next**, like its length. A refused new password no longer ends the backup after three tries: nobody is guessing here, and **Cancel** is always there. The limit of three stays for unlocking.
 
 ## 5. Security of the check itself
 
-- The password is checked in `[]byte` and `[]rune` buffers that are zeroed afterwards, never as a Go string (RestoreSafe SPEC-gui 13.1).
+- The password is checked in `[]byte` and `[]rune` buffers that are zeroed afterwards, never as a Go string (SPEC-gui 13.1).
 - **Nothing about the result is logged**, neither the refusal nor its rule. RestoreSafe's log lies in plaintext next to the backups and would tell an attacker where to look.
 - Nothing is sent anywhere: no lookup in online lists of leaked passwords.
 
 ## 6. Code
 
-- Package `internal/security/password`: `Check(pw []byte, minLength int, personal []string) error`. It returns one of `ErrTooShort`, `ErrDigitsOnly`, `ErrGuessable`, or nil. `personal` holds the names as Windows gives them; `Check` splits them (3.3). It does no input or output, imports only the standard library, and is copied to MountSafe unchanged.
-- **RestoreSafe:** `readNewPassword` (`internal/workflow/backup/keys.go`) calls it in place of its own length check. The words belong to `internal/gui/view/strings.go`. New package in `internal/architecture`, coverage floor in `scripts/ci/test-coverage-floors.txt`.
-- **MountSafe:** the Create vault window calls it on every change; the vault package calls it again before it creates the keys.
+- Package `internal/security/password`: `Check(pw []byte, minLength int, personal []string) error`. It returns one of `ErrTooShort`, `ErrDigitsOnly`, `ErrGuessable`, or nil. `personal` holds the names as Windows gives them; `Check` splits them (3.3). It does no input or output and imports only the standard library.
+- `readNewPassword` (`internal/workflow/backup/keys.go`) calls it in place of its own length check. The words belong to `internal/gui/view/strings.go`. New package in `internal/architecture`, coverage floor in `scripts/ci/test-coverage-floors.txt`.
 
 ## 7. Tests
 
 ### 7.1 Vectors
 
-With `password_min_length` 12 and no personal words, unless stated. The units must match exactly, so both programs decide alike. They depend on the list; a new list may change them.
+With `password_min_length` 12 and no personal words, unless stated. The units must match exactly. They depend on the list; a new list may change them.
 
 | Password | Units | Result |
 |---|---|---|
@@ -124,7 +121,7 @@ With `password_min_length` 12 and no personal words, unless stated. The units mu
 - Unlocking with `aaaaaaaaaaaa` works for keys that have it.
 - After an enrollment with refused passwords, the log holds nothing about them.
 - A fuzz target: no panic on any bytes, and the units never exceed the number of characters.
-- The existing RestoreSafe tests of the enrollment that used passwords refused now (`long enough pw`, `a long password`, `äöüßäöüß`) got others, and the test of the limit of three tries went with the limit.
+- The existing tests of the enrollment that used passwords refused now (`long enough pw`, `a long password`, `äöüßäöüß`) got others, and the test of the limit of three tries went with the limit.
 
 ## 8. Measured with a prototype
 
@@ -158,4 +155,4 @@ Decided by the owner, 2026-12-22:
 |---|---|---|
 | Q1 | Refuse, or warn and let the user go on? | **Refuse.** |
 | Q2 | The same rules in mode 2, although the YubiKey protects too? | **Yes**, as for the length: once the YubiKey and its PIN are stolen, only the password is left. |
-| Q3 | Drop the limit of three tries for a new password in RestoreSafe? | **Yes** (section 4). The limit stays for unlocking. |
+| Q3 | Drop the limit of three tries for a new password? | **Yes** (section 4). The limit stays for unlocking. |

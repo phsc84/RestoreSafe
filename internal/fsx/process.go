@@ -44,7 +44,7 @@ func ownImage() string {
 }
 
 // runningRestoreSafe reports whether the process pid of a holder line is a
-// running RestoreSafe, by the three-part test of MountSafe core spec 6.2: the
+// running RestoreSafe, by the three-part test of core spec 14: the
 // process exists, its image is this program's, and it started no later than
 // since, the time in the line. Windows reuses process IDs, so the ID alone
 // could name an unrelated program or a RestoreSafe started later. A process

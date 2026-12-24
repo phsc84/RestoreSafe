@@ -8,8 +8,8 @@
 | [GUIDE-gui-test.md](GUIDE-gui-test.md) | Manual tests of the window before a release | Living |
 | [SPEC-core.md](SPEC-core.md) | Container format 2, keys, manifest, what backup, restore, verify and retention do, configuration, security | Living; the format part is frozen for 2.x |
 | [SPEC-gui.md](SPEC-gui.md) | The window: pages, dialogs, requirement IDs (`OV-1`, `BP-3`, ...), the workflow interface the window needs | Living |
-| [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check; identical copy in MountSafe | Implemented, released with 2.2.0 |
-| [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors; also meant for MountSafe, where it is handled separately | Implemented 2026-12-22 (SF-32), not released |
+| [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check | Implemented, released with 2.2.0 |
+| [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors | Implemented 2026-12-22 (SF-32), not released |
 | [SPEC-test.md](SPEC-test.md) | What the tests must catch, the kinds of tests and when each runs, rules for writing them, the comparison of two builds, the release gate | Living; gallery and structure snapshots planned |
 | [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |

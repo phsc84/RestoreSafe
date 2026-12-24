@@ -64,7 +64,6 @@ Decided by the owner, 2026-12-22:
 | O-2 | Estimate 2 KiB per file for the part count? | **Yes** (SF-33). |
 | O-3 | Recommend an encrypted system drive in the README? | **Yes** (SF-34). |
 | O-4 | Snapshots on the NAS, or a second, offline copy? | **A second, offline copy** (SF-34). |
-| O-5 | The password check in MountSafe | Handled separately, not part of this plan. |
 
 # Part B: Refactoring round after 2.3.0
 

@@ -42,7 +42,7 @@ while ($true) { $ok = Test-Connection $ip -Count 1 -Quiet
   Start-Sleep 1 }
 ```
 
-Cut the network by pulling the cable or turning Wi-Fi off on the PC, not with `Disable-NetAdapter`: switching the adapter off can reset the connection instead of dropping it silently (MountSafe core spec 6.6), which is another case.
+Cut the network by pulling the cable or turning Wi-Fi off on the PC, not with `Disable-NetAdapter`: switching the adapter off can reset the connection instead of dropping it silently, which is another case.
 
 ## Scenarios
 

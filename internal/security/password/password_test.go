@@ -11,8 +11,7 @@ func unitsOf(pw string, personal ...string) int {
 	return units(lowerRunes([]byte(pw)), personalWords(personal))
 }
 
-// The vectors of docs/SPEC-password.md 7.1: RestoreSafe and MountSafe must
-// decide alike.
+// The vectors of docs/SPEC-password.md 7.1.
 func TestVectors(t *testing.T) {
 	t.Parallel()
 	for _, v := range []struct {
