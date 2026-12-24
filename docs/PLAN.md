@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-210 | Sixth full review of all critical packages (E.5) | Developer | open |
+| RF-211 | Seventh full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-58, RF-211.
+Next free IDs: SF-62, RF-212.
 
 # Part A: Fixes and gaps
 
@@ -70,6 +70,10 @@ Next free IDs: SF-58, RF-211.
 | SF-55 | High, wrong result, very rare | For a source behind a symbolic link to a network folder, the file system of the local drive counted, so SF-45 and SF-49 were not fixed there. Found by RF-209. | The final path decides (core 6.8). | Done |
 | SF-56 | Low | A whole drive or share as a folder to back up failed only after the password was entered. Found by RF-209. | The plan and the health check refuse it (core 6.4.2). | Done |
 | SF-57 | Low, rare | Two folders that differ only in case, in a folder with case-sensitive names, counted as one, and the second was not backed up. The page called it a duplicate. Found by RF-209. | Windows is asked whether they are the same (core 6.4.2). | Done |
+| SF-58 | High, wrong result, very rare | A source that is itself a link to a drive whose final paths Windows doesn't know, as some RAM disks and encrypted drives, was walked as a link, which is never followed: its backup was empty and counted as successful. Found by RF-210. | The root of the walk is followed; one that is no folder ends the backup (core 6.4.1). | Done |
+| SF-59 | Low, very rare | Where names are case-sensitive, a folder with the same path as the backup directory but for case was left out of its source. Found by RF-210. | Windows is asked whether it is the backup directory (core 6.4.2). | Done |
+| SF-60 | Low, rare | A source whose name is too long for the names of its backup files, or which Windows reserves, failed only after the password was entered. Found by RF-210. | The plan and the health check refuse it (core 6.4.2). | Done |
+| SF-61 | Low, rare | A file dated before 1677 or after 2262 was restored with another date. Found by RF-210. | The restore finds the date in what the backup holds (core 7.6). | Done |
 
 ## A.3 Behaviour to know
 
@@ -350,7 +354,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208) and 2 (RF-209), all fixed; RF-210 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209) and 1 (RF-210), all fixed; RF-211 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -385,8 +389,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-49 to SF-52 right themselves, and complete at every place that does the same; and for each result the user sees as done or as fine, which state of the files, the drive or the clock would make it false?
 Acceptance: as RF-205.
 
-**RF-210 (P1) Sixth full review.** Evidence: RF-209 found two serious defects.
+**RF-210 (P1) Sixth full review.** Done 2026-12-24: one serious defect (SF-58) and three smaller ones (SF-59 to SF-61). Drives mounted in a folder, with and without a letter, through junctions and `subst`, were measured on a CI runner: all are backed up. Evidence: RF-209 found two serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-53 to SF-57 right themselves; and what does the code assume about names, paths and links (length, case, short names, drives, two ways to one folder) that Windows does not promise?
+Acceptance: as RF-205.
+
+**RF-211 (P1) Seventh full review.** Evidence: RF-210 found a serious defect.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-58 to SF-61 right themselves; and what does each function do when a call it makes fails, and does its caller learn of it?
 Acceptance: as RF-205.
 
 # Done when
