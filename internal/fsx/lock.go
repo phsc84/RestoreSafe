@@ -30,8 +30,8 @@ const holderOffset = 4096
 const maxHolderLine = 1024
 
 // ErrLockUnavailable reports that the lock file of a backup directory can't
-// be created or opened, e.g. on a read-only medium: the directory can't be
-// locked at all.
+// be created, opened or locked, e.g. on a read-only medium or a drive
+// without file locks: the directory can't be locked at all.
 var ErrLockUnavailable = errors.New("RestoreSafe can't lock the backup directory; don't start a backup in it while this runs")
 
 // BackupLock is a Windows file lock on the backup directory, held by one
@@ -98,9 +98,11 @@ func AcquireBackupLock(backupDir string) (*BackupLock, error) {
 		return nil, problem.Errorf("RestoreSafe can't create its lock file in %s: %w.", problem.Path(backupDir), err).WithRemedy("Check that you may write to the backup directory.")
 	}
 	if err := lockFile(f, windows.LOCKFILE_EXCLUSIVE_LOCK); err != nil {
-		busy := inspect(f, backupDir)
-		f.Close()
-		return nil, busyError(busy, true)
+		defer f.Close()
+		if !held(err) {
+			return nil, problem.Errorf("RestoreSafe can't lock the backup directory %s: %w.", problem.Path(backupDir), err).WithRemedy("Check that its drive or server supports file locks, or choose another backup_directory.")
+		}
+		return nil, busyError(inspect(f, backupDir), true)
 	}
 	writeHolder(f) // informational: a run that can't get the lock reads it
 	return &BackupLock{file: f, exclusive: true}, nil
@@ -108,9 +110,10 @@ func AcquireBackupLock(backupDir string) (*BackupLock, error) {
 
 // AcquireReadLock locks backupDir shared, for a restore or a verification:
 // any number of them may run at once, but no backup. It fails while a backup
-// runs in backupDir. When the directory can't be locked (read-only medium),
-// it returns a lock that holds nothing and ErrLockUnavailable, so the caller
-// can go on with a warning; Release is safe on that lock.
+// runs in backupDir. When the directory can't be locked (read-only medium,
+// drive without file locks), it returns a lock that holds nothing and
+// ErrLockUnavailable, so the caller can go on with a warning; Release is
+// safe on that lock.
 func AcquireReadLock(backupDir string) (*BackupLock, error) {
 	path := filepath.Join(backupDir, lockFileName)
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
@@ -121,17 +124,26 @@ func AcquireReadLock(backupDir string) (*BackupLock, error) {
 		}
 	}
 	if err := lockFile(f, 0); err != nil {
-		busy := inspect(f, backupDir)
-		f.Close()
-		return nil, busyError(busy, false)
+		defer f.Close()
+		if !held(err) {
+			return &BackupLock{}, ErrLockUnavailable
+		}
+		return nil, busyError(inspect(f, backupDir), false)
 	}
 	return &BackupLock{file: f}, nil
 }
 
 // lockFile locks the first byte of f without waiting; flags 0 is a shared
-// lock.
-func lockFile(f *os.File, flags uint32) error {
+// lock. Tests replace it.
+var lockFile = func(f *os.File, flags uint32) error {
 	return windows.LockFileEx(windows.Handle(f.Fd()), flags|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, new(windows.Overlapped))
+}
+
+// held reports whether err, from lockFile, says that another process holds
+// the lock. Any other error means that the file can't be locked, as on a
+// drive or server without locks.
+func held(err error) bool {
+	return errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_IO_PENDING)
 }
 
 // writeHolder writes the holder line of this process after the locked byte.
