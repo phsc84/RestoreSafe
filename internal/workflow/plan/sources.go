@@ -45,6 +45,9 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 		resolved := fsx.ResolveDir(src, exeDir)
 		status := Source{Resolved: resolved}
 		status.Err = fsx.ValidateSourceDirectory(resolved)
+		if status.Err == nil {
+			status.Err = checkSourceName(resolved)
+		}
 		f := resolved
 		if status.Err == nil {
 			f = fsx.FinalPath(resolved)
@@ -57,6 +60,15 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 	noteOverlaps(result, final, backupDir)
 	assignSourceBackupNames(result)
 	return result
+}
+
+// checkSourceName refuses a source whose folder has no name a backup could
+// have.
+func checkSourceName(resolved string) error {
+	if naming.DirectoryBaseName(resolved) != string(filepath.Separator) {
+		return nil
+	}
+	return problem.New("This is a whole drive or network share, which has no folder name for its backup.").WithRemedy("Put the folders in it under source_directories in config.yaml.")
 }
 
 func markIdenticalSourceDuplicates(sources []Source) {
