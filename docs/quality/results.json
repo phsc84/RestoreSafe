@@ -1,0 +1,371 @@
+{
+  "commit": "f84f00b",
+  "date": "2026-12-24",
+  "checks": {
+    "deadcode": [],
+    "gofmt": [],
+    "govulncheck": [],
+    "staticcheck": [],
+    "tests": [],
+    "vet": []
+  },
+  "size": {
+    "files": 232,
+    "functions": 1689,
+    "over": [
+      {
+        "name": "internal/config/keys.go updated",
+        "measure": "complexity",
+        "value": 24
+      },
+      {
+        "name": "internal/config/keys.go retiredLines",
+        "measure": "complexity",
+        "value": 21
+      },
+      {
+        "name": "internal/format/manifest/manifest.go validateEntry",
+        "measure": "complexity",
+        "value": 39
+      },
+      {
+        "name": "internal/format/setwriter/write.go Write",
+        "measure": "lines",
+        "value": 108
+      },
+      {
+        "name": "internal/gui/app.go app.message",
+        "measure": "complexity",
+        "value": 40
+      },
+      {
+        "name": "internal/gui/app.go app.message",
+        "measure": "lines",
+        "value": 121
+      },
+      {
+        "name": "internal/gui/restorepage_list.go restorePage.fillList",
+        "measure": "complexity",
+        "value": 21
+      },
+      {
+        "name": "internal/gui/shell.go app.do",
+        "measure": "complexity",
+        "value": 28
+      },
+      {
+        "name": "internal/gui/view/createhero.go problemHero",
+        "measure": "complexity",
+        "value": 22
+      },
+      {
+        "name": "internal/gui/view/restore.go RestoreViewOf",
+        "measure": "complexity",
+        "value": 25
+      },
+      {
+        "name": "internal/gui/view/restorepage.go groupsOf",
+        "measure": "complexity",
+        "value": 33
+      },
+      {
+        "name": "internal/gui/view/restorepage.go groupsOf",
+        "measure": "lines",
+        "value": 105
+      },
+      {
+        "name": "internal/gui/view/result.go ResultCardOf",
+        "measure": "complexity",
+        "value": 25
+      },
+      {
+        "name": "internal/gui/view/result.go finished",
+        "measure": "complexity",
+        "value": 34
+      },
+      {
+        "name": "internal/gui/view/run.go ProgressCardOf",
+        "measure": "complexity",
+        "value": 21
+      },
+      {
+        "name": "internal/gui/view/run.go RunFolders",
+        "measure": "complexity",
+        "value": 22
+      },
+      {
+        "name": "internal/gui/view/settings.go SettingsOf",
+        "measure": "lines",
+        "value": 111
+      },
+      {
+        "name": "internal/gui/view/strings.go",
+        "measure": "file",
+        "value": 733
+      },
+      {
+        "name": "internal/gui/widget/panel.go Panel.message",
+        "measure": "complexity",
+        "value": 24
+      },
+      {
+        "name": "internal/testutil/scenario/scenario.go Build",
+        "measure": "complexity",
+        "value": 25
+      },
+      {
+        "name": "internal/testutil/scenario/scenario.go Build",
+        "measure": "lines",
+        "value": 115
+      },
+      {
+        "name": "internal/workflow/backup/keys.go enrollKeySet",
+        "measure": "complexity",
+        "value": 21
+      },
+      {
+        "name": "internal/workflow/backup/workflow.go operation.run",
+        "measure": "complexity",
+        "value": 24
+      },
+      {
+        "name": "internal/workflow/backup/workflow.go operation.run",
+        "measure": "lines",
+        "value": 131
+      },
+      {
+        "name": "internal/workflow/health/problems.go problems",
+        "measure": "complexity",
+        "value": 28
+      },
+      {
+        "name": "internal/workflow/plan/folders.go planFolder",
+        "measure": "complexity",
+        "value": 23
+      },
+      {
+        "name": "internal/workflow/plan/retention.go retentionCandidates",
+        "measure": "complexity",
+        "value": 25
+      },
+      {
+        "name": "tools/ci/check/events.go ReadTest",
+        "measure": "complexity",
+        "value": 29
+      },
+      {
+        "name": "tools/visualdiff/compare/textdiff.go UnifiedDiff",
+        "measure": "complexity",
+        "value": 21
+      }
+    ]
+  },
+  "coverage": {
+    "cmd/restoresafe": {
+      "statements": 30,
+      "reached": 10
+    },
+    "internal/config": {
+      "statements": 430,
+      "reached": 409
+    },
+    "internal/format/archive": {
+      "statements": 593,
+      "reached": 519
+    },
+    "internal/format/catalog": {
+      "statements": 170,
+      "reached": 160
+    },
+    "internal/format/container": {
+      "statements": 432,
+      "reached": 371
+    },
+    "internal/format/manifest": {
+      "statements": 195,
+      "reached": 181
+    },
+    "internal/format/naming": {
+      "statements": 68,
+      "reached": 63
+    },
+    "internal/format/setwriter": {
+      "statements": 81,
+      "reached": 69
+    },
+    "internal/fsx": {
+      "statements": 248,
+      "reached": 232
+    },
+    "internal/gui": {
+      "statements": 3369,
+      "reached": 160
+    },
+    "internal/gui/flow": {
+      "statements": 226,
+      "reached": 217
+    },
+    "internal/gui/view": {
+      "statements": 1782,
+      "reached": 1656
+    },
+    "internal/gui/widget": {
+      "statements": 788,
+      "reached": 682
+    },
+    "internal/gui/win32": {
+      "statements": 658,
+      "reached": 110
+    },
+    "internal/logging": {
+      "statements": 107,
+      "reached": 101
+    },
+    "internal/problem": {
+      "statements": 114,
+      "reached": 114
+    },
+    "internal/security/cryptox": {
+      "statements": 122,
+      "reached": 115
+    },
+    "internal/security/password": {
+      "statements": 98,
+      "reached": 98
+    },
+    "internal/security/recovery": {
+      "statements": 68,
+      "reached": 67
+    },
+    "internal/security/yubikey": {
+      "statements": 297,
+      "reached": 222
+    },
+    "internal/testutil": {
+      "statements": 113,
+      "reached": 0
+    },
+    "internal/testutil/filelock": {
+      "statements": 11,
+      "reached": 0
+    },
+    "internal/testutil/inventory": {
+      "statements": 11,
+      "reached": 0
+    },
+    "internal/testutil/scenario": {
+      "statements": 98,
+      "reached": 0
+    },
+    "internal/workflow/backup": {
+      "statements": 781,
+      "reached": 700
+    },
+    "internal/workflow/deletion": {
+      "statements": 66,
+      "reached": 61
+    },
+    "internal/workflow/health": {
+      "statements": 334,
+      "reached": 320
+    },
+    "internal/workflow/interact": {
+      "statements": 41,
+      "reached": 41
+    },
+    "internal/workflow/interact/interacttest": {
+      "statements": 76,
+      "reached": 55
+    },
+    "internal/workflow/job": {
+      "statements": 280,
+      "reached": 259
+    },
+    "internal/workflow/keycheck": {
+      "statements": 25,
+      "reached": 25
+    },
+    "internal/workflow/plan": {
+      "statements": 321,
+      "reached": 304
+    },
+    "internal/workflow/restore": {
+      "statements": 215,
+      "reached": 203
+    },
+    "internal/workflow/restorepoint": {
+      "statements": 129,
+      "reached": 118
+    },
+    "internal/workflow/unlock": {
+      "statements": 130,
+      "reached": 119
+    },
+    "internal/workflow/verify": {
+      "statements": 73,
+      "reached": 71
+    },
+    "tools/ci": {
+      "statements": 364,
+      "reached": 0
+    },
+    "tools/ci/check": {
+      "statements": 184,
+      "reached": 181
+    },
+    "tools/kdfbench": {
+      "statements": 55,
+      "reached": 0
+    },
+    "tools/locktest": {
+      "statements": 72,
+      "reached": 0
+    },
+    "tools/quality": {
+      "statements": 518,
+      "reached": 143
+    },
+    "tools/quality/measure": {
+      "statements": 429,
+      "reached": 397
+    },
+    "tools/visualdiff": {
+      "statements": 55,
+      "reached": 0
+    },
+    "tools/visualdiff/compare": {
+      "statements": 310,
+      "reached": 278
+    }
+  },
+  "profiles": null,
+  "mutation": null,
+  "sources": {
+    "internal/format/archive": "a5d7a29df3dbe752",
+    "internal/format/catalog": "71798fbe662ab193",
+    "internal/format/container": "08b37c980aab392c",
+    "internal/format/manifest": "f800489c642275b6",
+    "internal/format/naming": "1a77a9690505fd91",
+    "internal/format/setwriter": "f4175f1210a8fc0e",
+    "internal/fsx": "0a682dd8963971a3",
+    "internal/security/cryptox": "1fec55481ad27713",
+    "internal/security/password": "2e892ce6fc90f12f",
+    "internal/security/recovery": "9796874035f01091",
+    "internal/workflow/backup": "2d56b17a5d77cd60",
+    "internal/workflow/deletion": "3c3a9b045bcead16",
+    "internal/workflow/job": "4300b51600f355b3",
+    "internal/workflow/plan": "f030675908f25e1f",
+    "internal/workflow/restore": "e83b373a696dda15",
+    "internal/workflow/restorepoint": "1292af6cf8d7590e",
+    "internal/workflow/unlock": "86e991b49033d624",
+    "internal/workflow/verify": "ffff98a118304668"
+  },
+  "tests": [
+    "internal/e2e TestCancelAtEachPhase",
+    "internal/format/archive TestBuildTarStopsWhenTheOutputFails",
+    "internal/format/archive TestRestoreStopsWhenTheDestinationIsFull",
+    "internal/workflow/backup TestRemoveLeftoverTempPartsDeletesOnlyTempParts",
+    "internal/workflow/deletion TestRunCancelsBetweenTwoSets",
+    "internal/workflow/restore TestRunRefusesTheIncompleteFolderOfAnEarlierRestore"
+  ]
+}
