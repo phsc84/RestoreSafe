@@ -2,9 +2,10 @@
 
 | | |
 |---|---|
-| Status | Part A built (SF-22 to SF-34) and Part B done, both 2026-12-22; owner tests of both open (A.4) |
+| Status | Part A built (SF-22 to SF-34) and Part B done, both 2026-12-22; Part C done 2026-12-24; owner tests of all three open (A.4) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
+| Part C | A second refactoring round, on what the tools don't report (RF-184 to RF-198) |
 | Origin | Bug hunt and review of the encryption after 2.3.0, 2026-12-22 |
 | Earlier plans | 2.3.0 (SF-1 to SF-21, RF-133 to RF-162): `git show v2.3.0:docs/PLAN-next-release.md`; before that `docs/PLAN-refactoring.md` at `v2.2.0`, `v2.1.0` and `v2.0.0` |
 
@@ -141,9 +142,100 @@ Not an item of its own: two tests of the part limit wrote a file of 1 GB each. W
 
 Nothing. The next round's IDs go on from RF-184.
 
+# Part C: Second refactoring round before 2.4.0
+
+| | |
+|---|---|
+| Status | Done 2026-12-24, except for the race detector, which runs in CI after the push |
+| Follows | [SPEC-refactoring.md](SPEC-refactoring.md) |
+| Baseline | `b85e67a`, the result of Part B |
+| Scope | All production code. Not touched: the backup format, the texts, the order of questions, the log. |
+
+## C.1 Purpose
+
+`deadcode` and staticcheck have reported nothing for several rounds. This round looked for what they can't see: fields that are filled but never read, parameters that always get the same value, exported names nothing uses, and work done for a result nobody looks at. A small program on top of `go/packages` found the candidates (SPEC-refactoring 5.2 says how); each was checked by hand.
+
+## C.2 Baseline (measured 2026-12-24)
+
+| Measure | Part B, result (this round's start) | This round, result |
+|---|---|---|
+| Tracked files / Go lines | 482 / 63,046 (production 37,441); over 500 lines only `gui/view/strings.go` 737 | 482 / 62,319 (production 36,965); over 500 lines only `strings.go` 733; next `gui/app.go` 487 |
+| Go toolchain, dependencies | go 1.27.5; all current | the same |
+| Static analysis, dead code, vulnerabilities, markers | nothing reported | nothing reported |
+| Tests and coverage | pass, 61.2 %, every package at its floor | pass, 61.0 % (covered code went, too), every package at its floor |
+| Race, fuzzing | 14 fuzz targets pass; race runs in CI | 14 fuzz targets pass (`FuzzParseChallengeJSON` is now `FuzzChallengeData`); race open: CI runs it after the push |
+| Throughput, SSD (backup / restore) | alternating with the result: best median 328.2 / 191.9 MiB/s | best median 329.7 / 188.0 MiB/s |
+
+**Throughput.** Three alternations with this round's start first gave a backup up to 10 % slower than the start; three more with the result first gave the same speed (322.9 and 323.0 MiB/s in the quietest). The order made the difference, not the code: alternate in both orders.
+
+## C.3 Constraints
+
+The standing constraints of SPEC-refactoring section 2, and **fewer lines is not a goal of its own.**
+
+## C.4 Structure
+
+**RF-184 (P3) One type counts written bytes.** Evidence: the same private `countingWriter` in `archive/build.go` and `container/set.go`, next to `fsx.CountingWriter`.
+Change: both use the one in `fsx`.
+Done in `f3aa7e0`.
+
+**RF-185 (P3) One function resolves a path to its target.** Evidence: `resolveRoot` in `archive/walk.go` repeated `fsx.FinalPath`, with the handling of `\\?\UNC\`.
+Change: `fsx.ResolvePath`, used by both.
+Done in `cd8dcf9`.
+
+**RF-186 (P3) A plan reads the free space once.** Evidence: the report, the check that blocks and the number in the window each asked Windows, three times per plan in `backup` and in `restore`, so one plan could show two values.
+Change: `fsx.FreeSpace` is read once and passed on; the checks' tests no longer depend on the disk they run on.
+Done in `d10bbfb`.
+
+**RF-187 (P3) New keys that aren't used are zeroed in one place.** Evidence: `enrollKeySet` zeroed the master key on six error paths, one by one.
+Change: one `defer`, called off when every slot has been proven.
+Done in `34298d6`.
+
+## C.5 Dead and legacy code
+
+**RF-189 (P2) The health check finds only what is shown.** Evidence: it still built the whole report of the console version (rows that say OK, scopes, texts), of which the window reads only the problems.
+Change: it returns warnings and errors, and whether one blocks a backup.
+Done in `0db6916`.
+
+**RF-190 (P2) No fields that nothing reads.** Evidence: about 25 fields of plans, questions, progress reports, list rows and the container's write result were filled in and never read; the SHA-256 of the manifest was computed on every write for one of them.
+Change: removed, with the parameters that carried them. SPEC-gui no longer says that a status in a list has an icon: it never had one, its text says it.
+Done in `33d0b88`.
+
+**RF-191 (P3) No names that nothing uses.** Evidence: constants, methods and glyphs without a use, or used by tests alone. `deadcode` doesn't report constants, and takes every method of a type as used once a value of it is stored in an interface.
+Change: removed; the tests read the fields.
+Done in `be6c622`.
+
+**RF-192 (P3) A backup doesn't measure a source a second time.** Evidence: `backupDirectory` measured a source without a size, but every run passes the sizes of its plan.
+Change: removed; the total of a source that couldn't be measured is unknown, as the progress bar already allows.
+Done in `986ab46`.
+
+**RF-193 (P3) No parameters and branches with only one value.** Evidence: for example, the text for a wrong YubiKey behind a parameter that was always false, card headings with a link no card had, three fallbacks for an empty path alias.
+Change: removed.
+Done in `d427d54` and `7675172`.
+
+**RF-194 (P2) The YubiKey challenge is data, not JSON text.** Evidence: registering a YubiKey encoded the challenge as JSON for its only caller, which parsed it at once; checking a header encoded it again to validate it.
+Change: `ChallengeData.Validate`, with the same checks and texts; its fuzz target stays.
+Done in `9d29f8c`.
+
+## C.6 Tests
+
+RF-189 found a health test that could never fail: it looked for a scope name the code doesn't use. The test now checks the problem itself, and SPEC-refactoring 5.5 names the pattern.
+
+## C.7 Documentation
+
+**RF-198 (P3) The checklist names what this round looked for.** SPEC-refactoring 5.2 and 5.5. Done with this part.
+
+## C.8 Not part of this round
+
+- What SPEC-refactoring 5.8 decided against; no reason to reopen any of it.
+- Parameters with one value whose name explains the call (`renameWhenFree`, the window helpers), and the fields of Windows structures.
+
+## C.9 Carried over
+
+Nothing. RF-188 and RF-195 to RF-197 were not given out. The next round's IDs go on from RF-199.
+
 # Done when
 
 - Every SF item is done, dropped with a reason, or moved to the next plan, and no "(not built yet: SF-n)" in the specs names an item that is done.
-- The refactoring round is closed (SPEC-refactoring 8).
+- Both refactoring rounds are closed (SPEC-refactoring 8).
 - The owner tests of A.4 have passed.
 - The release is out. Then the next plan replaces this content.

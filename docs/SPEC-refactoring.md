@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; no round is running. The last one is Part B of [PLAN-next-release.md](PLAN-next-release.md) |
+| Status | Living; no round is running. The last one is Part C of [PLAN-next-release.md](PLAN-next-release.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 
@@ -80,6 +80,8 @@ For each area: what to look at, and how to find it. Not every point yields an it
 
 - `deadcode` with and without `-test`, and staticcheck U1000 findings. `-test` counts tests as callers, so it misses production code only tests call (RF-70): delete it, or move it into the tests that need it. Struct fields that only keep a Windows ABI layout are not dead; they carry a `//lint:ignore U1000` with the reason and a layout test.
 - Write-only state: fields, buffers and writers that are filled but never read. `deadcode` and staticcheck don't see them, because writing counts as a use. Follow each `strings.Builder`, `bytes.Buffer` and `io.Writer` a workflow or the GUI is given to where it is read; a sink that nothing reads is dead, and so is everything that writes into it. Before deleting it, check that no message reaches the user only that way (refactoring after 2.1.0 RF-108, RF-109: `app.logText` was the end of all workflow output, including the logger's own problems).
+- The same for struct fields, and for the parameters that carry them: a value handed from a workflow to the window can lose its last reader when the window changes. Look also for parameters that get the same constant from every caller, parameters the body never uses, exported constants without a use, and methods only tests call: `deadcode` doesn't report constants, and takes every method of a type as used once a value of it is stored in an interface. A small program finds the candidates: load the module with `golang.org/x/tools/go/packages` (`LoadSyntax`), and count for each field, name and parameter the uses in `TypesInfo`, leaving out assignments and test files. It can't tell fields of Windows structures, fields that JSON or a template reads, and structs compared with `==`; check each candidate by removing it and compiling with the tests (refactoring before 2.4.0 RF-190 to RF-193).
+- Work done for a result nobody looks at: a report built in full of which the window shows only the problems (RF-189), a checksum computed for a field without a reader (RF-190).
 - Fallbacks for a value that production code always sets: only tests reach them, and no tool reports them. Follow the field to where it is filled (refactoring 2.3 RF-168).
 - Wrapper functions in `gui/win32` with no caller.
 - Conversions that undo each other (a value turned into flags and back).
@@ -94,7 +96,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - Allocations per chunk, per file, or per manifest entry in the backup and restore paths (`testing.B` with `b.ReportAllocs`).
 - Memory that grows with the number of files (manifest, maps) against the limits in SPEC-core section 5.3.
 - Blocking calls on the UI thread; snapshot and file-system work that can hang on a network drive.
-- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75). The network share varies as much: a first run there was 21 % slower, and the alternating runs right after showed no difference (refactoring 2.2, B.2). Discard the rounds right after the benchmark created its source: the virus scanner is still reading it, and both builds came out at half their speed.
+- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75). The network share varies as much: a first run there was 21 % slower, and the alternating runs right after showed no difference (refactoring 2.2, B.2). Change the order too: the build that always ran second looked up to 10 % slower (refactoring before 2.4.0, C.2). Discard the rounds right after the benchmark created its source: the virus scanner is still reading it, and both builds came out at half their speed.
 - A change that relies on how a file system or a file server behaves (times, locks, flushes) is measured there with a small tool before it is built, and the tool reads back from another process once the SMB client's cache has expired (refactoring 2.2 RF-144).
 
 ### 5.4 Security hardening
@@ -114,6 +116,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go run ./tools/ci fast` checks every floor, not only those of the changed packages (RF-96).
 - The rules of [SPEC-test.md](SPEC-test.md) section 4 hold; no test is flaky or slow (over 10 s per package).
 - The fault-injection matrix in `internal/e2e/doc.go` (damaged, missing, truncated parts; full disk; cancel in every phase) has a test per row and operation, and no row reads "not simulated".
+- A test that something is absent can fail: a search for a name or text the code no longer uses always passes. Break the code once, or check that the same search finds the thing where it is present (refactoring before 2.4.0 RF-189).
 - The format fixtures restore bit-exact.
 - The GUI scripts in `scripts/gui-test` still find every control (`ids_test.go`) and run.
 - The manual checklist (`docs/GUIDE-gui-test.md`) has no row that a script could cover instead.
