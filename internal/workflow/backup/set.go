@@ -6,9 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync/atomic"
-	"time"
 
-	"github.com/phsc84/restoresafe/internal/format/archive"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -58,20 +56,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 
 	excludeDirs := []string{o.backupDir}
 	var done atomic.Int64
-	var total int64
-	if rep != nil {
-		size, ok := o.sizes[entry.DirectoryName]
-		if !ok {
-			var since time.Time
-			if base != nil {
-				since = base.Header.Created()
-			}
-			m, _ := measureSourceFn(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher}, since)
-			size = folderSize{full: m.Total, likely: m.Changed}
-		}
-		total = size.toRead(base != nil)
-	}
-	progress := interact.Progress{Item: entry.DirectoryName, Set: entry, Total: total, Estimated: base != nil, StepEstimated: stepEstimated}
+	progress := interact.Progress{Item: entry.DirectoryName, Set: entry, Total: o.sizes[entry.DirectoryName].toRead(base != nil), Estimated: base != nil, StepEstimated: stepEstimated}
 	stopReport := job.TrackProgress(rep, progress, &done)
 	defer func() {
 		if stopReport != nil {

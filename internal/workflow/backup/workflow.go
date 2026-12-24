@@ -172,8 +172,7 @@ type operation struct {
 	keySet *container.KeySet
 	master []byte
 	// sizes are the measured sizes of the folders by backup name, for the
-	// progress. A source without one (or a nil map) is measured when its
-	// backup starts.
+	// progress. The total of a source without one is unknown.
 	sizes map[string]folderSize
 }
 
