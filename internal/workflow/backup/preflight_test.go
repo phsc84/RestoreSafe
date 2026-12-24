@@ -104,6 +104,8 @@ func TestValidateBackupPartCount(t *testing.T) {
 	}{
 		"small":               {archive.SourceMeasure{Total: 5, Files: 1}, false},
 		"too large":           {archive.SourceMeasure{Total: 1000 * mib, Files: 1}, true},
+		"exactly the limit":   {archive.SourceMeasure{Total: 951 * mib}, false},
+		"one over the limit":  {archive.SourceMeasure{Total: 952 * mib}, true},
 		"tiny files, fits":    {archive.SourceMeasure{Total: 500_000, Files: 500_000}, false},
 		"tiny files, doesn't": {archive.SourceMeasure{Total: 520_000, Files: 520_000}, true},
 	} {
