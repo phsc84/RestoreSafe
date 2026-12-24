@@ -457,7 +457,11 @@ func normalizeExcludes(srcDir string, excludeDirs []string) []string {
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		out = append(out, filepath.Join(srcDir, rel))
+		// Where names are case-sensitive, a folder of another one that has
+		// the same name but for case can be there, too.
+		if ex := filepath.Join(srcDir, rel); fsx.SameFolder(ex, e) {
+			out = append(out, ex)
+		}
 	}
 	return out
 }

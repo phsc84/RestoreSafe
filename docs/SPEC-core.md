@@ -440,7 +440,7 @@ Every entry that is not recorded is counted per kind, and its path is written to
 
 #### 6.4.2 Overlapping folders
 
-- The backup directory, when it lies inside a source, is left out of that source with its whole subtree, like an exclude pattern, and the preflight says so in the folder's row. It is left out by whatever path the two are configured (a junction, a `subst` letter, a mapped network drive; 2.4.0 SF-44).
+- The backup directory, when it lies inside a source, is left out of that source with its whole subtree, like an exclude pattern, and the preflight says so in the folder's row. It is left out by whatever path the two are configured (a junction, a `subst` letter, a mapped network drive; 2.4.0 SF-44). Where names are case-sensitive, a folder with the same name but for case is another one and stays in (2.4.0 SF-59).
 - A source that lies inside the backup directory, or equals it, is rejected (`SOURCE_INVALID`): its backup would contain the backup sets.
 - A whole drive or network share (`D:\`, `\\nas\data`) is rejected as well (`SOURCE_INVALID`): it has no folder name to call its backup by (2.4.0 SF-56).
 - A source that lies inside another source is backed up twice, once in each; the health check reports it as information (`SOURCE_NESTED`) and the preflight says so in its row, so the user can exclude it on purpose.
