@@ -100,6 +100,8 @@ Some mutants change nothing that matters, so no test can notice them. That is wh
 - on a GitHub runner, a virtual machine that is thrown away afterwards; or
 - on a Mac, in a sandbox in which the system forbids writing outside one folder. `run` tries to write to the home folder first and stops if that works.
 
+Some tests cannot pass inside a sandbox. For them, `sandbox` in `project.json` names a source file that is compiled differently into the test programs with mutants, or a test to leave out, with the reason. The program itself does not change, and a mutant that only a left-out test would notice counts as not noticed.
+
 ## 6. Use
 
 1. **Before every merge**, `guard` and the checks of level 1 run.
