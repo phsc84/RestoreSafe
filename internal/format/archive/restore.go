@@ -28,6 +28,7 @@ type Restorer struct {
 	ownOnly    bool
 	target     *manifest.Manifest
 	done       map[string]bool
+	reserved   map[string]bool // the entries of reserve
 	failures   []string
 	// noMetadata are the files and folders whose times or attributes the
 	// destination refused (core spec 7.2), with the reason.
@@ -65,7 +66,7 @@ func (r *Restorer) ExpectOwnContentOnly() { r.ownOnly = true }
 // NewRestorer prepares a restore of target into destDir, which exists. In verify mode
 // (verifyOnly) nothing is written; every file's content is hashed and checked.
 func NewRestorer(target *manifest.Manifest, destDir string, verifyOnly bool) *Restorer {
-	r := &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), buf: make([]byte, copyBufferSize)}
+	r := &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), reserved: make(map[string]bool), buf: make([]byte, copyBufferSize)}
 	if !verifyOnly {
 		r.drive = newFlusher(destDir)
 	}
@@ -94,6 +95,10 @@ func (r *Restorer) CreateDirectories() error {
 	if err := checkNotReparsePoint(r.destDir); err != nil {
 		return err
 	}
+	short := shortNames(r.target)
+	if err := r.reserve(short["."]); err != nil {
+		return err
+	}
 
 	for _, e := range r.target.Entries {
 		if e.Type != manifest.TypeDir || manifest.CheckWindowsName(e.Path) != nil {
@@ -103,14 +108,24 @@ func (r *Restorer) CreateDirectories() error {
 		if err != nil {
 			return err
 		}
-		if err := os.Mkdir(p, 0o750); err != nil {
-			return problem.Errorf("The folder %s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+		if !r.reserved[e.Path] {
+			if err := r.createDirectory(p); err != nil {
+				return err
+			}
 		}
-		if err := checkNotReparsePoint(p); err != nil {
+		if err := r.reserve(short[e.Path]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// createDirectory creates the folder p, which must not exist.
+func (r *Restorer) createDirectory(p string) error {
+	if err := os.Mkdir(p, 0o750); err != nil {
+		return problem.Errorf("The folder %s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+	}
+	return checkNotReparsePoint(p)
 }
 
 // ExtractSection consumes one TAR stream. Every entry is looked up with
@@ -234,9 +249,12 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	if err := checkNotReparsePoint(filepath.Dir(p)); err != nil {
 		return err
 	}
+	if err := r.release(e.Path, p); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
-		return problem.Errorf("%s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+		return cantCreate(p, err)
 	}
 	var out io.Writer = f
 	if testHookRestoreWriter != nil {
