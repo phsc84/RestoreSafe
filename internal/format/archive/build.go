@@ -59,17 +59,6 @@ type BuildStats struct {
 	BadNames  int // names Windows can't restore (core spec 5.2.1): not recorded
 }
 
-type countingWriter struct {
-	w io.Writer
-	n int64
-}
-
-func (c *countingWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	c.n += int64(n)
-	return n, err
-}
-
 // unreadableError marks a problem reading a source file or directory (as
 // opposed to writing the backup). headerWritten tells whether a TAR entry for
 // the file was already started.
@@ -123,13 +112,14 @@ func BuildTar(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.
 
 // tarBuilder is the state of one BuildTar run.
 type tarBuilder struct {
-	ctx   context.Context
-	opts  BuildOptions
-	mb    *manifest.Builder
-	cw    *countingWriter
-	tw    *tar.Writer
-	buf   []byte // the copy buffer
-	stats *BuildStats
+	ctx  context.Context
+	opts BuildOptions
+	mb   *manifest.Builder
+	tw   *tar.Writer
+	// written counts the bytes of the TAR stream so far.
+	written atomic.Int64
+	buf     []byte // the copy buffer
+	stats   *BuildStats
 	// srcDir is the cleaned source directory; excludes are the excluded
 	// directories inside it.
 	srcDir   string
@@ -144,15 +134,15 @@ type tarBuilder struct {
 }
 
 func newTarBuilder(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.Builder) *tarBuilder {
-	cw := &countingWriter{w: &fsx.ContextWriter{Ctx: ctx, W: w}}
 	b := &tarBuilder{
-		ctx: ctx, opts: opts, mb: mb, cw: cw, tw: tar.NewWriter(cw),
+		ctx: ctx, opts: opts, mb: mb,
 		buf:       make([]byte, copyBufferSize),
 		stats:     opts.Stats,
 		srcDir:    resolveRoot(filepath.Clean(opts.SourceDir)),
 		origin:    manifest.OriginFull,
 		baseFiles: make(map[string]*manifest.Entry),
 	}
+	b.tw = tar.NewWriter(&fsx.CountingWriter{W: &fsx.ContextWriter{Ctx: ctx, W: w}, Total: &b.written})
 	if b.stats == nil {
 		b.stats = &BuildStats{}
 	}

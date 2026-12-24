@@ -74,7 +74,7 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 	if err := b.tw.Flush(); err != nil {
 		return manifest.Entry{}, problem.Errorf("The backup can't be written: %w.", err)
 	}
-	offset := b.cw.n
+	offset := b.written.Load()
 	hdr := &tar.Header{Name: rel, Size: size, Mode: 0o600, Typeflag: tar.TypeReg, Format: tar.FormatPAX}
 	if err := b.tw.WriteHeader(hdr); err != nil {
 		return manifest.Entry{}, problem.Errorf("%s can't be written to the backup: %w.", problem.Path(path), err)

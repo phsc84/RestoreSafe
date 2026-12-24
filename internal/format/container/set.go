@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"sync/atomic"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 )
@@ -25,17 +27,6 @@ func sectionAAD(headerHash []byte, section byte) []byte {
 	aad := make([]byte, 0, len(headerHash)+1)
 	aad = append(aad, headerHash...)
 	return append(aad, section)
-}
-
-type countingWriter struct {
-	w io.Writer
-	n int64
-}
-
-func (c *countingWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	c.n += int64(n)
-	return n, err
 }
 
 // Write writes a complete set to dst: header, data section (encrypting data
@@ -56,24 +47,25 @@ func Write(dst io.Writer, h *Header, master []byte, splitSize int64, data io.Rea
 	}
 	defer keys.Zero()
 
-	cw := &countingWriter{w: dst}
+	var written atomic.Int64
+	cw := &fsx.CountingWriter{W: dst, Total: &written}
 	if _, err := cw.Write(encoded); err != nil {
 		return Trailer{}, err
 	}
 
-	dataOffset := cw.n
+	dataOffset := written.Load()
 	if err := cryptox.EncryptStream(cw, data, keys.Data, sectionAAD(headerHash, sectionData)); err != nil {
 		return Trailer{}, err
 	}
-	dataLength := cw.n - dataOffset
+	dataLength := written.Load() - dataOffset
 
-	manifestOffset := cw.n
+	manifestOffset := written.Load()
 	if err := encryptManifest(cw, manifestFn, keys.Manifest, sectionAAD(headerHash, sectionManifest)); err != nil {
 		return Trailer{}, err
 	}
-	manifestLength := cw.n - manifestOffset
+	manifestLength := written.Load() - manifestOffset
 
-	total := cw.n + TrailerLen
+	total := written.Load() + TrailerLen
 	parts := int64(1)
 	if splitSize > 0 {
 		parts = (total + splitSize - 1) / splitSize
