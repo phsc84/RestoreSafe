@@ -162,7 +162,7 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	if mode == config.AuthModePassword {
 		slots = append(slots, newSlot{slotType: container.SlotPassword, label: "Password", secret: append([]byte(nil), password...)})
 	} else {
-		slot, err := registerYubiKey(u, password, mode)
+		slot, err := registerYubiKey(password, mode)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -257,7 +257,7 @@ func readNewPassword(u interact.UI, minLength int) ([]byte, error) {
 
 // registerYubiKey registers the connected YubiKey: Windows asks for its PIN
 // twice, to register the credential and to derive the secret.
-func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newSlot, error) {
+func registerYubiKey(password []byte, mode config.AuthMode) (newSlot, error) {
 	if err := checkYubiKeyConnectedFn(); err != nil {
 		return newSlot{}, yubikey.ErrRequired
 	}

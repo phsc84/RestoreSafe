@@ -58,7 +58,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 	var yubiSecret []byte
 	slotIndex := indexes[0]
 	if slotType != container.SlotPassword {
-		secret, err := deriveYubiKeySecret(u, ks.Slots[slotIndex])
+		secret, err := deriveYubiKeySecret(ks.Slots[slotIndex])
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +207,7 @@ func KeySets(u interact.UI, sets []catalog.SetInfo, log *logging.Logger) (Master
 
 // deriveYubiKeySecret asks the connected YubiKey for the hmac-secret of the
 // key set's YubiKey slot.
-func deriveYubiKeySecret(u interact.UI, slot container.Slot) ([]byte, error) {
+func deriveYubiKeySecret(slot container.Slot) ([]byte, error) {
 	if err := checkYubiKeyConnectedFn(); err != nil {
 		return nil, yubikey.ErrRequired
 	}
