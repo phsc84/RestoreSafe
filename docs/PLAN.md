@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-211 | Seventh full review of all critical packages (E.5) | Developer | open |
+| RF-212 | Eighth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-62, RF-212.
+Next free IDs: SF-64, RF-213.
 
 # Part A: Fixes and gaps
 
@@ -74,6 +74,8 @@ Next free IDs: SF-62, RF-212.
 | SF-59 | Low, very rare | Where names are case-sensitive, a folder with the same path as the backup directory but for case was left out of its source. Found by RF-210. | Windows is asked whether it is the backup directory (core 6.4.2). | Done |
 | SF-60 | Low, rare | A source whose name is too long for the names of its backup files, or which Windows reserves, failed only after the password was entered. Found by RF-210. | The plan and the health check refuse it (core 6.4.2). | Done |
 | SF-61 | Low, rare | A file dated before 1677 or after 2262 was restored with another date. Found by RF-210. | The restore finds the date in what the backup holds (core 7.6). | Done |
+| SF-62 | High, wrong result, very rare | When Windows gave no answer for a moment, a file on a FAT or exFAT drive counted as not open for writing, and the drive as one with exact times: a differential could take a changed file for unchanged. Found by RF-211. | No answer counts as the unsafe one, and the file is read (core 6.8). | Done |
+| SF-63 | High, backup can't be read, theoretical | Exclude patterns of more than 1 MB made a file list that no reader accepts; without `verify_after_backup`, nobody was told. Found by RF-211. | Such a backup ends with an error (core 5.2). | Done |
 
 ## A.3 Behaviour to know
 
@@ -354,7 +356,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209) and 1 (RF-210), all fixed; RF-211 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209), 1 (RF-210) and 2 (RF-211), all fixed; RF-212 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -393,8 +395,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-53 to SF-57 right themselves; and what does the code assume about names, paths and links (length, case, short names, drives, two ways to one folder) that Windows does not promise?
 Acceptance: as RF-205.
 
-**RF-211 (P1) Seventh full review.** Evidence: RF-210 found a serious defect.
+**RF-211 (P1) Seventh full review.** Done 2026-12-24: two serious defects (SF-62, SF-63), one of them theoretical. Every place that ignores an error or turns it into yes or no was listed and judged. Evidence: RF-210 found a serious defect.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-58 to SF-61 right themselves; and what does each function do when a call it makes fails, and does its caller learn of it?
+Acceptance: as RF-205.
+
+**RF-212 (P1) Eighth full review.** Evidence: RF-211 found two serious defects.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-62 and SF-63 right themselves; what can change between a check and what relies on it; and which number, size or length has no limit?
 Acceptance: as RF-205.
 
 # Done when
