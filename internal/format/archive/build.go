@@ -428,18 +428,21 @@ func fromBase(base *manifest.Entry, stale, void bool) manifest.Entry {
 	return e
 }
 
+// normalizeExcludes returns the paths below srcDir, as the walk names them,
+// of the excludeDirs inside it. The final paths tell which those are: either
+// side can be reached through a junction, a drive letter made with subst, or
+// a mapped network drive (core spec 6.4.2).
 func normalizeExcludes(srcDir string, excludeDirs []string) []string {
 	out := make([]string, 0, len(excludeDirs))
 	for _, e := range excludeDirs {
 		if e == "" {
 			continue
 		}
-		ce := filepath.Clean(e)
-		rel, err := filepath.Rel(srcDir, ce)
+		rel, err := filepath.Rel(fsx.FinalPath(srcDir), fsx.FinalPath(e))
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		out = append(out, ce)
+		out = append(out, filepath.Join(srcDir, rel))
 	}
 	return out
 }
