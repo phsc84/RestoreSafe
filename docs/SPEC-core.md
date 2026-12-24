@@ -545,6 +545,8 @@ Binding of TAR entries to the manifest (7.4 and 7.5): a TAR entry is accepted on
 
 ### 7.6 Timestamps and attributes
 
+The manifest holds times as nanoseconds since 1970 in 64 bits, which cover 1677 to 2262. An earlier or later time, which some programs set by mistake, is stored modulo 2^64; as every Windows time is a multiple of 100 ns, the remainder tells it apart, and the restore sets the original (2.4.0 SF-61).
+
 After each file's hash is confirmed: set creation and last-write time (`SetFileTime`), then attributes (`SetFileAttributes`; read-only last). After all files are written: set directory times and attributes, deepest directories first (writing files changes the parent directory's times). Uses `golang.org/x/sys/windows`, already a dependency.
 
 Still not restored (README "Known limitations"): symlinks/junctions, permissions/ACLs/ownership, last-access time, alternate data streams, EFS encryption and NTFS compression flags.

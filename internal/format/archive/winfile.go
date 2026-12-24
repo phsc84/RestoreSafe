@@ -38,6 +38,9 @@ type basicInfo struct {
 // (FILETIME epoch) and 1970-01-01 (Unix epoch).
 const filetimeEpochDelta = 116444736000000000
 
+// filetimeToUnixNano returns ft as nanoseconds since 1970. Times before 1677
+// and after 2262, which some programs write by mistake, don't fit; they come
+// out as another time, from which unixNanoToFiletime finds them again.
 func filetimeToUnixNano(ft int64) int64 {
 	if ft == 0 {
 		return 0
@@ -45,11 +48,20 @@ func filetimeToUnixNano(ft int64) int64 {
 	return (ft - filetimeEpochDelta) * 100
 }
 
+// unixNanoToFiletime is the reverse of filetimeToUnixNano. Every time is a
+// multiple of 100 ns. One that didn't fit is off by 2^64, and so has a
+// remainder that tells in which direction (2.4.0 SF-61).
 func unixNanoToFiletime(ns int64) windows.Filetime {
 	if ns == 0 {
 		return windows.Filetime{}
 	}
 	ft := ns/100 + filetimeEpochDelta
+	switch (ns%100 + 100) % 100 {
+	case 16: // before 1677: 2^64 too much
+		ft = filetimeEpochDelta - int64(uint64(-ns)/100)
+	case 84: // after 2262: 2^64 too little
+		ft = filetimeEpochDelta + int64(uint64(ns)/100)
+	}
 	return windows.Filetime{LowDateTime: uint32(ft), HighDateTime: uint32(ft >> 32)}
 }
 
@@ -130,7 +142,10 @@ func setHandleTimes(h windows.Handle, path string, creation, modTime int64) erro
 		ft := unixNanoToFiletime(creation)
 		ctime = &ft
 	}
-	wtime := windows.NsecToFiletime(modTime)
+	wtime := unixNanoToFiletime(modTime)
+	if modTime == 0 {
+		wtime = windows.NsecToFiletime(0)
+	}
 	if err := windows.SetFileTime(h, ctime, nil, &wtime); err != nil {
 		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
