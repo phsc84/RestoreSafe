@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-208 | Fourth full review of all critical packages (E.5) | Developer | open |
+| RF-209 | Fifth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-53, RF-209.
+Next free IDs: SF-53, RF-210.
 
 # Part A: Fixes and gaps
 
@@ -345,7 +345,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206) and 2 (RF-207), all fixed; RF-208 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207) and 3 (RF-208), all fixed; RF-209 decides |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -372,8 +372,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: does the code keep each promise of core 4 to 9 and 14, sentence by sentence; and what do a power cut and a clock that is wrong do to each result that is reported as done?
 Acceptance: as RF-205.
 
-**RF-208 (P1) Fourth full review.** Evidence: RF-207 found two serious defects.
+**RF-208 (P1) Fourth full review.** Done 2026-12-24: three serious defects (SF-49 to SF-51) and a smaller one (SF-52). What Windows does on each file system was measured on a CI runner with drives of NTFS, ReFS, exFAT and FAT32, local and as shares. Evidence: RF-207 found two serious defects.
 Change: all 18 packages read again. Questions this time: which answer of Windows does the code take as given (a size, a time, a success, an error code), and what does that call promise on NTFS, exFAT, FAT32, and a network drive; and are the fixes of RF-204 to RF-207 right themselves?
+Acceptance: as RF-205.
+
+**RF-209 (P1) Fifth full review.** Evidence: RF-208 found three serious defects.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-49 to SF-52 right themselves, and complete at every place that does the same; and for each result the user sees as done or as fine, which state of the files, the drive or the clock would make it false?
 Acceptance: as RF-205.
 
 # Done when

@@ -3,7 +3,8 @@
     {"date": "2026-12-22", "what": "Review after 2.3.0 (plan 2.4.0, part A)", "serious": 4, "items": "SF-22, SF-23, SF-27, SF-29"},
     {"date": "2026-12-24", "what": "Full review of the critical packages (RF-205)", "serious": 2, "items": "SF-35, SF-36"},
     {"date": "2026-12-24", "what": "Second full review of the critical packages (RF-206)", "serious": 2, "items": "SF-40, SF-42"},
-    {"date": "2026-12-24", "what": "Third full review of the critical packages (RF-207)", "serious": 2, "items": "SF-43, SF-45"}
+    {"date": "2026-12-24", "what": "Third full review of the critical packages (RF-207)", "serious": 2, "items": "SF-43, SF-45"},
+    {"date": "2026-12-24", "what": "Fourth full review of the critical packages (RF-208)", "serious": 3, "items": "SF-49, SF-50, SF-51"}
   ],
   "realUseSince": "2026-10-10",
   "defects": [],
