@@ -43,4 +43,6 @@ const (
 	CodeRestoreTargetInvalid Code = "RESTORE_TARGET_INVALID"
 	CodeRestoreTimesRounded  Code = "RESTORE_TIMES_ROUNDED"  // FAT32 or exFAT destination
 	CodeRestoreFileTooLarge  Code = "RESTORE_FILE_TOO_LARGE" // 4 GiB or more for FAT32
+	// CodeRestoreSpaceUncertain is a differential that may not fit.
+	CodeRestoreSpaceUncertain Code = "RESTORE_SPACE_UNCERTAIN"
 )

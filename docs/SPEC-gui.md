@@ -885,6 +885,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `FREE_SPACE_UNKNOWN` | Error (preflight) | The free space at the destination is unknown | Check the destination. |
 | `RESTORE_TARGET_EXISTS`, `RESTORE_TARGET_INVALID` | Error (preflight) | The folder to restore into exists already, or its name isn't valid | Choose another place, or rename or move that folder. |
 | `RESTORE_TIMES_ROUNDED` | Warning (preflight) | The destination is a FAT32 (exFAT) drive: it keeps the times only to 2 seconds (10 milliseconds) and has no change time | The restore still checks every checksum; an NTFS drive keeps the times exactly (core spec 7.2). |
+| `RESTORE_SPACE_UNCERTAIN` | Warning (preflight) | The restore of a differential may need more than the space free | Before the unlock, only the size of the differential and its full backup is known; once the file list is read, a restore that doesn't fit stops before it writes. |
 | `RESTORE_FILE_TOO_LARGE` | Warning (preflight), error (restore) | <folder> may hold a file of 4 GiB or more, which a FAT32 drive can't store | Before the unlock, only the size of the restore point is known; once the file list is read, a file of 4 GiB or more stops the restore before it writes, naming the file. Restore to an NTFS or exFAT drive. |
 | `BACKUP_DIR_NOT_LOCKED` | Warning (restore and verify preflight) | RestoreSafe can't lock the backup directory | Don't start a backup in it while this runs (e.g. on a read-only medium, where no lock file can be created). |
 

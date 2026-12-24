@@ -502,7 +502,7 @@ Restore points are listed per backup run, newest run first; every complete set i
 
 ### 7.2 Preflight
 
-Lists every set required (for a differential: `→ with full backup <name> (parts: N)` below the differential) with part count and completeness status. The space estimate adds the full backup's size for a differential, because both are read. Each set is restored into a new folder `<destination>\<backup name>`, which must not exist yet, and neither may `<destination>\<backup name> (incomplete)` (7.7); existing files are never overwritten.
+Lists every set required (for a differential: `→ with full backup <name> (parts: N)` below the differential) with part count and completeness status. The space estimate adds the full backup's size for a differential, because both are read. What a differential restores can be much smaller, when files were deleted or stored in both: the preflight refuses only what the full backups in the selection need, and a differential that may not fit gives a warning (`RESTORE_SPACE_UNCERTAIN`). Once the keys are unlocked, the sizes in the manifest decide, for every set and before anything is written (2.4.0 SF-48). Each set is restored into a new folder `<destination>\<backup name>`, which must not exist yet, and neither may `<destination>\<backup name> (incomplete)` (7.7); existing files are never overwritten.
 
 The preflight also checks the destination's file system (`GetVolumeInformation` of its nearest folder that exists):
 
