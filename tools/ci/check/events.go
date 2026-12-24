@@ -69,19 +69,15 @@ type testKey struct{ pkg, test string }
 // output of each failing test, and build errors. It returns what the stream
 // reported, or an error for a line that is not an event.
 func ReadTest(r io.Reader, w io.Writer) (*TestRun, error) {
-	run := &TestRun{Coverage: make(map[string]float64)}
-	testOut := make(map[testKey][]string)
-	pkgOut := make(map[string][]string) // a package's own output, for a failure outside its tests
-	open := make(map[string]bool)       // packages whose printed line has no newline yet
-	endLine := func(pkg string) {
-		if open[pkg] {
-			fmt.Fprintln(w)
-			open[pkg] = false
-		}
+	t := testReader{
+		w:           w,
+		run:         &TestRun{Coverage: make(map[string]float64)},
+		testOut:     make(map[testKey][]string),
+		pkgOut:      make(map[string][]string),
+		open:        make(map[string]bool),
+		buildOut:    make(map[string][]string),
+		failedTests: make(map[string]bool),
 	}
-	buildOut := make(map[string][]string) // by ImportPath
-	failedTests := make(map[string]bool)  // packages with a failed test
-
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
@@ -93,56 +89,92 @@ func ReadTest(r io.Reader, w io.Writer) (*TestRun, error) {
 		if err := json.Unmarshal(line, &e); err != nil {
 			return nil, fmt.Errorf("not a go test -json event: %q: %w", line, err)
 		}
-		switch {
-		case e.Action == "build-output":
-			fmt.Fprint(w, e.Output)
-			buildOut[e.ImportPath] = append(buildOut[e.ImportPath], strings.TrimRight(e.Output, "\r\n"))
-		case e.Action == "output" && e.Test != "":
-			if e.OutputType != "frame" || !isRunFrame(e.Output) {
-				k := testKey{e.Package, e.Test}
-				testOut[k] = append(testOut[k], strings.TrimRight(e.Output, "\r\n"))
-			}
-		case e.Action == "output":
-			if m := coverageLine.FindStringSubmatch(e.Output); m != nil {
-				if v, err := strconv.ParseFloat(m[1], 64); err == nil {
-					run.Coverage[e.Package] = v
-				}
-			}
-			if printPackageLine(e.Output) || open[e.Package] {
-				fmt.Fprint(w, e.Output)
-				open[e.Package] = !strings.HasSuffix(e.Output, "\n")
-			}
-			if e.OutputType != "frame" && !strings.HasPrefix(e.Output, "coverage: ") {
-				pkgOut[e.Package] = append(pkgOut[e.Package], strings.TrimRight(e.Output, "\r\n"))
-			}
-		case e.Action == "fail" && e.Test != "":
-			k := testKey{e.Package, e.Test}
-			out := testOut[k]
-			delete(testOut, k)
-			failedTests[e.Package] = true
-			if hasFailedSubtest(run.Failures, e.Package, e.Test) {
-				continue
-			}
-			printLines(w, out)
-			run.Failures = append(run.Failures, Failure{Package: e.Package, Test: e.Test, Output: withoutFrames(out)})
-		case e.Action == "pass" && e.Test != "", e.Action == "skip" && e.Test != "":
-			delete(testOut, testKey{e.Package, e.Test})
-		case e.Action == "fail" && e.FailedBuild != "":
-			endLine(e.Package)
-			run.Failures = append(run.Failures, Failure{Package: e.Package, Build: true, Output: buildOut[e.FailedBuild]})
-		case e.Action == "fail":
-			endLine(e.Package)
-			if !failedTests[e.Package] {
-				run.Failures = append(run.Failures, Failure{Package: e.Package, Output: pkgOut[e.Package]})
-			}
-		case e.Action == "pass", e.Action == "skip":
-			endLine(e.Package)
+		if e.Test != "" {
+			t.testEvent(e)
+		} else {
+			t.packageEvent(e)
 		}
 	}
 	if err := sc.Err(); err != nil {
 		return nil, err
 	}
-	return run, nil
+	return t.run, nil
+}
+
+// testReader is the state of ReadTest.
+type testReader struct {
+	w           io.Writer
+	run         *TestRun
+	testOut     map[testKey][]string
+	pkgOut      map[string][]string // a package's own output, for a failure outside its tests
+	open        map[string]bool     // packages whose printed line has no newline yet
+	buildOut    map[string][]string // by ImportPath
+	failedTests map[string]bool     // packages with a failed test
+}
+
+// testEvent handles an event of one test.
+func (t *testReader) testEvent(e Event) {
+	k := testKey{e.Package, e.Test}
+	switch e.Action {
+	case "output":
+		if e.OutputType != "frame" || !isRunFrame(e.Output) {
+			t.testOut[k] = append(t.testOut[k], strings.TrimRight(e.Output, "\r\n"))
+		}
+	case "fail":
+		out := t.testOut[k]
+		delete(t.testOut, k)
+		t.failedTests[e.Package] = true
+		if hasFailedSubtest(t.run.Failures, e.Package, e.Test) {
+			return
+		}
+		printLines(t.w, out)
+		t.run.Failures = append(t.run.Failures, Failure{Package: e.Package, Test: e.Test, Output: withoutFrames(out)})
+	case "pass", "skip":
+		delete(t.testOut, k)
+	}
+}
+
+// packageEvent handles an event of a package or of its build.
+func (t *testReader) packageEvent(e Event) {
+	switch e.Action {
+	case "build-output":
+		fmt.Fprint(t.w, e.Output)
+		t.buildOut[e.ImportPath] = append(t.buildOut[e.ImportPath], strings.TrimRight(e.Output, "\r\n"))
+	case "output":
+		t.packageOutput(e)
+	case "fail":
+		t.endLine(e.Package)
+		if e.FailedBuild != "" {
+			t.run.Failures = append(t.run.Failures, Failure{Package: e.Package, Build: true, Output: t.buildOut[e.FailedBuild]})
+		} else if !t.failedTests[e.Package] {
+			t.run.Failures = append(t.run.Failures, Failure{Package: e.Package, Output: t.pkgOut[e.Package]})
+		}
+	case "pass", "skip":
+		t.endLine(e.Package)
+	}
+}
+
+func (t *testReader) packageOutput(e Event) {
+	if m := coverageLine.FindStringSubmatch(e.Output); m != nil {
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			t.run.Coverage[e.Package] = v
+		}
+	}
+	if printPackageLine(e.Output) || t.open[e.Package] {
+		fmt.Fprint(t.w, e.Output)
+		t.open[e.Package] = !strings.HasSuffix(e.Output, "\n")
+	}
+	if e.OutputType != "frame" && !strings.HasPrefix(e.Output, "coverage: ") {
+		t.pkgOut[e.Package] = append(t.pkgOut[e.Package], strings.TrimRight(e.Output, "\r\n"))
+	}
+}
+
+// endLine ends a printed package line that has no newline yet.
+func (t *testReader) endLine(pkg string) {
+	if t.open[pkg] {
+		fmt.Fprintln(t.w)
+		t.open[pkg] = false
+	}
 }
 
 // isRunFrame reports whether a framing line only announces a test (=== RUN,

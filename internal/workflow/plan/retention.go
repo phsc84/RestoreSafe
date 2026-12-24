@@ -107,31 +107,37 @@ type chain struct {
 	sets        []catalog.SetInfo
 }
 
-// retentionCandidates returns the sets of directory that retention removes.
-func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKeep, keepDifferentials int, now time.Time) []catalog.SetInfo {
-	chains := make(map[naming.BackupID]*chain)
+// folderSets are the sets of one folder, sorted for retention.
+type folderSets struct {
+	chains map[naming.BackupID]*chain
 	// future holds the chains with a set dated in the future: kept whole,
 	// outside the ranking.
-	future := make(map[naming.BackupID]bool)
-	var incomplete []catalog.SetInfo
-	var newestComplete time.Time
+	future     map[naming.BackupID]bool
+	incomplete []catalog.SetInfo
+	// newestComplete is when the newest complete set was created; sets dated
+	// in the future don't count.
+	newestComplete time.Time
+}
+
+func setsOf(directory string, infos []catalog.SetInfo, now time.Time) folderSets {
+	s := folderSets{chains: make(map[naming.BackupID]*chain), future: make(map[naming.BackupID]bool)}
 	for _, info := range infos {
 		if info.Entry.DirectoryName != directory {
 			continue
 		}
 		if !info.Complete() {
-			incomplete = append(incomplete, info)
+			s.incomplete = append(s.incomplete, info)
 			continue
 		}
 		if info.InFuture(now) {
-			future[info.Entry.ChainID] = true
-		} else if c := info.Created(); c.After(newestComplete) {
-			newestComplete = c
+			s.future[info.Entry.ChainID] = true
+		} else if c := info.Created(); c.After(s.newestComplete) {
+			s.newestComplete = c
 		}
-		ch := chains[info.Entry.ChainID]
+		ch := s.chains[info.Entry.ChainID]
 		if ch == nil {
 			ch = &chain{id: info.Entry.ChainID}
-			chains[info.Entry.ChainID] = ch
+			s.chains[info.Entry.ChainID] = ch
 		}
 		ch.sets = append(ch.sets, info)
 		if !info.Entry.IsDiff() {
@@ -139,13 +145,17 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 			ch.fullCreated = info.Created()
 		}
 	}
+	return s
+}
 
-	// Only chains with a complete full backup take part in retention; a chain
-	// whose full backup is missing is reported by the health check instead.
-	// A chain with a set dated in the future is kept in addition.
-	ordered := make([]*chain, 0, len(chains))
-	for _, ch := range chains {
-		if ch.hasFull && !future[ch.id] {
+// ranked returns the chains that take part in retention, newest first: only
+// those with a complete full backup. A chain whose full backup is missing is
+// reported by the health check instead, and a chain with a set dated in the
+// future is kept in addition.
+func (s folderSets) ranked() []*chain {
+	ordered := make([]*chain, 0, len(s.chains))
+	for _, ch := range s.chains {
+		if ch.hasFull && !s.future[ch.id] {
 			ordered = append(ordered, ch)
 		}
 	}
@@ -155,35 +165,40 @@ func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKee
 		}
 		return ordered[i].id > ordered[j].id
 	})
+	return ordered
+}
 
+// retentionCandidates returns the sets of directory that retention removes.
+func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKeep, keepDifferentials int, now time.Time) []catalog.SetInfo {
+	s := setsOf(directory, infos, now)
 	var out []catalog.SetInfo
-	kept := ordered
+	kept := s.ranked()
 	removedChains := make(map[naming.BackupID]bool)
-	if retentionKeep > 0 && len(ordered) > retentionKeep {
-		for _, ch := range ordered[retentionKeep:] {
+	if retentionKeep > 0 && len(kept) > retentionKeep {
+		for _, ch := range kept[retentionKeep:] {
 			removedChains[ch.id] = true
 			sets := slices.Clone(ch.sets)
-			for _, info := range incomplete {
+			for _, info := range s.incomplete {
 				if info.Entry.ChainID == ch.id {
 					sets = append(sets, info)
 				}
 			}
 			out = append(out, deletionOrder(sets)...)
 		}
-		kept = ordered[:retentionKeep]
+		kept = kept[:retentionKeep]
 	}
 	if keepDifferentials > 0 {
 		for _, ch := range kept {
 			out = append(out, surplusDifferentials(ch, keepDifferentials)...)
 		}
 	}
-	for _, info := range incomplete {
+	for _, info := range s.incomplete {
 		// The files left of a full backup are all its differentials have:
 		// they work again once the missing file is back.
-		if ch := chains[info.Entry.ChainID]; !info.Entry.IsDiff() && ch != nil {
+		if ch := s.chains[info.Entry.ChainID]; !info.Entry.IsDiff() && ch != nil {
 			continue
 		}
-		if !removedChains[info.Entry.ChainID] && !newestComplete.IsZero() && newestPartModTime(info.Parts).Before(newestComplete) {
+		if !removedChains[info.Entry.ChainID] && !s.newestComplete.IsZero() && newestPartModTime(info.Parts).Before(s.newestComplete) {
 			out = append(out, info)
 		}
 	}

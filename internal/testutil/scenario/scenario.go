@@ -12,6 +12,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
@@ -96,6 +97,26 @@ type builder struct {
 func Build(t testing.TB, c Condition) Scenario {
 	t.Helper()
 	root := t.TempDir()
+	b := newBuilder(t, root, c)
+	if c == Empty {
+		return b.s
+	}
+	if c == BackupDirUnreachable {
+		drive := missingDrive(t)
+		b.s.BackupDir = drive + `RestoreSafe`
+		b.s.Config.BackupDirectory = b.s.BackupDir
+		return b.s
+	}
+	ks, master := testutil.NewPasswordKeySet(t, []byte(Password))
+	b.firstRun(ks, master)
+	b.apply(root, ks, master)
+	b.writeLog()
+	return b.s
+}
+
+// newBuilder creates the folders and the configuration every scenario has.
+func newBuilder(t testing.TB, root string, c Condition) *builder {
+	t.Helper()
 	runID, err := naming.NewBackupID()
 	if err != nil {
 		t.Fatal(err)
@@ -126,35 +147,28 @@ func Build(t testing.TB, c Condition) Scenario {
 		LogLevel:           "info",
 		AuthenticationMode: config.AuthModePassword,
 		PasswordMinLength:  config.DefaultPasswordMinLength,
-		// The defaults: the sets below are written with keys of their own.
+		// The defaults: the sets are written with keys of their own.
 		Argon2: config.Argon2{
 			Time:     int(cryptox.DefaultArgon2Params.Time),
 			MemoryMB: int(cryptox.DefaultArgon2Params.MemoryKB / 1024),
 			Threads:  int(cryptox.DefaultArgon2Params.Threads),
 		},
 	}
-	if c == Empty {
-		return b.s
-	}
-	if c == BackupDirUnreachable {
-		drive := missingDrive(t)
-		b.s.BackupDir = drive + `RestoreSafe`
-		b.s.Config.BackupDirectory = b.s.BackupDir
-		return b.s
-	}
+	return b
+}
 
-	ks, master := testutil.NewPasswordKeySet(t, []byte(Password))
-	for _, name := range []string{"Docs", "Pics"} {
-		entry := naming.BackupEntry{DirectoryName: name, ChainID: b.runID, Date: b.date}
-		testutil.WriteFullSet(t, b.s.Sources[name], b.s.BackupDir, entry, ks, master)
-		b.written[name] = entry
-	}
+// firstRun writes a full backup of both folders and the facts of its log.
+func (b *builder) firstRun(ks *container.KeySet, master []byte) {
+	b.t.Helper()
 	skipped := 0
-	if c == SkippedFiles {
+	if b.s.Condition == SkippedFiles {
 		skipped = 2
 	}
 	for _, name := range []string{"Docs", "Pics"} {
-		fact := logging.Fact{Kind: logging.FactSet, Result: logging.ResultOK, Set: b.written[name].String()}
+		entry := naming.BackupEntry{DirectoryName: name, ChainID: b.runID, Date: b.date}
+		testutil.WriteFullSet(b.t, b.s.Sources[name], b.s.BackupDir, entry, ks, master)
+		b.written[name] = entry
+		fact := logging.Fact{Kind: logging.FactSet, Result: logging.ResultOK, Set: entry.String()}
 		if name == "Docs" && skipped > 0 {
 			fact.Result, fact.Skipped = logging.ResultWarnings, skipped
 		}
@@ -165,8 +179,13 @@ func Build(t testing.TB, c Condition) Scenario {
 		result = logging.ResultWarnings
 	}
 	b.facts = append(b.facts, logging.Fact{Kind: logging.FactBackup, Result: result, Warnings: min(skipped, 1), Seconds: 3})
+}
 
-	switch c {
+// apply changes what firstRun left into the condition of the scenario.
+func (b *builder) apply(root string, ks *container.KeySet, master []byte) {
+	t, c := b.t, b.s.Config
+	t.Helper()
+	switch b.s.Condition {
 	case Overdue:
 		b.s.Now = time.Now().AddDate(0, 0, config.DefaultReminderDays+3)
 	case BaseMissing:
@@ -188,25 +207,23 @@ func Build(t testing.TB, c Condition) Scenario {
 	case VerifyFailed:
 		b.facts = append(b.facts, logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: b.written["Docs"].String(), Error: "checksum mismatch in Docs/report.txt"})
 	case Argon2NotAdvised:
-		b.s.Config.Argon2 = config.Argon2{Time: 3, MemoryMB: 512, Threads: 4} // config-SAMPLE.yaml up to 2.1
+		c.Argon2 = config.Argon2{Time: 3, MemoryMB: 512, Threads: 4} // config-SAMPLE.yaml up to 2.1
 	case Argon2OutOfRange:
-		b.s.Config.Argon2.MemoryMB = 99999
+		c.Argon2.MemoryMB = 99999
 	case ConfigAdjusted:
 		// As Load leaves a file with retention_keep: 1.
-		b.s.Config.RetentionKeep = config.MinRetentionKeep
-		b.s.Config.Adjusted = []config.Adjustment{{Key: "retention_keep", Value: 1, Used: config.MinRetentionKeep}}
+		c.RetentionKeep = config.MinRetentionKeep
+		c.Adjusted = []config.Adjustment{{Key: "retention_keep", Value: 1, Used: config.MinRetentionKeep}}
 	case NewKeysNeeded:
-		b.s.Config.RecoveryCode = true
+		c.RecoveryCode = true
 	case Legacy1x:
 		writeFile(t, filepath.Join(b.s.BackupDir, "[Docs]_2025-01-01_OLD001-001.enc"), "1.x data")
 	case LeftoverTmp:
 		writeFile(t, filepath.Join(b.s.BackupDir, "[Docs]_ZZZ999_2025-01-01_FULL-001.enc.tmp"), "partial")
 	case FolderNotBackedUp:
 		b.source(root, "Music")
-		b.s.Config.SourceDirectories = append(b.s.Config.SourceDirectories, b.s.Sources["Music"])
+		c.SourceDirectories = append(c.SourceDirectories, b.s.Sources["Music"])
 	}
-	b.writeLog()
-	return b.s
 }
 
 func (b *builder) source(root, name string) {

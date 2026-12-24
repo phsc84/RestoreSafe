@@ -345,59 +345,74 @@ func validateEntry(e Entry, isDiff bool) error {
 	if e.Attributes&^AttrMask != 0 {
 		return manifestErr("unknown attribute bits 0x%x on %q", e.Attributes, e.Path)
 	}
+	hasContent := e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale
 	switch e.Type {
 	case TypeDir:
-		if e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale || e.Void || e.Reason != "" {
+		if hasContent || e.Void || e.Reason != "" {
 			return manifestErr("directory %q has file fields", e.Path)
 		}
 	case TypeSkipped:
 		if e.Reason == "" {
 			return manifestErr("skipped file %q has no reason", e.Path)
 		}
-		if e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale {
+		if hasContent {
 			return manifestErr("skipped file %q has content fields", e.Path)
 		}
 	case TypeFile:
-		if e.Size < 0 {
-			return manifestErr("negative size on %q", e.Path)
-		}
-		if !isValidHash(e.Hash) {
-			return manifestErr("invalid hash on %q", e.Path)
-		}
-		if e.Reason != "" {
-			return manifestErr("file %q has a skip reason", e.Path)
-		}
-		if e.Offset != nil && *e.Offset < 0 {
-			return manifestErr("negative offset on %q", e.Path)
-		}
-		switch e.Origin {
-		case OriginFull:
-			// In a full backup the content is always in this set; in a
-			// differential an "F" entry refers to the full's data section.
-			if !isDiff && (e.Offset == nil || e.Void) {
-				return manifestErr("file %q has no content in the full backup", e.Path)
-			}
-			if isDiff && e.Offset != nil {
-				return manifestErr("file %q refers to the full backup but has an offset in this differential", e.Path)
-			}
-		case OriginDiff:
-			if !isDiff {
-				return manifestErr("file %q has differential origin in a full backup", e.Path)
-			}
-			if e.Offset == nil || e.Void || e.Stale {
-				return manifestErr("file %q has invalid differential content fields", e.Path)
-			}
-		default:
-			return manifestErr("invalid origin %q on %q", e.Origin, e.Path)
-		}
-		if e.Stale && (!isDiff || e.Origin != OriginFull) {
-			return manifestErr("stale marker on %q is only valid for differential entries that refer to the full backup", e.Path)
-		}
-		if e.Void && !e.Stale {
-			return manifestErr("void marker on file %q without stale marker", e.Path)
-		}
+		return validateFile(e, isDiff)
 	default:
 		return manifestErr("unknown entry type %q on %q", e.Type, e.Path)
+	}
+	return nil
+}
+
+// validateFile checks the fields of a file's entry.
+func validateFile(e Entry, isDiff bool) error {
+	if e.Size < 0 {
+		return manifestErr("negative size on %q", e.Path)
+	}
+	if !isValidHash(e.Hash) {
+		return manifestErr("invalid hash on %q", e.Path)
+	}
+	if e.Reason != "" {
+		return manifestErr("file %q has a skip reason", e.Path)
+	}
+	if e.Offset != nil && *e.Offset < 0 {
+		return manifestErr("negative offset on %q", e.Path)
+	}
+	if err := validateOrigin(e, isDiff); err != nil {
+		return err
+	}
+	if e.Stale && (!isDiff || e.Origin != OriginFull) {
+		return manifestErr("stale marker on %q is only valid for differential entries that refer to the full backup", e.Path)
+	}
+	if e.Void && !e.Stale {
+		return manifestErr("void marker on file %q without stale marker", e.Path)
+	}
+	return nil
+}
+
+// validateOrigin checks where a file's entry says its content is.
+func validateOrigin(e Entry, isDiff bool) error {
+	switch e.Origin {
+	case OriginFull:
+		// In a full backup the content is always in this set; in a
+		// differential an "F" entry refers to the full's data section.
+		if !isDiff && (e.Offset == nil || e.Void) {
+			return manifestErr("file %q has no content in the full backup", e.Path)
+		}
+		if isDiff && e.Offset != nil {
+			return manifestErr("file %q refers to the full backup but has an offset in this differential", e.Path)
+		}
+	case OriginDiff:
+		if !isDiff {
+			return manifestErr("file %q has differential origin in a full backup", e.Path)
+		}
+		if e.Offset == nil || e.Void || e.Stale {
+			return manifestErr("file %q has invalid differential content fields", e.Path)
+		}
+	default:
+		return manifestErr("invalid origin %q on %q", e.Origin, e.Path)
 	}
 	return nil
 }

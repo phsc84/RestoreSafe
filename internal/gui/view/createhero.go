@@ -151,29 +151,17 @@ func problemHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now t
 	case interact.CodeSourceInvalid:
 		return Hero{Title: fmt.Sprintf(heroSourceInvalid, Path(p.Path)), TitleIsPath: true, Line: heroSourceInvLine, Primary: checkAgain, Secondary: editConfig}
 	case interact.CodeBaseMissing:
-		title, line := fmt.Sprintf(heroBaseMissing, p.Count, p.Folder), heroBaseMissingLine
-		if p.Count == 1 {
-			title, line = fmt.Sprintf(heroBaseMissingOne, p.Folder), heroBaseMissingLineOne
-		}
-		return Hero{Title: title, Line: fmt.Sprintf(line, p.ChainID, faultWords(p), p.ChainID), Primary: showBackups}
+		return baseMissingHero(p, showBackups)
 	case interact.CodeSetIncomplete:
 		return setProblemHero(p, now, showBackups)
 	case interact.CodeVerifyFailed:
 		return Hero{Title: fmt.Sprintf(heroVerifyFailed, p.Folder), Line: heroVerifyLine, Primary: backUp}
 	case interact.CodeOverdue:
-		last := ""
-		if newest := newestRun(s); newest != nil {
-			last = When(newest.Created, now)
-		}
-		return Hero{Title: fmt.Sprintf(heroOverdue, p.Count), Line: fmt.Sprintf(heroOverdueLine, cfg.ReminderLimit(), last), Primary: backUp}
+		return overdueHero(p, s, cfg, now, backUp)
 	case interact.CodeFolderNotBackedUp:
 		return Hero{Title: fmt.Sprintf(heroNotBackedUp, p.Folder), Line: heroNotBackedUpLine, Primary: backUp}
 	case interact.CodeSkippedFiles:
-		title := fmt.Sprintf(heroSkipped, p.Count, p.Folder)
-		if p.Count == 1 {
-			title = fmt.Sprintf(heroSkippedOne, p.Folder)
-		}
-		return Hero{Title: title, Line: fmt.Sprintf(heroSkippedLine, p.Folder), Primary: backUp}
+		return skippedHero(p, backUp)
 	case interact.CodeIncompleteNewest:
 		return Hero{Title: fmt.Sprintf(heroIncomplete, p.Folder), Line: heroIncompleteLine, Primary: showBackups}
 	case interact.CodeSetFutureDate:
@@ -190,6 +178,30 @@ func problemHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now t
 		return Hero{Title: heroYubiKeys, Line: heroYubiKeysLine, Primary: checkAgain}
 	}
 	return Hero{Title: string(p.Code), Line: p.Detail, Primary: checkAgain}
+}
+
+func baseMissingHero(p health.Problem, showBackups Button) Hero {
+	title, line := fmt.Sprintf(heroBaseMissing, p.Count, p.Folder), heroBaseMissingLine
+	if p.Count == 1 {
+		title, line = fmt.Sprintf(heroBaseMissingOne, p.Folder), heroBaseMissingLineOne
+	}
+	return Hero{Title: title, Line: fmt.Sprintf(line, p.ChainID, faultWords(p), p.ChainID), Primary: showBackups}
+}
+
+func overdueHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now time.Time, backUp Button) Hero {
+	last := ""
+	if newest := newestRun(s); newest != nil {
+		last = When(newest.Created, now)
+	}
+	return Hero{Title: fmt.Sprintf(heroOverdue, p.Count), Line: fmt.Sprintf(heroOverdueLine, cfg.ReminderLimit(), last), Primary: backUp}
+}
+
+func skippedHero(p health.Problem, backUp Button) Hero {
+	title := fmt.Sprintf(heroSkipped, p.Count, p.Folder)
+	if p.Count == 1 {
+		title = fmt.Sprintf(heroSkippedOne, p.Folder)
+	}
+	return Hero{Title: title, Line: fmt.Sprintf(heroSkippedLine, p.Folder), Primary: backUp}
 }
 
 // setProblemHero words a set that can't be used (SET_INCOMPLETE): which set,

@@ -124,11 +124,9 @@ type newSlot struct {
 	shown []byte
 }
 
-// enrollKeySet creates a new key set: a new password (unless YubiKey-only),
-// YubiKey registration, and a recovery code (if configured, and always with a
-// YubiKey). Every slot is checked to unlock before anything is written.
+// enrollKeySet creates a new key set with the slots of newSlots. Every slot
+// is checked to unlock before anything is written.
 func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*container.KeySet, []byte, error) {
-	mode := cfg.AuthenticationMode
 	// The plan blocked this already; a value outside the limits must never be
 	// cut to the size of a parameter below.
 	if _, err := newKeyIssues(cfg); err != nil {
@@ -141,44 +139,18 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 		Threads:  uint8(cfg.Argon2.Threads),
 	}
 
-	var slots []newSlot
+	slots, err := newSlots(u, cfg)
 	defer func() {
 		for _, s := range slots {
 			cryptox.ZeroBytes(s.secret)
 			cryptox.ZeroBytes(s.shown)
 		}
 	}()
-
-	var password []byte
-	if mode != config.AuthModeYubiKey {
-		pw, err := readNewPassword(u, cfg.PasswordMinLength)
-		if err != nil {
-			return nil, nil, err
-		}
-		password = pw
-		defer cryptox.ZeroBytes(password)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	if mode == config.AuthModePassword {
-		slots = append(slots, newSlot{slotType: container.SlotPassword, label: "Password", secret: append([]byte(nil), password...)})
-	} else {
-		slot, err := registerYubiKey(password, mode)
-		if err != nil {
-			return nil, nil, err
-		}
-		slots = append(slots, slot)
-	}
-
-	if cfg.CreatesRecoveryCode() {
-		code, shown, err := createRecoveryCode(u)
-		if err != nil {
-			return nil, nil, err
-		}
-		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check(), shown: shown})
-		code.Zero()
-	}
-
-	ks, master, err := container.NewKeySet(mode)
+	ks, master, err := container.NewKeySet(cfg.AuthenticationMode)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -196,25 +168,13 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 			return nil, nil, err
 		}
 	}
-
-	// Prove every slot opens before any backup is written with these keys.
 	for i, s := range slots {
 		if err := memory.Ensure(params.MemoryKB); err != nil {
 			return nil, nil, err
 		}
-		secret, err := secretToProve(s)
-		if err != nil {
+		if err := proveSlot(ks, master, i, s); err != nil {
 			return nil, nil, err
 		}
-		check, err := ks.Unlock(i, secret)
-		cryptox.ZeroBytes(secret)
-		if err != nil || !bytes.Equal(check, master) {
-			if s.shown != nil {
-				return nil, nil, errShownCodeDoesntUnlock
-			}
-			return nil, nil, fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
-		}
-		cryptox.ZeroBytes(check)
 	}
 	if err := ks.Validate(); err != nil {
 		return nil, nil, problem.Errorf("Internal error: the new keys are invalid: %w.", err)
@@ -223,6 +183,63 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	log.Info("New keys created (%s).", ks.Summary())
 	proven = true
 	return ks, master, nil
+}
+
+// newSlots asks for what the new keys need: a new password (unless
+// YubiKey-only), the YubiKey's registration, and a recovery code (if
+// configured, and always with a YubiKey). The caller zeroes the slots it
+// returns, also those that come with an error.
+func newSlots(u interact.UI, cfg *config.Config) ([]newSlot, error) {
+	mode := cfg.AuthenticationMode
+	var password []byte
+	if mode != config.AuthModeYubiKey {
+		pw, err := readNewPassword(u, cfg.PasswordMinLength)
+		if err != nil {
+			return nil, err
+		}
+		password = pw
+		defer cryptox.ZeroBytes(password)
+	}
+
+	var slots []newSlot
+	if mode == config.AuthModePassword {
+		slots = append(slots, newSlot{slotType: container.SlotPassword, label: "Password", secret: append([]byte(nil), password...)})
+	} else {
+		slot, err := registerYubiKey(password, mode)
+		if err != nil {
+			return nil, err
+		}
+		slots = append(slots, slot)
+	}
+
+	if cfg.CreatesRecoveryCode() {
+		code, shown, err := createRecoveryCode(u)
+		if err != nil {
+			return slots, err
+		}
+		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check(), shown: shown})
+		code.Zero()
+	}
+	return slots, nil
+}
+
+// proveSlot checks that slot i of ks, made from s, unlocks master, before any
+// backup is written with these keys.
+func proveSlot(ks *container.KeySet, master []byte, i int, s newSlot) error {
+	secret, err := secretToProve(s)
+	if err != nil {
+		return err
+	}
+	check, err := ks.Unlock(i, secret)
+	cryptox.ZeroBytes(secret)
+	defer cryptox.ZeroBytes(check)
+	if err != nil || !bytes.Equal(check, master) {
+		if s.shown != nil {
+			return errShownCodeDoesntUnlock
+		}
+		return fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
+	}
+	return nil
 }
 
 // readNewPassword asks for a new password (entered twice) that has at least

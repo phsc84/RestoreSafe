@@ -213,18 +213,38 @@ func problemLines(s *health.Snapshot, cfg *config.Config, now time.Time) []InfoL
 	return lines
 }
 
+// groupAt is a run with the time it is sorted by.
+type groupAt struct {
+	at time.Time
+	g  RunGroup
+}
+
 // groupsOf builds one group per run, newest first: the runs that wrote
 // sets, the runs whose log tells they failed or were cancelled without a
 // set, and the incomplete sets by day.
 func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []RunGroup {
-	type groupAt struct {
-		at time.Time
-		g  RunGroup
+	all := writtenRuns(s, r, folder, now)
+	if folder == AllFolders {
+		all = append(all, loggedRuns(s, now)...)
 	}
-	var all []groupAt
-	keysOfRun := keySetsByRun(s)
+	all = append(all, incompleteDays(s, r, folder, now)...)
 
-	// Runs with complete sets, oldest first, to tell when the keys changed.
+	slices.SortStableFunc(all, func(a, b groupAt) int { return b.at.Compare(a.at) })
+	groups := make([]RunGroup, len(all))
+	for i, ga := range all {
+		groups[i] = ga.g
+	}
+	if len(groups) > 0 {
+		groups[0].Expanded = true
+	}
+	return groups
+}
+
+// writtenRuns are the runs with complete sets of folder.
+func writtenRuns(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
+	var out []groupAt
+	keysOfRun := keySetsByRun(s)
+	// Oldest first, to tell when the keys changed.
 	runs := slices.Clone(s.Runs)
 	slices.Reverse(runs)
 	var previous time.Time
@@ -243,57 +263,63 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 		}
 		var bytes int64
 		for _, info := range s.Sets {
-			if info.Complete() && naming.BackupID(info.Header.RunID) == run.RunID {
-				bytes += info.SizeBytes
-				if folder == AllFolders || info.Entry.DirectoryName == folder {
-					row := rowOf(s, info, r, now)
-					row.Day = Day(run.Created, now)
-					g.Rows = append(g.Rows, row)
-				} else {
-					g.Hidden++
-				}
+			if !info.Complete() || naming.BackupID(info.Header.RunID) != run.RunID {
+				continue
 			}
+			bytes += info.SizeBytes
+			if folder != AllFolders && info.Entry.DirectoryName != folder {
+				g.Hidden++
+				continue
+			}
+			row := rowOf(s, info, r, now)
+			row.Day = Day(run.Created, now)
+			g.Rows = append(g.Rows, row)
 		}
 		if len(g.Rows) == 0 {
 			continue
 		}
 		g.Header = runHeader(g.When, len(run.Entries), bytes, s.Facts[run.RunID], newKeys)
-		all = append(all, groupAt{run.Created, g})
+		out = append(out, groupAt{run.Created, g})
 	}
+	return out
+}
 
-	// Runs that left only their log.
+// loggedRuns are the runs that left only their log.
+func loggedRuns(s *health.Snapshot, now time.Time) []groupAt {
+	var out []groupAt
 	withSets := map[naming.BackupID]bool{}
 	for _, run := range s.Runs {
 		withSets[run.RunID] = true
 	}
-	if folder == AllFolders {
-		for _, l := range s.Logs {
-			b, deleted := s.Facts[l.RunID].Backup, s.Facts[l.RunID].Delete
-			// A run whose sets were deleted by hand keeps its log, which says
-			// so (BK-10).
-			if withSets[l.RunID] || (deleted == nil && (b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled))) {
-				continue
-			}
-			at := l.Modified
-			if b != nil && !b.Time.IsZero() {
-				at = b.Time
-			}
-			g := RunGroup{RunID: l.RunID, LogPath: l.Path, When: When(at, now)}
-			g.Placeholder = runNoSets
-			switch {
-			case deleted != nil:
-				g.Placeholder, g.Deleted = runDeletedSets, true
-				g.Header = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now))
-			case b.Result == logging.ResultFailed:
-				g.Header = fmt.Sprintf(runFailed, capitalize(g.When))
-			default:
-				g.Header = fmt.Sprintf(runCancelled, capitalize(g.When))
-			}
-			all = append(all, groupAt{at, g})
+	for _, l := range s.Logs {
+		b, deleted := s.Facts[l.RunID].Backup, s.Facts[l.RunID].Delete
+		// A run whose sets were deleted by hand keeps its log, which says
+		// so (BK-10).
+		if withSets[l.RunID] || (deleted == nil && (b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled))) {
+			continue
 		}
+		at := l.Modified
+		if b != nil && !b.Time.IsZero() {
+			at = b.Time
+		}
+		g := RunGroup{RunID: l.RunID, LogPath: l.Path, When: When(at, now)}
+		g.Placeholder = runNoSets
+		switch {
+		case deleted != nil:
+			g.Placeholder, g.Deleted = runDeletedSets, true
+			g.Header = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now))
+		case b.Result == logging.ResultFailed:
+			g.Header = fmt.Sprintf(runFailed, capitalize(g.When))
+		default:
+			g.Header = fmt.Sprintf(runCancelled, capitalize(g.When))
+		}
+		out = append(out, groupAt{at, g})
 	}
+	return out
+}
 
-	// Incomplete sets, by day.
+// incompleteDays are the incomplete sets of folder, by day.
+func incompleteDays(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
 	byDay := map[string]*RunGroup{}
 	for _, info := range s.Sets {
 		if info.Complete() || (folder != AllFolders && info.Entry.DirectoryName != folder) {
@@ -306,20 +332,12 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 		}
 		g.Rows = append(g.Rows, rowOf(s, info, r, now))
 	}
+	var out []groupAt
 	for day, g := range byDay {
 		at, _ := time.ParseInLocation("2006-01-02", day, time.Local)
-		all = append(all, groupAt{at, *g})
+		out = append(out, groupAt{at, *g})
 	}
-
-	slices.SortStableFunc(all, func(a, b groupAt) int { return b.at.Compare(a.at) })
-	groups := make([]RunGroup, len(all))
-	for i, ga := range all {
-		groups[i] = ga.g
-	}
-	if len(groups) > 0 {
-		groups[0].Expanded = true
-	}
-	return groups
+	return out
 }
 
 // keySetsByRun returns when the key set of each run was created.

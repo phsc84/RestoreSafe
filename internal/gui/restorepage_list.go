@@ -13,73 +13,27 @@ type rowRef struct{ group, row int }
 // fillList rebuilds the list when its runs or sets changed and otherwise
 // updates the texts in place, so the selection and scrolling stay.
 func (b *restorePage) fillList() {
-	v := b.view
-	var sig strings.Builder
-	for _, g := range v.Groups {
-		sig.WriteString(string(g.RunID))
-		sig.WriteByte('|')
-		sig.WriteString(g.Header)
-		sig.WriteByte('|')
-		sig.WriteString(g.LogPath)
-		sig.WriteByte(0)
-		for _, r := range g.Rows {
-			sig.WriteString(r.Set)
-			sig.WriteByte(0)
-		}
-	}
 	lv := b.list
-	if sig.String() == b.listSig {
+	sig := listSignature(b.view.Groups)
+	if sig == b.listSig {
 		for i, ref := range b.rows {
 			if ref.row >= 0 {
-				r := v.Groups[ref.group].Rows[ref.row]
+				r := b.view.Groups[ref.group].Rows[ref.row]
 				win32.ListSetText(lv, b.itemOf(i), 5, r.Status.Text)
 			}
 		}
 		win32.Invalidate(lv)
 		return
 	}
-	// Keep what the user collapsed or expanded: a group whose state differs
-	// from how it was shown.
-	for gi := range b.groupsShown() {
-		if gi < len(b.lastGroups) && gi < len(b.shownCollapsed) {
-			if now := win32.ListGroupCollapsed(lv, int32(gi)); now != b.shownCollapsed[gi] {
-				b.collapsed[b.lastGroups[gi]] = now
-			}
-		}
-	}
-	b.shownCollapsed = nil
-	b.listSig = sig.String()
+	b.keepCollapsed()
+	b.listSig = sig
 	win32.SendMessage(lv, win32.WM_SETREDRAW, 0, 0)
 	win32.ListClear(lv)
-	b.rows = nil
-	b.lastGroups = nil
+	b.rows, b.lastGroups, b.shownCollapsed = nil, nil, nil
 	selected := -1
-	for gi, g := range v.Groups {
-		collapsed, known := b.collapsed[g.RunID]
-		if !known || g.RunID == "" {
-			collapsed = !g.Expanded
-		}
-		link := ""
-		if g.LogPath != "" {
-			link = view.RunLogLink
-		}
-		win32.ListInsertGroup(lv, int32(gi), g.Header, link, collapsed)
-		b.shownCollapsed = append(b.shownCollapsed, collapsed)
-		b.lastGroups = append(b.lastGroups, g.RunID)
-		if len(g.Rows) == 0 {
-			b.rows = append(b.rows, rowRef{gi, -1})
-			win32.ListInsertItem(lv, g.Placeholder, int32(gi), uintptr(len(b.rows)))
-			continue
-		}
-		for ri, r := range g.Rows {
-			b.rows = append(b.rows, rowRef{gi, ri})
-			i := win32.ListInsertItem(lv, r.Folder, int32(gi), uintptr(len(b.rows)))
-			for col, text := range []string{r.Badge.Text, r.BasedOn, r.Size, r.Chain, r.Status.Text} {
-				win32.ListSetText(lv, i, col+1, text)
-			}
-			if r.Set == b.selSet && b.selSet != "" {
-				selected = i
-			}
+	for gi, g := range b.view.Groups {
+		if i := b.insertGroup(gi, g); i >= 0 {
+			selected = i
 		}
 	}
 	win32.SendMessage(lv, win32.WM_SETREDRAW, 1, 0)
@@ -91,13 +45,66 @@ func (b *restorePage) fillList() {
 	win32.Invalidate(lv)
 }
 
-// groupsShown returns the indexes of the groups in the list.
-func (b *restorePage) groupsShown() []int {
-	out := make([]int, len(b.lastGroups))
-	for i := range out {
-		out[i] = i
+// listSignature is what the list has to be rebuilt for when it changes.
+func listSignature(groups []view.RunGroup) string {
+	var sig strings.Builder
+	for _, g := range groups {
+		sig.WriteString(string(g.RunID))
+		sig.WriteByte('|')
+		sig.WriteString(g.Header)
+		sig.WriteByte('|')
+		sig.WriteString(g.LogPath)
+		sig.WriteByte(0)
+		for _, r := range g.Rows {
+			sig.WriteString(r.Set)
+			sig.WriteByte(0)
+		}
 	}
-	return out
+	return sig.String()
+}
+
+// keepCollapsed notes what the user collapsed or expanded: a group whose
+// state differs from how it was shown.
+func (b *restorePage) keepCollapsed() {
+	for gi := range b.lastGroups {
+		if gi < len(b.shownCollapsed) {
+			if now := win32.ListGroupCollapsed(b.list, int32(gi)); now != b.shownCollapsed[gi] {
+				b.collapsed[b.lastGroups[gi]] = now
+			}
+		}
+	}
+}
+
+// insertGroup adds the run g with its rows as group gi and returns the item
+// of the selected set, -1 when it isn't in this run.
+func (b *restorePage) insertGroup(gi int, g view.RunGroup) int {
+	lv, selected := b.list, -1
+	collapsed, known := b.collapsed[g.RunID]
+	if !known || g.RunID == "" {
+		collapsed = !g.Expanded
+	}
+	link := ""
+	if g.LogPath != "" {
+		link = view.RunLogLink
+	}
+	win32.ListInsertGroup(lv, int32(gi), g.Header, link, collapsed)
+	b.shownCollapsed = append(b.shownCollapsed, collapsed)
+	b.lastGroups = append(b.lastGroups, g.RunID)
+	if len(g.Rows) == 0 {
+		b.rows = append(b.rows, rowRef{gi, -1})
+		win32.ListInsertItem(lv, g.Placeholder, int32(gi), uintptr(len(b.rows)))
+	}
+	for ri, r := range g.Rows {
+		b.rows = append(b.rows, rowRef{gi, ri})
+		i := win32.ListInsertItem(lv, r.Folder, int32(gi), uintptr(len(b.rows)))
+		for col, text := range []string{r.Badge.Text, r.BasedOn, r.Size, r.Chain, r.Status.Text} {
+			win32.ListSetText(lv, i, col+1, text)
+		}
+		if r.Set == b.selSet && b.selSet != "" {
+			selected = i
+		}
+	}
+	return selected
 }
 
 // itemOf returns the list index of the item with param index i+1.

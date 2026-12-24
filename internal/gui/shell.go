@@ -151,28 +151,11 @@ func (a *app) do(action view.Action) {
 		if a.snapshot != nil && !a.snapshot.BlocksBackup {
 			a.backUp()
 		}
-	case view.ActionRestore:
-		b := a.shell.restore
-		if sets := b.chosen(); len(sets) > 0 {
-			run := b.selRun
-			a.withSameBackups(func() { a.openRestore(run, sets) })
-		}
+	case view.ActionRestore, view.ActionVerify, view.ActionDelete:
+		a.doWithSelection(action)
 	case view.ActionOpenRestored:
 		if r := a.machine.Current(); r != nil && r.Restore != nil {
 			a.open(r.Restore.Destination, false)
-		}
-	case view.ActionVerify:
-		if sets := a.shell.restore.chosen(); len(sets) > 0 {
-			bar := a.shell.restore.bar
-			a.withSameBackups(func() {
-				a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
-				a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
-			})
-		}
-	case view.ActionDelete:
-		bar := a.shell.restore.bar
-		if bar.Delete.Enabled {
-			a.withSameBackups(func() { a.deleteBackup(bar) })
 		}
 	case view.ActionCheckAgain:
 		a.reload() // re-reads config.yaml, then checks again
@@ -205,6 +188,30 @@ func (a *app) do(action view.Action) {
 		a.dismiss()
 	case view.ActionOpenBackupDir:
 		a.open(a.backupDir, false)
+	}
+}
+
+// doWithSelection runs an action on the backup selected on the Backups page.
+// What is selected is read before the backups are checked again.
+func (a *app) doWithSelection(action view.Action) {
+	b := a.shell.restore
+	bar, run, sets := b.bar, b.selRun, b.chosen()
+	switch action {
+	case view.ActionRestore:
+		if len(sets) > 0 {
+			a.withSameBackups(func() { a.openRestore(run, sets) })
+		}
+	case view.ActionVerify:
+		if len(sets) > 0 {
+			a.withSameBackups(func() {
+				a.verifyWhat, a.verifyWhole, a.verifyHidden = bar.What, bar.Whole, bar.Hidden
+				a.startOperation(opRequest{op: flow.OpVerify, sets: sets})
+			})
+		}
+	case view.ActionDelete:
+		if bar.Delete.Enabled {
+			a.withSameBackups(func() { a.deleteBackup(bar) })
+		}
 	}
 }
 

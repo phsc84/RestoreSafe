@@ -175,43 +175,69 @@ type RestoreChoices struct {
 
 // RestoreViewOf words the choices c.
 func RestoreViewOf(c RestoreChoices) RestoreView {
-	choices, checked, when, dest, plan, err, checking := c.Folders, c.Checked, c.When, c.Dest, c.Plan, c.Err, c.Checking
-	n := len(Chosen(choices, checked))
+	n := len(Chosen(c.Folders, c.Checked))
 	v := RestoreView{
-		Heading: fmt.Sprintf(restoreHeadingNone, when),
-		Folders: restoreTable(choices, checked),
+		Heading: fmt.Sprintf(restoreHeadingNone, c.When),
+		Folders: restoreTable(c.Folders, c.Checked),
 		Note:    restoreNote,
 		Details: Button{Text: linkShowDetails, Action: ActionShowDetails},
 		Start:   Button{Text: buttonStart, Action: ActionStartRestore},
 		Cancel:  Button{Text: buttonCancel, Action: ActionCancel, Enabled: true},
 	}
 	if n > 0 {
-		v.Heading = fmt.Sprintf(restoreHeading, plural(n, folderOne, folderMany), when)
+		v.Heading = fmt.Sprintf(restoreHeading, plural(n, folderOne, folderMany), c.When)
 	}
-	if note := UnrestorableNote(choices); note != "" {
+	if note := UnrestorableNote(c.Folders); note != "" {
 		v.Issues = append(v.Issues, IssueLine{Text: note, Tone: ToneWarning, Glyph: GlyphWarning})
 	}
-	switch {
-	case n == 0:
-		v.Hint = hintChooseFolder
-	case strings.TrimSpace(dest) == "":
-		v.Hint = destHintEmpty
-	case !filepath.IsAbs(dest) || filepath.VolumeName(dest) == "":
-		v.Hint = destHintFullPath
-	case checking || (plan == nil && err == nil):
-		v.Hint, v.Checking = statusChecking, true
-	case err != nil:
-		v.Hint, v.HintTone = errorText(err), ToneError
-	}
+	v.Hint, v.HintTone, v.Checking = restoreHint(c, n)
 	if v.Hint != "" {
-		if v.HintTone == ToneNeutral {
-			v.HintTone = ToneSecondary
-		}
 		return v
 	}
 
+	plan := c.Plan
+	v.destinationChecks(plan.Sets, c.Folders)
+	v.Space = restoreSpaceLine(*plan)
+	v.Unlock = PlanLine{Label: planUnlock, Text: restoreUnlockText(plan.Unlock)}
+	for _, issue := range plan.Issues {
+		switch issue.Code {
+		case interact.CodeRestoreTargetExists, interact.CodeRestoreTargetInvalid, interact.CodeSpaceInsufficient, interact.CodeFreeSpaceUnknown:
+			continue // shown in the Check column, its lines and the Space line
+		}
+		line := IssueLine{Text: issueText(issue.Text, issue.Remedy), Tone: ToneWarning, Glyph: GlyphWarning}
+		if issue.Status == interact.StatusError {
+			line.Tone, line.Glyph = ToneError, GlyphError
+		}
+		v.Issues = append(v.Issues, line)
+	}
+	v.Details.Enabled = true
+	v.Start.Enabled = !plan.HasErrors()
+	return v
+}
+
+// restoreHint says what is missing before the plan can be shown, "" when
+// nothing is; n is the number of chosen folders.
+func restoreHint(c RestoreChoices, n int) (hint string, tone Tone, checking bool) {
+	switch {
+	case n == 0:
+		return hintChooseFolder, ToneSecondary, false
+	case strings.TrimSpace(c.Dest) == "":
+		return destHintEmpty, ToneSecondary, false
+	case !filepath.IsAbs(c.Dest) || filepath.VolumeName(c.Dest) == "":
+		return destHintFullPath, ToneSecondary, false
+	case c.Checking || (c.Plan == nil && c.Err == nil):
+		return statusChecking, ToneSecondary, true
+	case c.Err != nil:
+		return errorText(c.Err), ToneError, false
+	}
+	return "", ToneNeutral, false
+}
+
+// destinationChecks fills the Check column of the chosen folders. The column
+// names the folders that already exist; the line below only says what to do.
+func (v *RestoreView) destinationChecks(sets []interact.RestoreSetPlan, choices []FolderChoice) {
 	exists := 0
-	for _, s := range plan.Sets {
+	for _, s := range sets {
 		dir := Path(s.OutputDir)
 		if s.ExistingDir != "" {
 			dir = Path(s.ExistingDir)
@@ -231,8 +257,6 @@ func RestoreViewOf(c RestoreChoices) RestoreView {
 			}
 		}
 	}
-	// The Check column names the folders that already exist; the line only
-	// says what to do.
 	switch exists {
 	case 0:
 	case 1:
@@ -240,22 +264,6 @@ func RestoreViewOf(c RestoreChoices) RestoreView {
 	default:
 		v.Issues = append(v.Issues, IssueLine{Text: destExistsMany, Tone: ToneError, Glyph: GlyphError})
 	}
-	v.Space = restoreSpaceLine(*plan)
-	v.Unlock = PlanLine{Label: planUnlock, Text: restoreUnlockText(plan.Unlock)}
-	for _, issue := range plan.Issues {
-		switch issue.Code {
-		case interact.CodeRestoreTargetExists, interact.CodeRestoreTargetInvalid, interact.CodeSpaceInsufficient, interact.CodeFreeSpaceUnknown:
-			continue // shown in the Check column, its lines and the Space line
-		}
-		line := IssueLine{Text: issueText(issue.Text, issue.Remedy), Tone: ToneWarning, Glyph: GlyphWarning}
-		if issue.Status == interact.StatusError {
-			line.Tone, line.Glyph = ToneError, GlyphError
-		}
-		v.Issues = append(v.Issues, line)
-	}
-	v.Details.Enabled = true
-	v.Start.Enabled = !plan.HasErrors()
-	return v
 }
 
 // restoreCheckCell is the column of the Check cells in restoreTable.

@@ -3,6 +3,7 @@ package health
 import (
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -18,44 +19,70 @@ import (
 // first (GUI spec 3.5), and the notes. Findings of the health check that have
 // their own problem keep its detail text.
 func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) {
-	fromItems := func(status interact.Status, codes ...interact.Code) []Problem {
-		var out []Problem
-		for _, item := range in.items {
-			for _, code := range codes {
-				if item.Code == code {
-					out = append(out, Problem{Code: code, Status: status, Detail: item.Detail})
-				}
-			}
-		}
-		return out
-	}
+	return append(errorsOf(in, s), warningsOf(p, in, s)...), notesOf(in)
+}
 
-	// Errors.
-	problems = append(problems, fromItems(interact.StatusError, interact.CodeConfigInvalid)...)
-	problems = append(problems, fromItems(interact.StatusError, interact.CodeYubiKeysConnected)...)
+// itemProblems returns the findings of the health check that have one of codes,
+// in the order of the check.
+func (in inspection) itemProblems(status interact.Status, codes ...interact.Code) []Problem {
+	var out []Problem
+	for _, item := range in.items {
+		if slices.Contains(codes, item.Code) {
+			out = append(out, Problem{Code: item.Code, Status: status, Detail: item.Detail})
+		}
+	}
+	return out
+}
+
+func errorsOf(in inspection, s *Snapshot) []Problem {
+	out := in.itemProblems(interact.StatusError, interact.CodeConfigInvalid)
+	out = append(out, in.itemProblems(interact.StatusError, interact.CodeYubiKeysConnected)...)
 	for _, item := range in.items {
 		if item.Severity == healthError && (item.Code == interact.CodeBackupDirUnreachable || item.Code == interact.CodeBackupDirNotWritable) {
-			problems = append(problems, Problem{Code: item.Code, Status: interact.StatusError, Path: in.backupDir, Detail: item.Detail})
+			out = append(out, Problem{Code: item.Code, Status: interact.StatusError, Path: in.backupDir, Detail: item.Detail})
 		}
 	}
 	for _, f := range s.Folders {
 		if f.Err != nil {
-			problems = append(problems, Problem{Code: job.SourceProblemCode(f.Err), Status: interact.StatusError, Folder: f.BackupName, Path: f.Resolved, Detail: problem.Format("%s → %v", f.Resolved, f.Err)})
+			out = append(out, Problem{Code: job.SourceProblemCode(f.Err), Status: interact.StatusError, Folder: f.BackupName, Path: f.Resolved, Detail: problem.Format("%s → %v", f.Resolved, f.Err)})
 		}
 	}
 	bases := baseMissing(s.Sets)
-	problems = append(problems, bases...)
-	problems = append(problems, invalidSets(s.Sets, bases)...)
-	problems = append(problems, verifyFailed(s.Sets, s.Verified)...)
+	out = append(out, bases...)
+	out = append(out, invalidSets(s.Sets, bases)...)
+	return append(out, verifyFailed(s.Sets, s.Verified)...)
+}
 
-	// Warnings.
+func warningsOf(p Params, in inspection, s *Snapshot) []Problem {
+	var out []Problem
 	if overdue, ok := overdue(p, s.Sets); ok {
-		problems = append(problems, overdue)
+		out = append(out, overdue)
 	}
+	out = append(out, folderWarnings(s)...)
+	out = append(out, incompleteNewest(s.Folders, s.Sets)...)
+	for _, info := range plan.FutureDated(s.Sets, p.Now) {
+		out = append(out, Problem{Code: interact.CodeSetFutureDate, Status: interact.StatusWarn, Folder: info.Entry.DirectoryName, Set: info.Entry, Detail: problem.Format("%v", plan.FutureDatedError(info))})
+	}
+	if st := s.Storage; st.Known && st.FullEstimate > st.FreeBytes {
+		out = append(out, Problem{Code: interact.CodeSpaceLow, Status: interact.StatusWarn, Path: in.backupDir, Bytes: st.FullEstimate})
+	}
+	out = append(out, in.itemProblems(interact.StatusWarn, interact.CodeArgon2OutOfRange, interact.CodeArgon2NotAdvised, interact.CodeConfigAdjusted)...)
+	for _, item := range in.items {
+		if item.Severity == healthWarn && item.Code == interact.CodeBackupDirNotWritable {
+			out = append(out, Problem{Code: item.Code, Status: interact.StatusWarn, Path: in.backupDir, Detail: item.Detail})
+		}
+	}
+	return out
+}
+
+// folderWarnings returns the folders without a backup, and those whose newest
+// backup misses files that couldn't be read.
+func folderWarnings(s *Snapshot) []Problem {
+	var out []Problem
 	if len(s.Runs) > 0 {
 		for _, f := range s.Folders {
 			if f.Err == nil && !f.Skip && f.Newest == nil {
-				problems = append(problems, Problem{Code: interact.CodeFolderNotBackedUp, Status: interact.StatusWarn, Folder: f.BackupName, Path: f.Resolved})
+				out = append(out, Problem{Code: interact.CodeFolderNotBackedUp, Status: interact.StatusWarn, Folder: f.BackupName, Path: f.Resolved})
 			}
 		}
 	}
@@ -64,31 +91,21 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 			continue
 		}
 		if fact := s.SetFacts[f.Newest.Entry.String()]; fact.Unread() > 0 {
-			problems = append(problems, Problem{Code: interact.CodeSkippedFiles, Status: interact.StatusWarn, Folder: f.BackupName, Set: f.Newest.Entry, Count: fact.Unread()})
+			out = append(out, Problem{Code: interact.CodeSkippedFiles, Status: interact.StatusWarn, Folder: f.BackupName, Set: f.Newest.Entry, Count: fact.Unread()})
 		}
 	}
-	problems = append(problems, incompleteNewest(s.Folders, s.Sets)...)
-	for _, info := range plan.FutureDated(s.Sets, p.Now) {
-		problems = append(problems, Problem{Code: interact.CodeSetFutureDate, Status: interact.StatusWarn, Folder: info.Entry.DirectoryName, Set: info.Entry, Detail: problem.Format("%v", plan.FutureDatedError(info))})
-	}
-	if st := s.Storage; st.Known && st.FullEstimate > st.FreeBytes {
-		problems = append(problems, Problem{Code: interact.CodeSpaceLow, Status: interact.StatusWarn, Path: in.backupDir, Bytes: st.FullEstimate})
-	}
-	problems = append(problems, fromItems(interact.StatusWarn, interact.CodeArgon2OutOfRange, interact.CodeArgon2NotAdvised, interact.CodeConfigAdjusted)...)
-	for _, item := range in.items {
-		if item.Severity == healthWarn && item.Code == interact.CodeBackupDirNotWritable {
-			problems = append(problems, Problem{Code: item.Code, Status: interact.StatusWarn, Path: in.backupDir, Detail: item.Detail})
-		}
-	}
+	return out
+}
 
-	notes = fromItems(interact.StatusInfo, interact.CodeSourceDuplicate, interact.CodeSourceNested, interact.CodeYubiKeyNotConnected, interact.CodeNewKeysNeeded)
+func notesOf(in inspection) []Problem {
+	notes := in.itemProblems(interact.StatusInfo, interact.CodeSourceDuplicate, interact.CodeSourceNested, interact.CodeYubiKeyNotConnected, interact.CodeNewKeysNeeded)
 	if n := len(in.inventory.legacy); n > 0 {
 		notes = append(notes, Problem{Code: interact.CodeLegacyBackups, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: fmt.Sprintf("RestoreSafe 1.x backups found (%d file(s)). RestoreSafe 2 can't restore them. Keep RestoreSafe 1.0.2 to restore these files; they are never modified or deleted by 2.0.", n)})
 	}
 	if n := len(in.inventory.temps); n > 0 {
 		notes = append(notes, Problem{Code: interact.CodeLeftoverTempFiles, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: fmt.Sprintf("%d leftover file(s) of an interrupted backup found (*.enc.tmp). They are removed at the start of the next backup.", n)})
 	}
-	return problems, notes
+	return notes
 }
 
 // completeFullChains returns the chains (catalog ChainKey) that have a

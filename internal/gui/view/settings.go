@@ -106,36 +106,7 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 			Setting{Label: settingOrWhen, Value: fmt.Sprintf(diffReaches, d.SizePercent()), Key: "differential.max_size_percent"})
 	}
 
-	p.Retention = SettingsCard{Title: cardRetention, Note: retentionRuns, NoteTone: ToneSecondary}
-	switch {
-	case cfg.RetentionKeep <= 0 && d.RetentionKeepDifferentials <= 0:
-		p.Retention.Rows = []Setting{{Label: settingKeep, Value: keepEverything, Key: "retention_keep"}}
-	default:
-		chains := keepAllChains
-		if cfg.RetentionKeep > 0 {
-			chains = fmt.Sprintf(keepNChains, plural(cfg.RetentionKeep, chainOne, chainMany))
-		}
-		diffs := keepAllDiffs
-		if d.RetentionKeepDifferentials > 0 {
-			diffs = fmt.Sprintf(keepNDiffs, d.RetentionKeepDifferentials)
-		}
-		p.Retention.Rows = []Setting{
-			{Label: settingKeep, Value: chains, Key: "retention_keep"},
-			{Label: settingKeepDiffs, Value: diffs, Key: "differential.retention_keep_differentials"},
-		}
-	}
-	// Keeping everything is only the default when the file doesn't choose;
-	// say so, and what is recommended.
-	if slices.Contains(cfg.MissingKeys, "retention_keep") {
-		p.Retention.Rows[0].Value += fmt.Sprintf(keepDefault, plural(recommendedKeep, chainOne, chainMany))
-	}
-	// A value Load replaced with a safe one: a warning to fix the file
-	// (CONFIG_ADJUSTED).
-	if a, ok := adjustment(cfg, "retention_keep"); ok {
-		row := &p.Retention.Rows[0]
-		row.Value += fmt.Sprintf(keepAdjusted, a.Value, a.Used, a.Used)
-		row.Tone, row.Glyph = ToneWarning, GlyphWarning
-	}
+	p.Retention = retentionCard(cfg)
 
 	reminder := settingOff
 	if n := cfg.ReminderLimit(); n > 0 {
@@ -146,37 +117,78 @@ func SettingsOf(cfg *config.Config, configPath, backupDir string, s *health.Snap
 		{Label: settingReminder, Value: reminder, Key: "reminder_days"},
 	}}
 
-	p.Keys = SettingsCard{Title: cardKeysUnlock, Rows: []Setting{{Label: settingUnlock, Value: capitalize(cfg.AuthenticationMode.Label()), Key: "authentication_mode"}}}
-	recovery := onOff(cfg.RecoveryCode)
-	if cfg.UseYubiKey() {
-		recovery = recoveryAlways
-	}
-	p.Keys.Rows = append(p.Keys.Rows, Setting{Label: settingRecovery, Value: recovery, Key: "recovery_code"})
-	if !cfg.IsYubiKeyOnly() {
-		p.Keys.Rows = append(p.Keys.Rows, Setting{Label: settingPwLength, Value: fmt.Sprintf(atLeastChars, cfg.PasswordMinLength), Key: "password_min_length"})
-	}
-	p.Keys.MoreLink = linkArgon2
-	p.Keys.More = []Setting{
-		{Label: settingArgonTime, Value: fmt.Sprintf("%d", cfg.Argon2.Time), Key: "argon2.time"},
-		{Label: settingArgonMemory, Value: Size(int64(cfg.Argon2.MemoryMB) << 20), Key: "argon2.memory_mb"},
-		{Label: settingArgonThreads, Value: fmt.Sprintf("%d", cfg.Argon2.Threads), Key: "argon2.threads"},
-	}
-	for i := range p.Keys.More {
-		for _, f := range cfg.Argon2.Findings() {
-			if row := &p.Keys.More[i]; row.Key == f.Key {
-				row.Value, row.Tone, row.Glyph = row.Value+". "+f.Text(), ToneWarning, GlyphWarning
-			}
-		}
-	}
-	p.Keys.MoreNote = argon2Note
-	if s != nil && s.Keys.NewKeysReason != "" {
-		p.Keys.Note, p.Keys.NoteTone = fmt.Sprintf(keysNewNeeded, s.Keys.NewKeysReason), ToneInfo
-	}
-
+	p.Keys = keysCard(cfg, s)
 	p.Logging = SettingsCard{Title: cardLogging, Rows: []Setting{
 		{Label: settingLogLevel, Value: capitalize(cfg.LogLevel), Key: "log_level"},
 	}}
 	return p
+}
+
+func retentionCard(cfg *config.Config) SettingsCard {
+	c := SettingsCard{Title: cardRetention, Note: retentionRuns, NoteTone: ToneSecondary}
+	keepDiffs := cfg.Differential.RetentionKeepDifferentials
+	switch {
+	case cfg.RetentionKeep <= 0 && keepDiffs <= 0:
+		c.Rows = []Setting{{Label: settingKeep, Value: keepEverything, Key: "retention_keep"}}
+	default:
+		chains := keepAllChains
+		if cfg.RetentionKeep > 0 {
+			chains = fmt.Sprintf(keepNChains, plural(cfg.RetentionKeep, chainOne, chainMany))
+		}
+		diffs := keepAllDiffs
+		if keepDiffs > 0 {
+			diffs = fmt.Sprintf(keepNDiffs, keepDiffs)
+		}
+		c.Rows = []Setting{
+			{Label: settingKeep, Value: chains, Key: "retention_keep"},
+			{Label: settingKeepDiffs, Value: diffs, Key: "differential.retention_keep_differentials"},
+		}
+	}
+	// Keeping everything is only the default when the file doesn't choose;
+	// say so, and what is recommended.
+	if slices.Contains(cfg.MissingKeys, "retention_keep") {
+		c.Rows[0].Value += fmt.Sprintf(keepDefault, plural(recommendedKeep, chainOne, chainMany))
+	}
+	// A value Load replaced with a safe one: a warning to fix the file
+	// (CONFIG_ADJUSTED).
+	if a, ok := adjustment(cfg, "retention_keep"); ok {
+		row := &c.Rows[0]
+		row.Value += fmt.Sprintf(keepAdjusted, a.Value, a.Used, a.Used)
+		row.Tone, row.Glyph = ToneWarning, GlyphWarning
+	}
+	return c
+}
+
+func keysCard(cfg *config.Config, s *health.Snapshot) SettingsCard {
+	recovery := onOff(cfg.RecoveryCode)
+	if cfg.UseYubiKey() {
+		recovery = recoveryAlways
+	}
+	c := SettingsCard{Title: cardKeysUnlock, Rows: []Setting{
+		{Label: settingUnlock, Value: capitalize(cfg.AuthenticationMode.Label()), Key: "authentication_mode"},
+		{Label: settingRecovery, Value: recovery, Key: "recovery_code"},
+	}}
+	if !cfg.IsYubiKeyOnly() {
+		c.Rows = append(c.Rows, Setting{Label: settingPwLength, Value: fmt.Sprintf(atLeastChars, cfg.PasswordMinLength), Key: "password_min_length"})
+	}
+	c.MoreLink = linkArgon2
+	c.More = []Setting{
+		{Label: settingArgonTime, Value: fmt.Sprintf("%d", cfg.Argon2.Time), Key: "argon2.time"},
+		{Label: settingArgonMemory, Value: Size(int64(cfg.Argon2.MemoryMB) << 20), Key: "argon2.memory_mb"},
+		{Label: settingArgonThreads, Value: fmt.Sprintf("%d", cfg.Argon2.Threads), Key: "argon2.threads"},
+	}
+	for i := range c.More {
+		for _, f := range cfg.Argon2.Findings() {
+			if row := &c.More[i]; row.Key == f.Key {
+				row.Value, row.Tone, row.Glyph = row.Value+". "+f.Text(), ToneWarning, GlyphWarning
+			}
+		}
+	}
+	c.MoreNote = argon2Note
+	if s != nil && s.Keys.NewKeysReason != "" {
+		c.Note, c.NoteTone = fmt.Sprintf(keysNewNeeded, s.Keys.NewKeysReason), ToneInfo
+	}
+	return c
 }
 
 // folderSettings lists the configured folders with their state from the

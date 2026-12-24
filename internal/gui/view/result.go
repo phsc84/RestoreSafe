@@ -52,53 +52,67 @@ func ResultCardOf(r *flow.Run) *ResultCard {
 		}
 		return withLogFailure(c, r)
 	}
-	switch {
-	case r.Started.IsZero():
-	case r.Op == flow.OpRestore && r.Restore != nil:
-		c.Open = &Button{Text: buttonOpenFolder2, Action: ActionOpenRestored, Enabled: true}
-	case r.Op == flow.OpBackup:
-		c.Open = &Button{Text: buttonOpenFolder2, Action: ActionOpenBackupDir, Enabled: true}
-	}
+	c.Open = openButton(r)
 	switch {
 	case err == nil && r.Result == nil, errors.Is(err, interact.ErrCancelled):
 		// Cancelled in a question, or nothing to do.
 		return nil
 	case err == nil:
 		finished(c, r, name)
-	case errors.Is(err, context.Canceled) && !r.Started.IsZero():
+	case errors.Is(err, context.Canceled) && r.Started.IsZero():
+		return nil
+	case errors.Is(err, context.Canceled):
 		c.Tone, c.Glyph, c.Title = ToneNeutral, GlyphNone, fmt.Sprintf(resultCancelled, name)
 		c.Lines = keptLines(r, true)
 		if r.Op == flow.OpRestore {
 			c.Lines = restoreKeptLines(r)
 		}
-	case errors.Is(err, context.Canceled):
+	default:
+		failed(c, r, name)
+	}
+	return withLogFailure(c, r)
+}
+
+// openButton opens the folder a started run wrote to, nil when there is none.
+func openButton(r *flow.Run) *Button {
+	switch {
+	case r.Started.IsZero():
 		return nil
+	case r.Op == flow.OpRestore && r.Restore != nil:
+		return &Button{Text: buttonOpenFolder2, Action: ActionOpenRestored, Enabled: true}
+	case r.Op == flow.OpBackup:
+		return &Button{Text: buttonOpenFolder2, Action: ActionOpenBackupDir, Enabled: true}
+	}
+	return nil
+}
+
+// failed words a run that ended with an error.
+func failed(c *ResultCard, r *flow.Run, name string) {
+	c.Tone, c.Glyph = ToneError, GlyphError
+	c.Detail = r.Err.Error()
+	c.Details = &Button{Text: linkShowDetails, Action: ActionShowDetails, Enabled: true}
+	reason := firstSentences(problem.Split(r.Err))
+	switch {
 	case r.Started.IsZero():
 		// The plan blocked the start.
-		c.Tone, c.Glyph, c.Title = ToneError, GlyphError, fmt.Sprintf(resultNotStarted, name)
+		c.Title = fmt.Sprintf(resultNotStarted, name)
 		c.Lines = blockingIssues(r)
 		if len(c.Lines) == 0 {
-			c.Lines = []string{firstSentences(problem.Split(err))}
+			c.Lines = []string{reason}
 		}
-		c.Detail = err.Error()
-		c.Details = &Button{Text: linkShowDetails, Action: ActionShowDetails, Enabled: true}
+	case r.Op == flow.OpRestore:
+		// A failed restore leaves a folder incomplete: red, never amber
+		// (RW-8).
+		c.Title = resultIncomplete
+		c.Lines = append([]string{reason}, restoreKeptLines(r)...)
+		c.Lines = append(c.Lines, restoreVerifyHint)
 	default:
-		c.Tone, c.Glyph, c.Title = ToneError, GlyphError, fmt.Sprintf(resultFailed, name)
-		c.Lines = append([]string{firstSentences(problem.Split(err))}, keptLines(r, false)...)
-		if r.Op == flow.OpRestore {
-			// A failed restore leaves a folder incomplete: red, never amber
-			// (RW-8).
-			c.Title = resultIncomplete
-			c.Lines = append([]string{firstSentences(problem.Split(err))}, restoreKeptLines(r)...)
-			c.Lines = append(c.Lines, restoreVerifyHint)
-		}
+		c.Title = fmt.Sprintf(resultFailed, name)
+		c.Lines = append([]string{reason}, keptLines(r, false)...)
 		if r.Op == flow.OpVerify && r.What != "" && verifyFoundDamage(r) {
 			c.Title = fmt.Sprintf(resultDamaged, r.What)
 		}
-		c.Detail = err.Error()
-		c.Details = &Button{Text: linkShowDetails, Action: ActionShowDetails, Enabled: true}
 	}
-	return withLogFailure(c, r)
 }
 
 // withLogFailure adds the line about a problem with the run's log file to c;
@@ -155,9 +169,7 @@ func opNoun(op flow.Op) string {
 	return nounBackup
 }
 
-// finished words a run that ended without error. The title says what the
-// user has now: "4 folders backed up", "2 folders restored", "The backup of
-// today, 09:12 can be restored" (BR-7).
+// finished words a run that ended without error.
 func finished(c *ResultCard, r *flow.Run, name string) {
 	warnings := r.Result.Warnings
 	c.Tone, c.Glyph = ToneSuccess, GlyphCheck
@@ -165,81 +177,101 @@ func finished(c *ResultCard, r *flow.Run, name string) {
 		c.Tone, c.Glyph = ToneWarning, GlyphWarning
 	}
 	sets := orderedSets(r)
-	c.Title = fmt.Sprintf(resultFinished, name)
-	switch n := doneCount(r, sets); {
-	case r.Op == flow.OpVerify && r.What != "" && r.Whole:
-		c.Title = fmt.Sprintf(resultCanRestore, r.What)
-	case r.Op == flow.OpVerify && r.What != "" && n > 0:
-		// Only some folders of the backup were verifiable: the title names
-		// them, not the whole backup.
-		c.Title = fmt.Sprintf(resultCanRestoreSome, verifiedFolders(r, n), r.What)
-	case r.Op == flow.OpVerify && n > 0:
-		c.Title = fmt.Sprintf(resultCanRestoreFolders, plural(n, folderOne, folderMany))
-	case r.Op == flow.OpRestore && n > 0:
-		c.Title = fmt.Sprintf(resultRestored, plural(n, folderOne, folderMany))
-	case r.Op == flow.OpBackup && n > 0:
-		c.Title = fmt.Sprintf(resultBackedUp, plural(n, folderOne, folderMany))
-	}
+	c.Title = finishedTitle(r, sets, name)
 	if warnings > 0 {
 		c.Title += plural(warnings, resultWithWarningOne, resultWithWarnings)
 	}
-	if r.Op == flow.OpRestore {
+	explained := logExplained(r)
+	switch r.Op {
+	case flow.OpRestore:
 		restoreFinished(c, r)
 		return
-	}
-	if r.Op != flow.OpBackup {
+	case flow.OpBackup:
+		lines, n := backupLines(r, sets)
+		c.Lines = lines
+		explained += n
+	default:
 		c.Lines = []string{verifiedLine(r)}
 		if warnings == 0 && r.Op == flow.OpVerify {
 			c.Lines[0] += " " + resultEveryFile
 		}
-		if rest := warnings - logExplained(r); rest > 0 {
-			c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
-		}
-		return
 	}
+	if rest := warnings - explained; rest > 0 {
+		c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
+	}
+}
 
+// finishedTitle says what the user has now: "4 folders backed up", "2
+// folders restored", "The backup of today, 09:12 can be restored" (BR-7).
+func finishedTitle(r *flow.Run, sets []string, name string) string {
+	n := doneCount(r, sets)
+	switch {
+	case r.Op == flow.OpVerify && r.What != "" && r.Whole:
+		return fmt.Sprintf(resultCanRestore, r.What)
+	case r.Op == flow.OpVerify && r.What != "" && n > 0:
+		// Only some folders of the backup were verifiable: the title names
+		// them, not the whole backup.
+		return fmt.Sprintf(resultCanRestoreSome, verifiedFolders(r, n), r.What)
+	case r.Op == flow.OpVerify && n > 0:
+		return fmt.Sprintf(resultCanRestoreFolders, plural(n, folderOne, folderMany))
+	case r.Op == flow.OpRestore && n > 0:
+		return fmt.Sprintf(resultRestored, plural(n, folderOne, folderMany))
+	case r.Op == flow.OpBackup && n > 0:
+		return fmt.Sprintf(resultBackedUp, plural(n, folderOne, folderMany))
+	}
+	return fmt.Sprintf(resultFinished, name)
+}
+
+// backupLines words what a finished backup wrote and removed, and the
+// warnings of its folders. explained is how many of the run's warnings the
+// lines tell.
+func backupLines(r *flow.Run, sets []string) (lines []string, explained int) {
 	facts := r.Facts
 	summary := backupSummary(r, sets)
-	explained := logExplained(r)
-	var warningLines []string
-	for _, set := range sets {
-		if f := facts.Sets[set]; f.Unread() > 0 {
-			folder := setFolder(set)
-			var parts []string
-			if f.Skipped > 0 {
-				parts = append(parts, countPhrase(f.Skipped, resultSkippedOne, resultSkipped, folder))
-			}
-			if f.Stale > 0 {
-				parts = append(parts, countPhrase(f.Stale, resultStaleOne, resultStale, folder))
-			}
-			parts = append(parts, fmt.Sprintf(resultOlderKept, folder))
-			warningLines = append(warningLines, strings.Join(parts, " "))
-			explained++
-		}
-		if f := facts.Sets[set]; f.LeftOut > 0 {
-			// Not a warning: RestoreSafe never follows a link (core spec 6.4.1).
-			warningLines = append(warningLines, fmt.Sprintf(pick(f.LeftOut, resultLeftOutOne, resultLeftOut), Count(f.LeftOut), setFolder(set)))
-		}
-		if f := facts.Sets[set]; f.BadNames > 0 {
-			// A warning: the user can rename them (core spec 5.2.1).
-			warningLines = append(warningLines, fmt.Sprintf(pick(f.BadNames, resultBadNameOne, resultBadNames), Count(f.BadNames), setFolder(set)))
-			explained++
-		}
-		if v, ok := facts.Verify[set]; ok && v.Result == logging.ResultFailed {
-			warningLines = append(warningLines, fmt.Sprintf(resultVerifyFailed, setFolder(set)))
-			explained++
-		}
-	}
 	if r.Plan != nil && r.Plan.VerifyAfter && len(sets) > 0 && allVerified(facts, sets) {
 		summary += " " + resultVerified
 	}
 	if line := cleanupLine(facts.Cleanup); line != "" {
 		summary += " " + line
 	}
-	c.Lines = append([]string{summary}, warningLines...)
-	if rest := warnings - explained; rest > 0 {
-		c.Lines = append(c.Lines, plural(rest, resultOtherWarningOne, resultOtherWarnings))
+	lines = []string{summary}
+	for _, set := range sets {
+		l, n := setLines(facts, set)
+		lines = append(lines, l...)
+		explained += n
 	}
+	return lines, explained
+}
+
+// setLines words the warnings of one folder's backup, as backupLines.
+func setLines(facts logging.RunFacts, set string) (lines []string, explained int) {
+	f, folder := facts.Sets[set], setFolder(set)
+	if f.Unread() > 0 {
+		var parts []string
+		if f.Skipped > 0 {
+			parts = append(parts, countPhrase(f.Skipped, resultSkippedOne, resultSkipped, folder))
+		}
+		if f.Stale > 0 {
+			parts = append(parts, countPhrase(f.Stale, resultStaleOne, resultStale, folder))
+		}
+		parts = append(parts, fmt.Sprintf(resultOlderKept, folder))
+		lines = append(lines, strings.Join(parts, " "))
+		explained++
+	}
+	if f.LeftOut > 0 {
+		// Not a warning: RestoreSafe never follows a link (core spec 6.4.1).
+		lines = append(lines, fmt.Sprintf(pick(f.LeftOut, resultLeftOutOne, resultLeftOut), Count(f.LeftOut), folder))
+	}
+	if f.BadNames > 0 {
+		// A warning: the user can rename them (core spec 5.2.1).
+		lines = append(lines, fmt.Sprintf(pick(f.BadNames, resultBadNameOne, resultBadNames), Count(f.BadNames), folder))
+		explained++
+	}
+	if v, ok := facts.Verify[set]; ok && v.Result == logging.ResultFailed {
+		lines = append(lines, fmt.Sprintf(resultVerifyFailed, folder))
+		explained++
+	}
+	return lines, explained
 }
 
 // orderedSets returns the sets the run wrote, in the order of the plan.

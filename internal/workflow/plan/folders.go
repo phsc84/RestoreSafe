@@ -59,16 +59,7 @@ func planFolder(cfg *config.Config, infos []catalog.SetInfo, directory string, k
 		return full("differential backups disabled in config.yaml")
 	}
 
-	// infos are sorted newest first, so the first complete full is the base;
-	// one dated in the future is passed over (core spec 6.1.1).
-	var base *catalog.SetInfo
-	for i := range infos {
-		info := &infos[i]
-		if info.Entry.DirectoryName == directory && !info.Entry.IsDiff() && info.Complete() && !info.InFuture(now) {
-			base = info
-			break
-		}
-	}
+	base := baseFor(infos, directory, now)
 	if base == nil {
 		return full("no complete full backup found")
 	}
@@ -82,22 +73,7 @@ func planFolder(cfg *config.Config, infos []catalog.SetInfo, directory string, k
 		return full(fmt.Sprintf("full backup is %d days old (limit %d)", ageDays, limit))
 	}
 
-	// Differential numbers are never reused: count every differential of the
-	// chain, complete or not.
-	maxNumber := 0
-	var newestDiff *catalog.SetInfo
-	for i := range infos {
-		info := &infos[i]
-		if info.Entry.DirectoryName != directory || info.Entry.ChainID != base.Entry.ChainID || !info.Entry.IsDiff() {
-			continue
-		}
-		if info.Entry.DiffNumber > maxNumber {
-			maxNumber = info.Entry.DiffNumber
-		}
-		if newestDiff == nil && info.Complete() {
-			newestDiff = info
-		}
-	}
+	maxNumber, newestDiff := differentialsOf(infos, base)
 	if maxNumber >= naming.MaxDiffNumber {
 		return full(fmt.Sprintf("chain %s reached the maximum of %d differentials", base.Entry.ChainID, naming.MaxDiffNumber))
 	}
@@ -113,6 +89,36 @@ func planFolder(cfg *config.Config, infos []catalog.SetInfo, directory string, k
 		DiffNumber: maxNumber + 1,
 		Reason:     fmt.Sprintf("base: full %s %s, %d days old", base.Entry.Date, base.Entry.ChainID, ageDays),
 	}
+}
+
+// baseFor returns the full backup of directory a differential would be based
+// on, nil without one. infos are sorted newest first, so it is the first
+// complete one; one dated in the future is passed over (core spec 6.1.1).
+func baseFor(infos []catalog.SetInfo, directory string, now time.Time) *catalog.SetInfo {
+	for i := range infos {
+		info := &infos[i]
+		if info.Entry.DirectoryName == directory && !info.Entry.IsDiff() && info.Complete() && !info.InFuture(now) {
+			return info
+		}
+	}
+	return nil
+}
+
+// differentialsOf returns the highest number of the differentials of base,
+// complete or not, because a number is never reused, and the newest complete
+// one, nil without one.
+func differentialsOf(infos []catalog.SetInfo, base *catalog.SetInfo) (maxNumber int, newest *catalog.SetInfo) {
+	for i := range infos {
+		info := &infos[i]
+		if info.Entry.DirectoryName != base.Entry.DirectoryName || info.Entry.ChainID != base.Entry.ChainID || !info.Entry.IsDiff() {
+			continue
+		}
+		maxNumber = max(maxNumber, info.Entry.DiffNumber)
+		if newest == nil && info.Complete() {
+			newest = info
+		}
+	}
+	return maxNumber, newest
 }
 
 // AnyDifferential reports whether at least one directory gets a differential.

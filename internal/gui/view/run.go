@@ -90,24 +90,30 @@ func ProgressCardOf(r *flow.Run, now time.Time) ProgressCard {
 	default:
 		c.Line = p.Item
 	}
-	switch {
-	case p.Comparing():
-		c.Bytes = progressComparing
-	case p.StepTotal > 0 && p.StepEstimated:
-		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.StepDone), Size(p.StepTotal))
-	case p.StepTotal > 0:
-		c.Bytes = fmt.Sprintf(progressBytes, Size(p.StepDone), Size(p.StepTotal))
-	case p.Total > 0 && p.Estimated:
-		c.Bytes = fmt.Sprintf(progressBytesAbout, Size(p.Done), Size(p.Total))
-	case p.Total > 0:
-		c.Bytes = fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
-	case p.Done > 0:
-		c.Bytes = Size(p.Done)
-	}
+	c.Bytes = progressAmount(p)
 	if rate := r.Speed.Rate(); rate > 0 {
 		c.Speed = fmt.Sprintf(progressSpeed, Size(int64(rate)))
 	}
 	return c
+}
+
+// progressAmount says how much of the step is done, "" when it isn't known.
+func progressAmount(p interact.Progress) string {
+	switch {
+	case p.Comparing():
+		return progressComparing
+	case p.StepTotal > 0 && p.StepEstimated:
+		return fmt.Sprintf(progressBytesAbout, Size(p.StepDone), Size(p.StepTotal))
+	case p.StepTotal > 0:
+		return fmt.Sprintf(progressBytes, Size(p.StepDone), Size(p.StepTotal))
+	case p.Total > 0 && p.Estimated:
+		return fmt.Sprintf(progressBytesAbout, Size(p.Done), Size(p.Total))
+	case p.Total > 0:
+		return fmt.Sprintf(progressBytes, Size(p.Done), Size(p.Total))
+	case p.Done > 0:
+		return Size(p.Done)
+	}
+	return ""
 }
 
 func runTitle(op flow.Op) string {
@@ -233,39 +239,22 @@ func RunFolders(r *flow.Run) map[string]FolderProgress {
 	if r == nil || r.Op != flow.OpBackup || r.Plan == nil {
 		return nil
 	}
-	states := map[string]FolderProgress{}
-	set := func(name, text string, tone Tone, glyph Glyph) {
-		s, ok := states[name]
-		if ok {
-			s.Text, s.Tone, s.Glyph = text, tone, glyph
-			states[name] = s
-		}
-	}
+	states := folderStates{}
 	for _, f := range r.Plan.Folders {
 		if f.Problem == "" && !f.Skipped {
 			states[f.Name] = FolderProgress{Text: folderWaiting, Tone: ToneSecondary, Badge: planBadge(f)}
 		}
 	}
-	// The type the backup wrote, which the plan's can differ from: a
-	// differential whose full backup can't be used becomes a full backup.
-	written := func(name string, e naming.BackupEntry) {
-		if s, ok := states[name]; ok && e.DirectoryName != "" {
-			s.Badge = badgeOf(e)
-			states[name] = s
-		}
-	}
 	for _, f := range r.Finished {
-		set(f.Name, fmt.Sprintf(folderDone, Size(f.Bytes)), ToneSuccess, GlyphCheck)
-		written(f.Name, f.Set)
+		states.set(f.Name, fmt.Sprintf(folderDone, Size(f.Bytes)), ToneSuccess, GlyphCheck)
+		states.written(f.Name, f.Set)
 	}
 	p := r.Progress
-	if p.Phase == interact.PhaseBackingUp {
-		written(p.Item, p.Set)
-	}
-	if p.Phase != interact.PhaseBackingUp || p.Item == "" {
+	if p.Phase != interact.PhaseBackingUp {
 		return states
 	}
-	if s, ok := states[p.Item]; ok && s.Glyph == GlyphCheck {
+	states.written(p.Item, p.Set)
+	if s, ok := states[p.Item]; !ok || s.Glyph == GlyphCheck {
 		return states
 	}
 	switch {
@@ -274,13 +263,33 @@ func RunFolders(r *flow.Run) map[string]FolderProgress {
 		if f := p.Fraction(); f >= 0 {
 			text = fmt.Sprintf(folderBackingUpPct, int(f*100))
 		}
-		set(p.Item, text, ToneNeutral, GlyphNone)
+		states.set(p.Item, text, ToneNeutral, GlyphNone)
 	case r.Stage == flow.StageCancelling || r.Cancelled:
-		set(p.Item, folderCancelled, ToneSecondary, GlyphNone)
+		states.set(p.Item, folderCancelled, ToneSecondary, GlyphNone)
 	case r.Stage == flow.StageFinished && r.Err != nil:
-		set(p.Item, folderFailed, ToneError, GlyphError)
+		states.set(p.Item, folderFailed, ToneError, GlyphError)
 	}
 	return states
+}
+
+// folderStates are the states of the folders a backup writes; a folder that
+// isn't one of them is ignored.
+type folderStates map[string]FolderProgress
+
+func (f folderStates) set(name, text string, tone Tone, glyph Glyph) {
+	if s, ok := f[name]; ok {
+		s.Text, s.Tone, s.Glyph = text, tone, glyph
+		f[name] = s
+	}
+}
+
+// written notes the type the backup wrote, which the plan's can differ from:
+// a differential whose full backup can't be used becomes a full backup.
+func (f folderStates) written(name string, e naming.BackupEntry) {
+	if s, ok := f[name]; ok && e.DirectoryName != "" {
+		s.Badge = badgeOf(e)
+		f[name] = s
+	}
 }
 
 // planBadge is the badge of the type the plan gives f.
