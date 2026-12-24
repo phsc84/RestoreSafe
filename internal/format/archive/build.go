@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
@@ -42,6 +43,8 @@ type BuildOptions struct {
 	// last-write time, and change time) are recorded without being read,
 	// and only new and changed files go into the TAR.
 	Base *manifest.Manifest
+	// BaseTime is when the full backup of Base was started.
+	BaseTime time.Time
 	// Progress receives the bytes of source files read into the TAR so far;
 	// files unchanged since the full backup add nothing. May be nil.
 	Progress *atomic.Int64
@@ -353,9 +356,10 @@ func (b *tarBuilder) addDir(path, rel string) error {
 // TAR, or skipped when it cannot be read. The size is read from the file:
 // the listing of its folder has an old one while a program has it open.
 // Where the times come late too, a file open for writing counts as changed.
+// Times that say too little are backed by the content (holds).
 func (b *tarBuilder) addFile(path, rel string) error {
 	if base := b.baseFiles[rel]; base != nil {
-		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) && !(b.timesComeLate(meta) && openForWriting(path)) {
+		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) && !(b.timesComeLate(meta) && openForWriting(path)) && b.holds(path, base) {
 			b.mb.Add(fromBase(base, false, false))
 			b.stats.Unchanged++
 			return nil

@@ -217,7 +217,7 @@ func buildOptions(p Params, stats *archive.BuildStats) archive.BuildOptions {
 		Progress:       p.Progress,
 	}
 	if p.Base != nil {
-		o.Base = p.Base.Manifest
+		o.Base, o.BaseTime = p.Base.Manifest, p.Base.Header.Created()
 	}
 	return o
 }

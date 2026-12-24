@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,6 +53,13 @@ func writeAll(t *testing.T, f *os.File, char string) {
 
 func buildSet(t *testing.T, ctx context.Context, src string, base *manifest.Manifest) (*manifest.Manifest, BuildStats, []byte, error) {
 	t.Helper()
+	return buildSetOf(t, ctx, src, base, time.Now().Add(time.Hour))
+}
+
+// buildSetOf is buildSet with the time the full backup was started; buildSet
+// says that it was long after the last change of any file.
+func buildSetOf(t *testing.T, ctx context.Context, src string, base *manifest.Manifest, baseTime time.Time) (*manifest.Manifest, BuildStats, []byte, error) {
+	t.Helper()
 	header := manifest.Header{SetType: manifest.SetTypeFull, ChainID: "ABC123", DirectoryName: "src", SourcePath: src}
 	if base != nil {
 		header.SetType, header.DiffNumber = manifest.SetTypeDiff, 1
@@ -59,7 +67,7 @@ func buildSet(t *testing.T, ctx context.Context, src string, base *manifest.Mani
 	mb := manifest.NewBuilder(header)
 	var stats BuildStats
 	var tarBuf bytes.Buffer
-	if err := BuildTar(ctx, &tarBuf, BuildOptions{SourceDir: src, SkipUnreadable: true, Stats: &stats, Base: base}, mb); err != nil {
+	if err := BuildTar(ctx, &tarBuf, BuildOptions{SourceDir: src, SkipUnreadable: true, Stats: &stats, Base: base, BaseTime: baseTime}, mb); err != nil {
 		return nil, stats, nil, err
 	}
 	return roundTrip(t, mb), stats, tarBuf.Bytes(), nil

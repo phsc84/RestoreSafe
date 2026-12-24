@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -133,8 +134,9 @@ func (b *tarBuilder) writeFile(path, rel string) (manifest.Entry, error) {
 // it had before.
 func (b *tarBuilder) checkCopied(f *os.File, path string, size int64, meta basicInfo, sum []byte) error {
 	// Where the times come late, a program that still has it open leaves them
-	// as they were, so the content is read twice; one that closed it doesn't.
-	twice := b.timesComeLate(meta) && openForWriting(path)
+	// as they were, so the content is read twice; one that closed it doesn't,
+	// unless it had written the file just before, too (writtenLately).
+	twice := b.timesComeLate(meta) && (openForWriting(path) || writtenLately(meta.ModTime, 0, time.Now()))
 	err := checkUnchangedWhileCopied(f, size, meta)
 	if err == nil && twice {
 		err = b.sameContent(f, size, sum)
