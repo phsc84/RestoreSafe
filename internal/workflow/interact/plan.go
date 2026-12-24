@@ -25,9 +25,6 @@ type BackupPlan struct {
 	VerifyAfter bool
 	// Removes are the backup sets retention removes if the run succeeds.
 	Removes []catalog.SetInfo
-	// FullRequested is set when the user chose full backups or new keys
-	// instead of the automatic plan.
-	FullRequested bool
 	// Issues block the start (StatusError) or deserve attention.
 	Issues []Issue
 	// Details is the complete preflight as text.
@@ -42,11 +39,10 @@ type FolderPlan struct {
 	// Name is the folder's name in the backup file names.
 	Name string
 	Path string
-	// Differential is set for a differential backup of the full backup Base;
-	// otherwise the folder gets a full backup.
+	// Differential is set for a differential backup of the full backup of
+	// BaseCreated; otherwise the folder gets a full backup.
 	Differential bool
 	DiffNumber   int
-	Base         naming.BackupEntry
 	BaseCreated  time.Time
 	// Reason explains why the folder gets this type.
 	Reason string
@@ -85,9 +81,6 @@ type KeyPlan struct {
 	// New is set when the run creates new keys; NewKeysReason says why.
 	New           bool
 	NewKeysReason string
-	// Created and Summary describe the existing keys.
-	Created time.Time
-	Summary string
 	// Password is set when a password is asked (twice for new keys).
 	Password bool
 	// YubiKey is set when the YubiKey is touched (existing keys) or
@@ -100,8 +93,6 @@ type KeyPlan struct {
 
 // UnlockPlan describes how the keys of the chosen backups are unlocked.
 type UnlockPlan struct {
-	// Methods is the regular way, e.g. "Password + YubiKey".
-	Methods string
 	// Password and YubiKey are the prompts of the regular way: a password,
 	// a YubiKey touch, or both.
 	Password, YubiKey bool

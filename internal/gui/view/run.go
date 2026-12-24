@@ -286,9 +286,9 @@ func RunFolders(r *flow.Run) map[string]FolderProgress {
 // planBadge is the badge of the type the plan gives f.
 func planBadge(f interact.FolderPlan) Badge {
 	if f.Differential {
-		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, f.DiffNumber), Name: fmt.Sprintf(badgeDiffName, f.DiffNumber)}
+		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, f.DiffNumber)}
 	}
-	return Badge{Kind: BadgeFull, Text: badgeFull, Name: badgeFullName}
+	return Badge{Kind: BadgeFull, Text: badgeFull}
 }
 
 // CancelConfirm asks before cancelling the running op (figure 6.3); when

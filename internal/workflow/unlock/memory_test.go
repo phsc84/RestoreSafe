@@ -111,12 +111,12 @@ func TestKeySetChecksTheMemoryFirst(t *testing.T) {
 	stub := stubUnlockInputs(t, []string{"pw"}, nil)
 	fakeMemory(t, false, fsx.Memory{Installed: gib, Total: gib, Available: 1, Commit: 1})
 	stub.ui.Memory = []interact.MemoryAnswer{interact.MemoryCancel}
-	if _, err := stub.unlock(t, ks, Options{Action: "restore"}); !errors.Is(err, interact.ErrCancelled) {
+	if _, err := stub.unlock(t, ks, Options{}); !errors.Is(err, interact.ErrCancelled) {
 		t.Fatalf("expected the cancel, got %v", err)
 	}
 	stub.ui.Secrets, stub.ui.Memory = []string{"pw"}, []interact.MemoryAnswer{interact.MemoryContinue}
 	probeCommitFn = func(uint64) bool { return true }
-	if got, err := stub.unlock(t, ks, Options{Action: "restore"}); err != nil || !bytes.Equal(got, master) {
+	if got, err := stub.unlock(t, ks, Options{}); err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("continued: %v", err)
 	}
 }

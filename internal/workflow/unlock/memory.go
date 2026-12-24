@@ -53,7 +53,7 @@ func (m *Memory) Ensure(kib uint32) error {
 		case need+processMemory > mem.Commit && !probeCommitFn(need+processMemory):
 		default:
 			if need > mem.Available {
-				m.u.Progress(interact.Progress{Phase: interact.PhaseUnlocking, Step: "Unlocking keys", MakingRoom: true})
+				m.u.Progress(interact.Progress{Phase: interact.PhaseUnlocking, MakingRoom: true})
 			}
 			return nil
 		}

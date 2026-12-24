@@ -66,7 +66,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 
-	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore", "restore")
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore")
 	if err != nil || !ok {
 		return err
 	}
@@ -188,7 +188,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	}
 
 	var done atomic.Int64
-	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Restoring", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
+	stopReport := job.TrackProgress(rep, interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
 	out := restorepoint.Output{Log: o.log, Done: &done}
 	refused := false
 	if o.fat32 {

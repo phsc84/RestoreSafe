@@ -34,17 +34,6 @@ func TestWriterDistributesBytesAcrossParts(t *testing.T) {
 		t.Fatalf("expected 3 part files, got %d", len(paths))
 	}
 
-	stats := w.Stats()
-	if stats.PartsOpened != 3 {
-		t.Fatalf("expected 3 opened parts, got %d", stats.PartsOpened)
-	}
-	if stats.PartsClosed != 3 {
-		t.Fatalf("expected 3 closed parts, got %d", stats.PartsClosed)
-	}
-	if stats.FileWriteBytes != int64(len(input)) {
-		t.Fatalf("expected %d file bytes, got %d", len(input), stats.FileWriteBytes)
-	}
-
 	var got []byte
 	for _, p := range paths {
 		data, err := os.ReadFile(p)

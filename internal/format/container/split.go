@@ -31,19 +31,6 @@ type Writer struct {
 	paths        []string
 	onPartOpened func(seq int, path string)
 	syncOnClose  bool
-
-	fileWriteCalls int64
-	fileWriteBytes int64
-	partsOpened    int
-	partsClosed    int
-}
-
-// WriteStats contains low-level output stats of the split writer.
-type WriteStats struct {
-	FileWriteCalls int64
-	FileWriteBytes int64
-	PartsOpened    int
-	PartsClosed    int
 }
 
 // NewWriter creates a Writer. maxBytes is the maximum number of bytes per part.
@@ -98,8 +85,6 @@ func (s *Writer) Write(p []byte) (int, error) {
 		written, err := s.current.Write(p[:n])
 		total += written
 		s.written += int64(written)
-		s.fileWriteCalls++
-		s.fileWriteBytes += int64(written)
 		p = p[written:]
 
 		if err != nil {
@@ -125,16 +110,6 @@ func (s *Writer) Paths() []string {
 	return s.paths
 }
 
-// Stats returns collected low-level I/O statistics.
-func (s *Writer) Stats() WriteStats {
-	return WriteStats{
-		FileWriteCalls: s.fileWriteCalls,
-		FileWriteBytes: s.fileWriteBytes,
-		PartsOpened:    s.partsOpened,
-		PartsClosed:    s.partsClosed,
-	}
-}
-
 func (s *Writer) openNext() error {
 	// The preflight only estimates the number of parts. A part above the
 	// limit has a name nothing reads, so the set would look incomplete.
@@ -156,7 +131,6 @@ func (s *Writer) openNext() error {
 	s.current = f
 	s.written = 0
 	s.paths = append(s.paths, path)
-	s.partsOpened++
 	if s.onPartOpened != nil {
 		s.onPartOpened(s.seq, path)
 	}
@@ -180,7 +154,6 @@ func (s *Writer) closeCurrent() error {
 	}
 	closeErr := s.current.Close()
 	s.current = nil
-	s.partsClosed++
 	if err := errors.Join(syncErr, closeErr); err != nil {
 		if syncErr != nil {
 			err = syncErr // the close fails for the same reason

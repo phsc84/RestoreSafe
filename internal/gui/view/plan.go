@@ -21,7 +21,6 @@ type PlanRow struct {
 	// About is the size the run likely stores for the folder.
 	About string
 	Tone  Tone
-	Glyph Glyph
 }
 
 // PlanLine is a labeled line under the plan's table (GUI spec BP-2).
@@ -40,7 +39,6 @@ type IssueLine struct {
 
 // BackupPlanView is the Create backup window (GUI spec 6.1).
 type BackupPlanView struct {
-	Title   string
 	Heading string
 	// KeysNote says why new keys are created, or that the reused ones are
 	// weaker than new ones or keep other settings than config.yaml has; ""
@@ -68,7 +66,6 @@ type BackupPlanView struct {
 // nil while it has not asked yet, which disables Start.
 func BackupPlanOf(p interact.BackupPlan, opts *interact.BackupStartOptions, cfg *config.Config, now time.Time) BackupPlanView {
 	v := BackupPlanView{
-		Title:   planTitle,
 		Heading: fmt.Sprintf(planHeading, plural(backedUpCount(p), folderOne, folderMany), Path(p.BackupDir)),
 		Space:   spaceLine(p),
 		Unlock:  PlanLine{Label: planUnlock, Text: unlockText(p.Keys)},
@@ -125,7 +122,7 @@ func planRow(f interact.FolderPlan, now time.Time) PlanRow {
 	row := PlanRow{Name: f.Name, Path: Path(f.Path), Tone: ToneNeutral}
 	switch {
 	case f.Problem != "":
-		row.Why, row.Tone, row.Glyph = issueText(f.Problem, f.Remedy), ToneError, GlyphError
+		row.Why, row.Tone = issueText(f.Problem, f.Remedy), ToneError
 		return row
 	case f.Skipped:
 		row.Why, row.Tone = folderDuplicate, ToneSecondary
@@ -149,14 +146,14 @@ func planRow(f interact.FolderPlan, now time.Time) PlanRow {
 	}
 	if f.BadNames > 0 {
 		row.Why += ". " + fmt.Sprintf(pick(f.BadNames, planBadNameOne, planBadNames), Count(f.BadNames))
-		row.Tone, row.Glyph = ToneWarning, GlyphWarning
+		row.Tone = ToneWarning
 	}
 	if f.Note != "" {
 		row.Why += ". " + capitalize(f.Note)
 	}
 	if f.Warning != "" {
 		row.Why += ". " + capitalize(f.Warning)
-		row.Tone, row.Glyph = ToneWarning, GlyphWarning
+		row.Tone = ToneWarning
 	}
 	return row
 }

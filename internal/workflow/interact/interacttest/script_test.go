@@ -11,14 +11,14 @@ import (
 func TestScriptAnswersInOrderAndNamesAMissingAnswer(t *testing.T) {
 	s := &Script{Starts: []interact.BackupStart{interact.BackupAsPlanned, interact.BackupCancel}}
 	for _, want := range []bool{true, false} {
-		if got, err := s.ConfirmStart("verification"); err != nil || got != want {
+		if got, err := s.ConfirmStart(); err != nil || got != want {
 			t.Fatalf("ConfirmStart = %v, %v; want %v", got, err, want)
 		}
 	}
-	if _, err := s.ConfirmStart("restore"); err == nil || !strings.Contains(err.Error(), "ConfirmStart(restore)") {
+	if _, err := s.ConfirmStart(); err == nil || !strings.Contains(err.Error(), "ConfirmStart") {
 		t.Fatalf("expected the missing answer to be named, got %v", err)
 	}
-	if len(s.Questions) != 3 || s.Questions[2] != "restore" {
+	if len(s.Questions) != 3 || s.Questions[2] != "start" {
 		t.Fatalf("questions = %v", s.Questions)
 	}
 }

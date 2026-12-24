@@ -26,9 +26,6 @@ var (
 
 // Options configures KeySet.
 type Options struct {
-	// Action is the operation that needs the keys: "backup", "restore" or
-	// "verification".
-	Action string
 	// AllowRecovery offers the recovery code as an alternative when the key
 	// set has one (restore and verify).
 	AllowRecovery bool
@@ -42,7 +39,7 @@ type Options struct {
 // once. The caller must zero the returned key.
 func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logger) ([]byte, error) {
 	if opts.AllowRecovery && ks.HasSlotType(container.SlotRecovery) {
-		useRecovery, err := u.ChooseUnlockMethod(interact.UnlockChoice{Mode: ks.AuthMode, Action: opts.Action, Keys: opts.Keys})
+		useRecovery, err := u.ChooseUnlockMethod(interact.UnlockChoice{Mode: ks.AuthMode, Keys: opts.Keys})
 		if err != nil {
 			return nil, err
 		}
@@ -83,7 +80,7 @@ func KeySet(u interact.UI, ks *container.KeySet, opts Options, log *logging.Logg
 
 	var failure error
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
-		password, err := u.Password(interact.SecretQuestion{Kind: interact.SecretPassword, Action: opts.Action, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
+		password, err := u.Password(interact.SecretQuestion{Kind: interact.SecretPassword, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
 		if err != nil {
 			return nil, err
 		}
@@ -132,7 +129,7 @@ func unlockWithRecoveryCode(u interact.UI, ks *container.KeySet, opts Options, l
 	memory := NewMemory(u)
 	var failure error
 	for attempt := 1; attempt <= maxPasswordAttempts; attempt++ {
-		input, err := u.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode, Action: opts.Action, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
+		input, err := u.Password(interact.SecretQuestion{Kind: interact.SecretRecoveryCode, Keys: opts.Keys, Attempt: attemptOf(attempt, failure)})
 		if err != nil {
 			return nil, err
 		}
@@ -187,14 +184,14 @@ func (m MasterKeys) Zero() {
 // KeySets unlocks every distinct key set used by sets. Usually all
 // selected backups share one key set, so the user authenticates once; backups
 // made with older keys need their own credentials, which the question names.
-func KeySets(u interact.UI, sets []catalog.SetInfo, action string, log *logging.Logger) (MasterKeys, error) {
+func KeySets(u interact.UI, sets []catalog.SetInfo, log *logging.Logger) (MasterKeys, error) {
 	keys := make(MasterKeys)
 	for _, info := range sets {
 		ks := info.Header.KeySet
 		if _, done := keys[ks.ID]; done {
 			continue
 		}
-		opts := Options{Action: action, AllowRecovery: true}
+		opts := Options{AllowRecovery: true}
 		if len(keys) > 0 {
 			opts.Keys = &interact.OtherKeys{Set: info.Entry, Created: ks.Created()}
 		}

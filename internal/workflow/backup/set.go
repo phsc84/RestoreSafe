@@ -71,7 +71,7 @@ func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressRe
 		}
 		total = size.toRead(base != nil)
 	}
-	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total, Estimated: base != nil, StepEstimated: stepEstimated}
+	progress := interact.Progress{Item: entry.DirectoryName, Set: entry, Total: total, Estimated: base != nil, StepEstimated: stepEstimated}
 	stopReport := job.TrackProgress(rep, progress, &done)
 	defer func() {
 		if stopReport != nil {

@@ -86,7 +86,7 @@ func TestKeySetUnlocksWithAPasswordThatIsRefusedToday(t *testing.T) {
 	}
 	ks, master := testutil.NewPasswordKeySet(t, []byte(old))
 	stub := stubUnlockInputs(t, []string{old}, nil)
-	if got, err := stub.unlock(t, ks, Options{Action: "restore"}); err != nil || !bytes.Equal(got, master) {
+	if got, err := stub.unlock(t, ks, Options{}); err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("unlock failed: %v", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestKeySetPasswordRetriesAfterWrongPassword(t *testing.T) {
 	ks, master := testutil.NewPasswordKeySet(t, []byte("right"))
 	stub := stubUnlockInputs(t, []string{"wrong", "right"}, nil)
 
-	got, err := stub.unlock(t, ks, Options{Action: "restore"})
+	got, err := stub.unlock(t, ks, Options{})
 	if err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("unlock failed: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestKeySetPasswordGivesUpAfterThreeAttempts(t *testing.T) {
 	ks, _ := testutil.NewPasswordKeySet(t, []byte("right"))
 	stub := stubUnlockInputs(t, []string{"a", "b", "c"}, nil)
 
-	_, err := stub.unlock(t, ks, Options{Action: "restore"})
+	_, err := stub.unlock(t, ks, Options{})
 	if err == nil || !strings.Contains(err.Error(), "Too many wrong passwords") {
 		t.Fatalf("expected give-up error, got %v", err)
 	}
@@ -119,7 +119,7 @@ func TestKeySetPasswordAndYubiKey(t *testing.T) {
 	ks, master := yubiKeySet(t, config.AuthModePasswordYubiKey, []byte("pw"), secret)
 	stub := stubUnlockInputs(t, []string{"pw"}, secret)
 
-	got, err := stub.unlock(t, ks, Options{Action: "restore"})
+	got, err := stub.unlock(t, ks, Options{})
 	if err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("unlock failed: %v", err)
 	}
@@ -129,13 +129,13 @@ func TestKeySetYubiKeyOnlyRejectsOtherYubiKey(t *testing.T) {
 	ks, master := yubiKeySet(t, config.AuthModeYubiKey, nil, bytes.Repeat([]byte{7}, 32))
 
 	stub := stubUnlockInputs(t, nil, bytes.Repeat([]byte{7}, 32))
-	got, err := stub.unlock(t, ks, Options{Action: "restore"})
+	got, err := stub.unlock(t, ks, Options{})
 	if err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("unlock with right YubiKey failed: %v", err)
 	}
 
 	stub = stubUnlockInputs(t, nil, bytes.Repeat([]byte{8}, 32))
-	_, err = stub.unlock(t, ks, Options{Action: "restore"})
+	_, err = stub.unlock(t, ks, Options{})
 	var yk *YubiKeyError
 	if !errors.As(err, &yk) || !strings.Contains(err.Error(), "doesn't unlock the backup") {
 		t.Fatalf("expected wrong-YubiKey error, got %v", err)
@@ -147,7 +147,7 @@ func TestKeySetReportsAMissingOrFailingYubiKey(t *testing.T) {
 
 	stub := stubUnlockInputs(t, nil, nil)
 	checkYubiKeyConnectedFn = func() error { return errors.New("not connected") }
-	if _, err := stub.unlock(t, ks, Options{Action: "restore"}); !errors.Is(err, yubikey.ErrRequired) || errors.As(err, new(*YubiKeyError)) {
+	if _, err := stub.unlock(t, ks, Options{}); !errors.Is(err, yubikey.ErrRequired) || errors.As(err, new(*YubiKeyError)) {
 		t.Fatalf("no YubiKey: got %v, want yubikey.ErrRequired", err)
 	}
 
@@ -155,7 +155,7 @@ func TestKeySetReportsAMissingOrFailingYubiKey(t *testing.T) {
 	timedOut := errors.New("touch timed out")
 	deriveYubiKeySecretFn = func(yubikey.ChallengeData) ([]byte, error) { return nil, timedOut }
 	var yk *YubiKeyError
-	if _, err := stub.unlock(t, ks, Options{Action: "restore"}); !errors.As(err, &yk) || !errors.Is(err, timedOut) || !strings.Contains(err.Error(), "The YubiKey didn't unlock the backup: touch timed out") {
+	if _, err := stub.unlock(t, ks, Options{}); !errors.As(err, &yk) || !errors.Is(err, timedOut) || !strings.Contains(err.Error(), "The YubiKey didn't unlock the backup: touch timed out") {
 		t.Fatalf("failing YubiKey: %v", err)
 	}
 }
@@ -181,7 +181,7 @@ func TestKeySetWithRecoveryCode(t *testing.T) {
 
 	// A typo and a code of other keys are rejected before the right code works.
 	stub := stubUnlockInputs(t, []string{string(typo), string(other.Display()), strings.ToLower(string(code.Display()))}, nil, true)
-	got, err := stub.unlock(t, ks, Options{Action: "restore", AllowRecovery: true})
+	got, err := stub.unlock(t, ks, Options{AllowRecovery: true})
 	if err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("recovery unlock failed: %v", err)
 	}
@@ -196,13 +196,13 @@ func TestKeySetRecoveryOfferedOnlyWhenAllowed(t *testing.T) {
 
 	// Without AllowRecovery no choice is asked; the password unlocks.
 	stub := stubUnlockInputs(t, []string{"pw"}, nil)
-	if got, err := stub.unlock(t, ks, Options{Action: "restore"}); err != nil || !bytes.Equal(got, master) {
+	if got, err := stub.unlock(t, ks, Options{}); err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("password unlock failed: %v", err)
 	}
 
 	// With AllowRecovery the default answer keeps the password path.
 	stub = stubUnlockInputs(t, []string{"pw"}, nil, false)
-	if got, err := stub.unlock(t, ks, Options{Action: "restore", AllowRecovery: true}); err != nil || !bytes.Equal(got, master) {
+	if got, err := stub.unlock(t, ks, Options{AllowRecovery: true}); err != nil || !bytes.Equal(got, master) {
 		t.Fatalf("password unlock with recovery offered failed: %v", err)
 	}
 }
@@ -217,7 +217,7 @@ func TestKeySetsAuthenticatesOncePerKeySet(t *testing.T) {
 	stub := stubUnlockInputs(t, []string{"pw", "pw"}, nil)
 
 	var keys MasterKeys
-	keys, err = KeySets(stub.ui, infos, "pw: ", nil)
+	keys, err = KeySets(stub.ui, infos, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestKeySetsAsksAgainForOtherKeys(t *testing.T) {
 	infos := twoKeySets(t)
 	stub := stubUnlockInputs(t, []string{passwordOf(infos[0]), passwordOf(infos[1])}, nil)
 
-	keys, err := KeySets(stub.ui, infos, "restore", nil)
+	keys, err := KeySets(stub.ui, infos, nil)
 	if err != nil {
 		t.Fatalf("KeySets: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestKeySetsFailsWhenTheOtherKeysStayLocked(t *testing.T) {
 	infos := twoKeySets(t)
 	stub := stubUnlockInputs(t, []string{passwordOf(infos[0]), "wrong", "wrong", "wrong"}, nil)
 
-	keys, err := KeySets(stub.ui, infos, "restore", nil)
+	keys, err := KeySets(stub.ui, infos, nil)
 	if err == nil || keys != nil {
 		t.Fatalf("expected no keys when the other keys stay locked, got %d keys, err %v", len(keys), err)
 	}

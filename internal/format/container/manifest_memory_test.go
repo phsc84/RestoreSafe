@@ -2,6 +2,8 @@ package container
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -92,7 +94,8 @@ func TestManifestStreamsAtOneMillionEntries(t *testing.T) {
 	defer debug.SetGCPercent(debug.SetGCPercent(5))
 	base := liveHeap()
 	stop := heapPeak()
-	res, err := Write(sw, h, master, 1<<30, bytes.NewReader(nil), func(w io.Writer) error { return mb.Encode(w) })
+	written := sha256.New()
+	trailer, err := Write(sw, h, master, 1<<30, bytes.NewReader(nil), func(w io.Writer) error { return mb.Encode(io.MultiWriter(written, w)) })
 	writePeak := stop()
 	if err != nil {
 		t.Fatalf("Write: %v", err)
@@ -100,8 +103,8 @@ func TestManifestStreamsAtOneMillionEntries(t *testing.T) {
 	if err := sw.Close(); err != nil {
 		t.Fatalf("close split writer: %v", err)
 	}
-	limit := uint64(res.Trailer.ManifestLength)
-	t.Logf("manifest %d MB; write adds %d MiB at peak", res.Trailer.ManifestLength/1e6, (writePeak-base)>>20)
+	limit := uint64(trailer.ManifestLength)
+	t.Logf("manifest %d MB; write adds %d MiB at peak", trailer.ManifestLength/1e6, (writePeak-base)>>20)
 	if writePeak-base > limit {
 		t.Errorf("writing the manifest added %d MiB to the heap, limit %d MiB", (writePeak-base)>>20, limit>>20)
 	}
@@ -125,8 +128,8 @@ func TestManifestStreamsAtOneMillionEntries(t *testing.T) {
 	}
 	parsed := liveHeap() - base
 	t.Logf("parsed manifest %d MiB; read adds %d MiB at peak on top of it", parsed>>20, (readPeak-base-parsed)>>20)
-	if len(m.Entries) != entries || sum != res.ManifestSHA256 {
-		t.Fatalf("read %d entries with SHA-256 %s, wrote %d with %s", len(m.Entries), sum, entries, res.ManifestSHA256)
+	if len(m.Entries) != entries || sum != hex.EncodeToString(written.Sum(nil)) {
+		t.Fatalf("read %d entries with SHA-256 %s, wrote %d with %x", len(m.Entries), sum, entries, written.Sum(nil))
 	}
 	if readPeak-base > parsed+limit {
 		t.Errorf("reading the manifest added %d MiB to the heap on top of the parsed manifest, limit %d MiB", (readPeak-base-parsed)>>20, limit>>20)

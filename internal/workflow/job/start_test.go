@@ -40,12 +40,12 @@ func TestOpenSelectionConfirmAndUnlock(t *testing.T) {
 		t.Fatalf("no lock issue adds nothing: %+v", r)
 	}
 
-	masters, ok, err := ConfirmAndUnlock(u, sel, "Restore", "restore")
+	masters, ok, err := ConfirmAndUnlock(u, sel, "Restore")
 	if err != nil || !ok || len(masters) != 1 {
 		t.Fatalf("ConfirmAndUnlock = %d keys, %v, %v", len(masters), ok, err)
 	}
 	masters.Zero()
-	if len(u.Questions) == 0 || u.Questions[0] != "restore" {
+	if len(u.Questions) == 0 || u.Questions[0] != "start" {
 		t.Fatalf("questions %q", u.Questions)
 	}
 
@@ -67,7 +67,7 @@ func TestConfirmAndUnlockDeclinedOrRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	masters, ok, err := ConfirmAndUnlock(declined, sel, "Verification", "verification")
+	masters, ok, err := ConfirmAndUnlock(declined, sel, "Verification")
 	sel.Close()
 	if err != nil || ok || masters != nil {
 		t.Fatalf("a declined start is no error and unlocks nothing: %v, %v", ok, err)
@@ -82,7 +82,7 @@ func TestConfirmAndUnlockDeclinedOrRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sel.Close()
-	if _, ok, err := ConfirmAndUnlock(wrong, sel, "Restore", "restore"); err == nil || ok {
+	if _, ok, err := ConfirmAndUnlock(wrong, sel, "Restore"); err == nil || ok {
 		t.Fatalf("wrong passwords must fail the unlock, got %v, %v", ok, err)
 	}
 }

@@ -2,7 +2,9 @@ package container
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -46,8 +48,8 @@ func testManifest(t testing.TB, h *Header, dataLen int) []byte {
 }
 
 // writeTestSet writes a full set with the given payload into dir and returns
-// the part paths.
-func writeTestSet(t testing.TB, dir string, ks *KeySet, master, payload []byte, splitSize int64) ([]string, *WriteResult) {
+// the part paths and its trailer.
+func writeTestSet(t testing.TB, dir string, ks *KeySet, master, payload []byte, splitSize int64) ([]string, Trailer) {
 	t.Helper()
 	h, err := NewHeader(manifest.SetTypeFull, "ABC123", "ABC123", "Documents", "2026-09-26", *ks)
 	if err != nil {
@@ -57,7 +59,7 @@ func writeTestSet(t testing.TB, dir string, ks *KeySet, master, payload []byte, 
 		return filepath.Join(dir, fmt.Sprintf("part-%03d.enc", seq))
 	}, splitSize)
 	mf := testManifest(t, h, len(payload))
-	res, err := Write(sw, h, master, splitSize, bytes.NewReader(payload), func(w io.Writer) error {
+	trailer, err := Write(sw, h, master, splitSize, bytes.NewReader(payload), func(w io.Writer) error {
 		_, err := w.Write(mf)
 		return err
 	})
@@ -67,10 +69,10 @@ func writeTestSet(t testing.TB, dir string, ks *KeySet, master, payload []byte, 
 	if err := sw.Close(); err != nil {
 		t.Fatalf("close split writer: %v", err)
 	}
-	if res.Trailer.PartCount != len(sw.Paths()) {
-		t.Fatalf("trailer part count %d, split writer wrote %d parts", res.Trailer.PartCount, len(sw.Paths()))
+	if trailer.PartCount != len(sw.Paths()) {
+		t.Fatalf("trailer part count %d, split writer wrote %d parts", trailer.PartCount, len(sw.Paths()))
 	}
-	return sw.Paths(), res
+	return sw.Paths(), trailer
 }
 
 func TestWriteOpenRoundTripAcrossParts(t *testing.T) {
@@ -78,7 +80,7 @@ func TestWriteOpenRoundTripAcrossParts(t *testing.T) {
 
 	ks, master := newPasswordKeySet(t, "correct horse")
 	payload := bytes.Repeat([]byte("restoresafe"), 300_000) // ~3.3 MB
-	paths, res := writeTestSet(t, t.TempDir(), ks, master, payload, 1024*1024)
+	paths, _ := writeTestSet(t, t.TempDir(), ks, master, payload, 1024*1024)
 	if len(paths) < 3 {
 		t.Fatalf("expected several parts, got %d", len(paths))
 	}
@@ -101,7 +103,7 @@ func TestWriteOpenRoundTripAcrossParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadManifest: %v", err)
 	}
-	if sum != res.ManifestSHA256 || len(m.Entries) != 1 {
+	if want := sha256.Sum256(testManifest(t, set.Header, len(payload))); sum != hex.EncodeToString(want[:]) || len(m.Entries) != 1 {
 		t.Fatalf("unexpected manifest: sum=%s entries=%d", sum, len(m.Entries))
 	}
 	var out bytes.Buffer
@@ -125,7 +127,7 @@ func TestOpenHandlesTrailerSpanningTwoParts(t *testing.T) {
 		os.Remove(p)
 	}
 	const split = 4096
-	overheadWithoutPayload := probe.TotalSize - 1
+	overheadWithoutPayload := probe.ManifestOffset + probe.ManifestLength + TrailerLen - 1
 	payloadLen := int(2*split + 10 - overheadWithoutPayload)
 
 	paths, _ := writeTestSet(t, dir, ks, master, bytes.Repeat([]byte{7}, payloadLen), split)

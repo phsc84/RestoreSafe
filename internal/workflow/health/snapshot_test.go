@@ -293,7 +293,7 @@ func TestSnapshotListsTheLogOfAFailedRun(t *testing.T) {
 
 	s := snapshotOf(t, sc)
 	l := s.LogOf("FAIL01")
-	if l == nil || l.Path != path || l.Date != "2026-09-30" {
+	if l == nil || l.Path != path {
 		t.Fatalf("log of the failed run: %+v (logs %+v)", l, s.Logs)
 	}
 	if b := s.Facts["FAIL01"].Backup; b == nil || b.Result != logging.ResultFailed {

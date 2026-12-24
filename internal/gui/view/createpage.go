@@ -168,9 +168,9 @@ func typeOf(diff bool) string {
 
 func badgeOf(e naming.BackupEntry) Badge {
 	if e.IsDiff() {
-		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, e.DiffNumber), Name: fmt.Sprintf(badgeDiffName, e.DiffNumber)}
+		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, e.DiffNumber)}
 	}
-	return Badge{Kind: BadgeFull, Text: badgeFull, Name: badgeFullName}
+	return Badge{Kind: BadgeFull, Text: badgeFull}
 }
 
 func storageOf(s *health.Snapshot) StorageCard {

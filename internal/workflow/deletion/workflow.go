@@ -87,7 +87,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 			log.Fact(done)
 			return job.Cancelled("Deletion")
 		}
-		u.Progress(interact.Progress{Step: "Deleting", Item: s.Entry.DirectoryName, Set: s.Entry, Phase: interact.PhaseDeleting, Index: i + 1, Count: len(sets), Done: done.Bytes, Total: total})
+		u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.Entry, Phase: interact.PhaseDeleting, Index: i + 1, Count: len(sets), Done: done.Bytes, Total: total})
 		if testHookBeforeSet != nil {
 			testHookBeforeSet(i)
 		}

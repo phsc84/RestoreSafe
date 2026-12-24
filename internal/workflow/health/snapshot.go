@@ -208,7 +208,6 @@ func hasStatus(problems []Problem, status interact.Status) bool {
 // run append to it.
 type RunLog struct {
 	RunID naming.BackupID
-	Date  string
 	Path  string
 	// Modified is when the log was last written.
 	Modified time.Time
@@ -233,12 +232,12 @@ func (s *Snapshot) readFacts() {
 		return
 	}
 	for _, e := range entries {
-		date, runID, ok := naming.ParseLogFileName(e.Name())
+		_, runID, ok := naming.ParseLogFileName(e.Name())
 		if !ok || e.IsDir() {
 			continue
 		}
 		path := filepath.Join(s.BackupDir, e.Name())
-		l := RunLog{RunID: runID, Date: date, Path: path}
+		l := RunLog{RunID: runID, Path: path}
 		if fi, err := e.Info(); err == nil {
 			l.Modified = fi.ModTime()
 		}

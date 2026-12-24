@@ -44,7 +44,6 @@ type credentialDialog struct {
 	v        view.CredentialDialog
 	st       *stack
 	edits    []win32.HWND
-	fields   []view.Field
 	values   [][]byte
 	code     win32.HWND
 	codeFont windows.Handle
@@ -103,7 +102,7 @@ func (a *app) showCredentialDialog(v view.CredentialDialog) (res credentialAnswe
 	if err != nil {
 		return credentialAnswer{}, false
 	}
-	d := &credentialDialog{win: win, v: v, fields: v.Fields, open: true}
+	d := &credentialDialog{win: win, v: v, open: true}
 	a.credential = d
 	win.onCommand = d.command
 	win.onEditChange = d.fieldChanged

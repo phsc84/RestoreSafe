@@ -89,7 +89,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 			log.Info("Backup cancelled by user before start")
 			return nil
 		}
-		job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
+		job.ReportPhase(u, interact.PhaseUnlocking)
 		keySet, master, err = obtainKeys(u, cfg, backupDir, keys, log)
 		if err == nil {
 			break
@@ -321,7 +321,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 	if verifyFailed {
 		o.log.Warn("No old backups were deleted, because the verification of the new backup failed.")
 	} else {
-		job.ReportPhase(u, interact.PhaseCleaningUp, "Cleaning up")
+		job.ReportPhase(u, interact.PhaseCleaningUp)
 		if err := applyRetentionPolicy(o.backupDir, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log); err != nil {
 			o.log.Warn("  Old backups weren't cleaned up: %v", err)
 			warningCount++

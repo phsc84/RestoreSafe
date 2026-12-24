@@ -122,7 +122,7 @@ func TestTrackProgressReportsStartAndFinalValue(t *testing.T) {
 	t.Parallel()
 	var done atomic.Int64
 	rec := &progressRecorder{}
-	stop := TrackProgress(rec, interact.Progress{Step: "Backing up", Item: "Docs", Total: 100}, &done)
+	stop := TrackProgress(rec, interact.Progress{Item: "Docs", Total: 100}, &done)
 	done.Store(100)
 	stop()
 
@@ -132,7 +132,7 @@ func TestTrackProgressReportsStartAndFinalValue(t *testing.T) {
 		t.Fatalf("expected at least a start and a final report, got %+v", rec.reports)
 	}
 	first, last := rec.reports[0], rec.reports[len(rec.reports)-1]
-	if first.Done != 0 || last.Done != 100 || last.Total != 100 || last.Step != "Backing up" || last.Item != "Docs" {
+	if first.Done != 0 || last.Done != 100 || last.Total != 100 || last.Item != "Docs" {
 		t.Fatalf("unexpected reports: first %+v, last %+v", first, last)
 	}
 }
@@ -146,11 +146,11 @@ func TestTrackProgressWithoutReporterDoesNothing(t *testing.T) {
 func TestStampAndReportPhase(t *testing.T) {
 	t.Parallel()
 	rec := &progressRecorder{}
-	ReportPhase(rec, interact.PhaseUnlocking, "Unlocking keys")
-	Stamp(rec, interact.PhaseRestoring, 2, 3, nil).Progress(interact.Progress{Step: "Restoring", Item: "Docs", Done: 5, Total: 10})
+	ReportPhase(rec, interact.PhaseUnlocking)
+	Stamp(rec, interact.PhaseRestoring, 2, 3, nil).Progress(interact.Progress{Item: "Docs", Done: 5, Total: 10})
 	want := []interact.Progress{
-		{Phase: interact.PhaseUnlocking, Step: "Unlocking keys"},
-		{Phase: interact.PhaseRestoring, Index: 2, Count: 3, Step: "Restoring", Item: "Docs", Done: 5, Total: 10},
+		{Phase: interact.PhaseUnlocking},
+		{Phase: interact.PhaseRestoring, Index: 2, Count: 3, Item: "Docs", Done: 5, Total: 10},
 	}
 	if len(rec.reports) != 2 || rec.reports[0] != want[0] || rec.reports[1] != want[1] {
 		t.Fatalf("got %+v, want %+v", rec.reports, want)
@@ -158,7 +158,7 @@ func TestStampAndReportPhase(t *testing.T) {
 	if Stamp(nil, interact.PhaseRestoring, 1, 1, nil) != nil {
 		t.Fatal("a nil reporter must stay nil, so TrackProgress reports nothing")
 	}
-	ReportPhase(nil, interact.PhaseUnlocking, "Unlocking keys") // must not panic
+	ReportPhase(nil, interact.PhaseUnlocking) // must not panic
 }
 
 // TestStampAddsTheWholePhase: with the sizes of the items, a report

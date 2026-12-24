@@ -252,18 +252,17 @@ func runnableSourceCount(sources []plan.Source) int {
 // plan describes the plan for the user: what happens to each source
 // directory, the space, the keys, and what retention removes afterwards. It
 // uses the values the details report was built from.
-func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details interact.Report) interact.BackupPlan {
+func (p proposal) plan(removes []catalog.SetInfo, details interact.Report) interact.BackupPlan {
 	bp := interact.BackupPlan{
-		BackupDir:     p.backupDir,
-		NeededBytes:   p.est.likely,
-		AllBytes:      p.est.full,
-		FreeBytes:     -1,
-		Keys:          keyPlanFor(p.cfg, p.keys),
-		VerifyAfter:   p.cfg.VerifyAfterBackup,
-		Removes:       removes,
-		FullRequested: fullRequested,
-		Issues:        details.Issues,
-		Details:       details,
+		BackupDir:   p.backupDir,
+		NeededBytes: p.est.likely,
+		AllBytes:    p.est.full,
+		FreeBytes:   -1,
+		Keys:        keyPlanFor(p.cfg, p.keys),
+		VerifyAfter: p.cfg.VerifyAfterBackup,
+		Removes:     removes,
+		Issues:      details.Issues,
+		Details:     details,
 	}
 	if free, err := fsx.QueryFreeSpaceBytes(p.backupDir); err == nil {
 		bp.FreeBytes = int64(free)
@@ -277,7 +276,6 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 			if folder.IsDiff() {
 				fp.Differential = true
 				fp.DiffNumber = folder.DiffNumber
-				fp.Base = folder.Base.Entry
 				fp.BaseCreated = folder.Base.Created()
 			}
 			size := p.est.folders[src.BackupName]
@@ -294,7 +292,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 func keyPlanFor(cfg *config.Config, keys plan.Keys) interact.KeyPlan {
 	if ks := keys.Existing; ks != nil {
 		mode := ks.AuthMode
-		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
+		kp := interact.KeyPlan{Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
 		// New keys would be stronger only with settings that are.
 		if len(cfg.Argon2.Findings()) == 0 {
 			kp.WeakMemory = uint64(ks.WeakMemory()) << 10

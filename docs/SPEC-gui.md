@@ -117,7 +117,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Text, secondary | `#5A6572` | Captions, hints |
 | Lines | `#D8DCE2` | Card borders, dividers |
 
-The accent is this fixed value, not the user's Windows accent color, whose contrast with white text isn't guaranteed. Semantic colors are fixed. Color is never the only carrier of meaning: every status has an icon and a text label (as the report view does today).
+The accent is this fixed value, not the user's Windows accent color, whose contrast with white text isn't guaranteed. Semantic colors are fixed. Color is never the only carrier of meaning: every status has a text label and, outside the lists, an icon.
 
 | Element | Size at 96 dpi |
 |---|---|

@@ -25,11 +25,10 @@ type FilterOption struct {
 	Folder string
 }
 
-// Status is a status cell: text with a meaning and an icon.
+// Status is a status cell: text with a meaning.
 type Status struct {
-	Text  string
-	Tone  Tone
-	Glyph Glyph
+	Text string
+	Tone Tone
 }
 
 // InfoLine is a line above the list: a problem, an information or the
@@ -39,9 +38,6 @@ type InfoLine struct {
 	Tone   Tone
 	Glyph  Glyph
 	Button *Button
-	// Path is set when Text is one line that starts with a path: it is
-	// shortened in the middle rather than wrapped.
-	Path bool
 }
 
 // BackupRow is one backup set in the list (GUI spec BK-2).
@@ -73,8 +69,6 @@ type BackupRow struct {
 type RunGroup struct {
 	RunID  naming.BackupID
 	Header string
-	Tone   Tone
-	Glyph  Glyph
 	// Expanded is set for the newest run.
 	Expanded bool
 	Rows     []BackupRow
@@ -263,7 +257,7 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 		if len(g.Rows) == 0 {
 			continue
 		}
-		g.Header, g.Tone, g.Glyph = runHeader(g.When, len(run.Entries), bytes, s.Facts[run.RunID], newKeys)
+		g.Header = runHeader(g.When, len(run.Entries), bytes, s.Facts[run.RunID], newKeys)
 		all = append(all, groupAt{run.Created, g})
 	}
 
@@ -289,11 +283,11 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 			switch {
 			case deleted != nil:
 				g.Placeholder, g.Deleted = runDeletedSets, true
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now)), ToneSecondary, GlyphNone
+				g.Header = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now))
 			case b.Result == logging.ResultFailed:
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runFailed, capitalize(g.When)), ToneError, GlyphError
+				g.Header = fmt.Sprintf(runFailed, capitalize(g.When))
 			default:
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runCancelled, capitalize(g.When)), ToneSecondary, GlyphNone
+				g.Header = fmt.Sprintf(runCancelled, capitalize(g.When))
 			}
 			all = append(all, groupAt{at, g})
 		}
@@ -307,7 +301,7 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 		}
 		g := byDay[info.Entry.Date]
 		if g == nil {
-			g = &RunGroup{Header: fmt.Sprintf(runIncomplete, info.Entry.Date), Tone: ToneError, Glyph: GlyphError}
+			g = &RunGroup{Header: fmt.Sprintf(runIncomplete, info.Entry.Date)}
 			byDay[info.Entry.Date] = g
 		}
 		g.Rows = append(g.Rows, rowOf(s, info, r, now))
@@ -340,26 +334,22 @@ func keySetsByRun(s *health.Snapshot) map[naming.BackupID]time.Time {
 }
 
 // runHeader words a run: "Today, 09:12 · 3 folders · 3.4 GB · 1 warning".
-func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, newKeys bool) (string, Tone, Glyph) {
+func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, newKeys bool) string {
 	parts := []string{capitalize(when), plural(folders, folderOne, folderMany), Size(bytes)}
-	tone, glyph := ToneNeutral, GlyphNone
 	if b := facts.Backup; b != nil {
 		switch {
 		case b.Result == logging.ResultCancelled:
 			parts = append(parts, runPartCancelled)
-			tone, glyph = ToneWarning, GlyphWarning
 		case b.Result == logging.ResultFailed:
 			parts = append(parts, runPartFailed)
-			tone, glyph = ToneError, GlyphError
 		case b.Warnings > 0:
 			parts = append(parts, plural(b.Warnings, warningOne, warningMany))
-			tone, glyph = ToneWarning, GlyphWarning
 		}
 	}
 	if newKeys {
 		parts = append(parts, runPartNewKeys)
 	}
-	return strings.Join(parts, " · "), tone, glyph
+	return strings.Join(parts, " · ")
 }
 
 // rowOf words one backup set (GUI spec BK-2).
@@ -375,7 +365,7 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 		Size:       Size(info.SizeBytes),
 		Chain:      string(e.ChainID),
 		Usable:     true,
-		Status:     Status{Text: statusComplete, Tone: ToneSuccess, Glyph: GlyphCheck},
+		Status:     Status{Text: statusComplete, Tone: ToneSuccess},
 	}
 	for _, f := range s.Folders {
 		if f.BackupName == e.DirectoryName {
@@ -399,19 +389,19 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 	verified, hasVerify := s.Verified[set]
 	switch {
 	case !info.Complete():
-		row.Status = Status{Text: statusIncomplete, Tone: ToneError, Glyph: GlyphError}
+		row.Status = Status{Text: statusIncomplete, Tone: ToneError}
 		row.Usable, row.Reason = false, reasonIncomplete
 	case !baseFound:
-		row.Status = Status{Text: statusBaseMissing, Tone: ToneError, Glyph: GlyphError}
+		row.Status = Status{Text: statusBaseMissing, Tone: ToneError}
 		row.Usable, row.Reason = false, reasonBaseMissing
 	case hasVerify && verified.Result == logging.ResultFailed:
-		row.Status = Status{Text: statusDamaged, Tone: ToneError, Glyph: GlyphError}
+		row.Status = Status{Text: statusDamaged, Tone: ToneError}
 	case s.SetFacts[set].Unread() == 1:
-		row.Status = Status{Text: statusSkippedOne, Tone: ToneWarning, Glyph: GlyphWarning}
+		row.Status = Status{Text: statusSkippedOne, Tone: ToneWarning}
 	case s.SetFacts[set].Unread() > 1:
-		row.Status = Status{Text: fmt.Sprintf(statusSkipped, Count(s.SetFacts[set].Unread())), Tone: ToneWarning, Glyph: GlyphWarning}
+		row.Status = Status{Text: fmt.Sprintf(statusSkipped, Count(s.SetFacts[set].Unread())), Tone: ToneWarning}
 	case hasVerify:
-		row.Status = Status{Text: fmt.Sprintf(statusVerified, When(verified.Time, now)), Tone: ToneSuccess, Glyph: GlyphCheck}
+		row.Status = Status{Text: fmt.Sprintf(statusVerified, When(verified.Time, now)), Tone: ToneSuccess}
 	}
 	if st, ok := verifying(r, e); ok {
 		row.Status = st

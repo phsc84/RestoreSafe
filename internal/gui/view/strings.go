@@ -124,8 +124,6 @@ const (
 	folderMany       = "%d folders"
 	badgeFull        = "FULL"
 	badgeDiff        = "DIFF %d"
-	badgeFullName    = "Full backup"
-	badgeDiffName    = "Differential %d"
 	typeDiff         = "DIFF"
 	typeFull         = "FULL"
 )

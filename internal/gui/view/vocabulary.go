@@ -81,6 +81,4 @@ const (
 type Badge struct {
 	Kind BadgeKind
 	Text string
-	// Name is what screen readers announce.
-	Name string
 }

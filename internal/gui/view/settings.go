@@ -24,7 +24,6 @@ type FolderSetting struct {
 	Name, Path string
 	Status     string
 	Tone       Tone
-	Glyph      Glyph
 }
 
 // SettingsCard is a card of settings.
@@ -192,15 +191,15 @@ func folderSettings(cfg *config.Config, s *health.Snapshot) []FolderSetting {
 	}
 	var out []FolderSetting
 	for _, f := range s.Folders {
-		row := FolderSetting{Name: f.BackupName, Path: Path(f.Resolved), Status: folderFound, Tone: ToneSuccess, Glyph: GlyphCheck}
+		row := FolderSetting{Name: f.BackupName, Path: Path(f.Resolved), Status: folderFound, Tone: ToneSuccess}
 		switch {
 		case f.Err != nil:
-			row.Status, row.Tone, row.Glyph = folderUnreadable, ToneError, GlyphError
+			row.Status, row.Tone = folderUnreadable, ToneError
 			if p := folderProblem(s, f.BackupName); p != nil && p.Code == interact.CodeSourceMissing {
 				row.Status = folderNotFound
 			}
 		case f.Skip:
-			row.Status, row.Tone, row.Glyph = folderDuplicate, ToneSecondary, GlyphNone
+			row.Status, row.Tone = folderDuplicate, ToneSecondary
 		}
 		out = append(out, row)
 	}

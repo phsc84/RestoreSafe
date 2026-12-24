@@ -51,7 +51,7 @@ func TestChoosePlanShowsEveryPlanBeforeItStarts(t *testing.T) {
 				t.Fatalf("new keys = %v, want %v", got, tc.newKeys)
 			}
 			last := ui.BackupPlans[len(ui.BackupPlans)-1]
-			if last.Folders[0].Differential != tc.diff || last.Keys.New != tc.newKeys || last.FullRequested != !tc.diff {
+			if last.Folders[0].Differential != tc.diff || last.Keys.New != tc.newKeys {
 				t.Fatalf("the last plan shown is not the plan returned: %+v", last)
 			}
 		})
@@ -76,13 +76,13 @@ func TestBackupPlanDescribesTheRun(t *testing.T) {
 
 	auto, forced := ui.BackupPlans[0], ui.BackupPlans[1]
 	folder := auto.Folders[0]
-	if folder.Name != "Docs" || !folder.Differential || folder.DiffNumber != 1 || folder.Base != full || folder.Reason == "" {
+	if folder.Name != "Docs" || !folder.Differential || folder.DiffNumber != 1 || !folder.BaseCreated.Equal(infos[0].Created()) || folder.Reason == "" {
 		t.Fatalf("unexpected folder plan: %+v", folder)
 	}
 	if folder.AllBytes != auto.AllBytes || auto.NeededBytes > auto.AllBytes || auto.FreeBytes <= 0 {
 		t.Fatalf("unexpected sizes: %+v", auto)
 	}
-	if auto.Keys.New || auto.Keys.Summary == "" || !auto.Keys.Password || auto.Keys.YubiKey {
+	if auto.Keys.New || !auto.Keys.Password || auto.Keys.YubiKey {
 		t.Fatalf("unexpected key plan: %+v", auto.Keys)
 	}
 	if !auto.VerifyAfter || len(auto.Removes) != 0 || auto.HasErrors() || auto.Details.Title != "Backup preflight" {

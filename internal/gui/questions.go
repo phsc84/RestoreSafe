@@ -76,7 +76,7 @@ func (q questions) LockWait(text string, answer func()) {
 // ConfirmStart waits for Start in the Verify window (figure 7.3); for a
 // restore, the Restore backup window answers it itself, as its Start was the
 // confirmation.
-func (q questions) ConfirmStart(action string, answer func(bool, error)) {
+func (q questions) ConfirmStart(answer func(bool, error)) {
 	if r := q.a.machine.Current(); r != nil && r.Op == flow.OpVerify {
 		if q.a.verify == nil {
 			answer(false, nil)

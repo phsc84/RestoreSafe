@@ -37,7 +37,7 @@ var (
 // zero the returned master key.
 func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
 	if keys.Existing != nil {
-		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{Action: "backup"}, log)
+		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{}, log)
 		if err != nil {
 			return nil, nil, err
 		}

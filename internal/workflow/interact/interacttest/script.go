@@ -93,10 +93,10 @@ func (s *Script) NewPassword(q interact.NewPasswordQuestion) ([]byte, error) {
 	return interact.CheckNewPassword(pw, confirm)
 }
 
-// ConfirmStart answers with the next start.
-func (s *Script) ConfirmStart(action string) (bool, error) {
-	s.Questions = append(s.Questions, action)
-	start, err := next(&s.Starts, "ConfirmStart("+action+")")
+// ConfirmStart answers with the next start; its question is "start".
+func (s *Script) ConfirmStart() (bool, error) {
+	s.Questions = append(s.Questions, "start")
+	start, err := next(&s.Starts, "ConfirmStart")
 	return start == interact.BackupAsPlanned, err
 }
 

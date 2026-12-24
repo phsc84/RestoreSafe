@@ -48,9 +48,6 @@ func (a Attempt) Retry() bool { return a.N > 1 }
 // SecretQuestion asks for the secret that unlocks a key set.
 type SecretQuestion struct {
 	Kind SecretKind
-	// Action is the operation that needs the keys: "backup", "restore" or
-	// "verification".
-	Action string
 	// Keys is set when the operation unlocked another key set before.
 	Keys *OtherKeys
 	Attempt
@@ -59,8 +56,7 @@ type SecretQuestion struct {
 // UnlockChoice asks whether to unlock with the regular credentials of Mode
 // or with the recovery code.
 type UnlockChoice struct {
-	Mode   config.AuthMode
-	Action string
+	Mode config.AuthMode
 	// Keys is set when the operation unlocked another key set before.
 	Keys *OtherKeys
 }

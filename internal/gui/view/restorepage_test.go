@@ -136,7 +136,7 @@ func TestRestorePageListAFailedRunByItsLog(t *testing.T) {
 	}
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
 	p := RestorePageOf(&s, sc.Config, nil, AllFolders, sc.Now)
-	if len(p.Groups) != 2 || p.Groups[0].RunID != "FAIL01" || !strings.HasSuffix(p.Groups[0].Header, "Backup failed") || p.Groups[0].Tone != ToneError {
+	if len(p.Groups) != 2 || p.Groups[0].RunID != "FAIL01" || !strings.HasSuffix(p.Groups[0].Header, "Backup failed") {
 		t.Fatalf("the failed run comes first: %+v", p.Groups)
 	}
 	bar := SelectionOf(p, "FAIL01", "")

@@ -44,7 +44,6 @@ const (
 // backup. It shows the progress card while the operation runs (6.2), then
 // its result (6.3).
 type runCard struct {
-	a     *app
 	theme *widget.Theme
 	card  *card
 	mode  runMode
@@ -350,7 +349,7 @@ func buttonWidth(t *widget.Theme, h win32.HWND) int32 {
 // newRunCardWith creates a run card that draws with theme, for a dialog
 // with a theme of its own.
 func newRunCardWith(a *app, theme *widget.Theme, parent win32.HWND) (*runCard, error) {
-	r := &runCard{a: a, theme: theme, acts: actions{}, do: a.do}
+	r := &runCard{theme: theme, acts: actions{}, do: a.do}
 	c, err := newCard(theme, parent, 0, r.acts)
 	if err != nil {
 		return nil, err

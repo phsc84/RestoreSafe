@@ -58,7 +58,7 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		// A differential's own data is checked; its full backup was
 		// verified when it was written.
 		var done atomic.Int64
-		stop := job.TrackProgress(job.Stamp(rep, interact.PhaseVerifying, i+1, len(entries), sizes), interact.Progress{Step: "Verifying", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, nil)}, &done)
+		stop := job.TrackProgress(job.Stamp(rep, interact.PhaseVerifying, i+1, len(entries), sizes), interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, nil)}, &done)
 		m, err := restorepoint.VerifyOwnData(ctx, set, master, restorepoint.Output{Log: log, Done: &done})
 		stop()
 		parts := len(set.Paths)

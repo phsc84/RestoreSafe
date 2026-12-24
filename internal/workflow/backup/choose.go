@@ -68,7 +68,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		}
 		details.Issues = issues
 		removes := plan.RetentionPreview(cfg, infos, sources, folders, now)
-		u.ShowBackupPlan(p.plan(removes, mode != planAutomatic, details))
+		u.ShowBackupPlan(p.plan(removes, details))
 		if blockErr != nil && mode == planAutomatic {
 			return keys, folders, sizes, false, blockErr
 		}

@@ -72,7 +72,6 @@ type Result struct {
 	Parts []string
 	// Header is the header of the new set.
 	Header   *container.Header
-	Write    *container.WriteResult
 	Manifest manifest.Footer
 	Stats    archive.BuildStats
 }
@@ -159,7 +158,7 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 
 	tarDone := false
 	var tarErr error
-	res, writeErr := container.Write(out, h, p.Master, p.SplitSizeBytes, dataIn, func(w io.Writer) error {
+	trailer, writeErr := container.Write(out, h, p.Master, p.SplitSizeBytes, dataIn, func(w io.Writer) error {
 		tarErr = <-tarErrCh
 		tarDone = true
 		if tarErr != nil {
@@ -183,16 +182,16 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 		removeAll(tempParts)
 		return nil, err
 	}
-	if len(tempParts) != res.Trailer.PartCount {
+	if len(tempParts) != trailer.PartCount {
 		removeAll(tempParts)
-		return nil, fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.", len(tempParts), res.Trailer.PartCount)
+		return nil, fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.", len(tempParts), trailer.PartCount)
 	}
 
 	finalParts, err := FinalizeParts(tempParts)
 	if err != nil {
 		return nil, err
 	}
-	return &Result{Parts: finalParts, Header: h, Write: res, Manifest: mb.Footer(), Stats: stats}, nil
+	return &Result{Parts: finalParts, Header: h, Manifest: mb.Footer(), Stats: stats}, nil
 }
 
 // FinalizeParts renames temporary parts to their final names in ascending
