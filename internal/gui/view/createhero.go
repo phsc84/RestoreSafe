@@ -42,7 +42,7 @@ func ReloadErrorHero(err error) Hero {
 }
 
 func heroOf(s *health.Snapshot, cfg *config.Config, now time.Time) Hero {
-	backUp := Button{Text: buttonBackUp, Action: ActionBackUp, Enabled: !s.Check.BlocksBackup()}
+	backUp := Button{Text: buttonBackUp, Action: ActionBackUp, Enabled: !s.BlocksBackup}
 	if !backUp.Enabled {
 		backUp.Reason = reasonBlockedCheck
 	}

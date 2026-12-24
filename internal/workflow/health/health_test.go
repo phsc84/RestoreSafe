@@ -13,25 +13,18 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
-func TestCheckConfigFileHealthOKForExistingFile(t *testing.T) {
+func TestCheckConfigFileHealth(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(configPath, []byte("x"), 0o600); err != nil {
-		t.Fatalf("failed to write config file: %v", err)
-	}
-
+	configPath := filepath.Join(t.TempDir(), "config.yaml")
 	items := checkConfigFileHealth(filepath.ToSlash(configPath))
-	if len(items) != 1 || items[0].Severity != healthOK {
-		t.Fatalf("expected OK health item for existing config, got: %#v", items)
+	if len(items) != 1 || items[0].Severity != healthError || items[0].Code != interact.CodeConfigInvalid || !blocksBackup(items) {
+		t.Fatalf("a missing config.yaml is an error that blocks, got: %#v", items)
 	}
-}
-
-func TestCheckConfigFileHealthErrorForMissingFile(t *testing.T) {
-	t.Parallel()
-	items := checkConfigFileHealth("/nonexistent/config.yaml")
-	if len(items) != 1 || items[0].Severity != healthError {
-		t.Fatalf("expected ERROR health item for missing config, got: %#v", items)
+	if err := os.WriteFile(configPath, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if items := checkConfigFileHealth(filepath.ToSlash(configPath)); len(items) != 0 {
+		t.Fatalf("expected nothing for an existing config.yaml, got: %#v", items)
 	}
 }
 
@@ -39,72 +32,87 @@ func passwordConfig() *config.Config {
 	return &config.Config{AuthenticationMode: config.AuthModePassword}
 }
 
-func findItem(items []healthItem, severity healthSeverity, scope, contains string) bool {
+func hasItem(items []healthItem, severity healthSeverity, code interact.Code, contains string) bool {
 	for _, item := range items {
-		if item.Severity == severity && item.Scope == scope && strings.Contains(item.Detail, contains) {
+		if item.Severity == severity && item.Code == code && strings.Contains(item.Detail, contains) {
 			return true
 		}
 	}
 	return false
 }
 
-func TestInventoryItemsWarnsWhenNoBackups(t *testing.T) {
-	t.Parallel()
-	items := checkBackupInventoryHealth(passwordConfig(), t.TempDir())
-	if !findItem(items, healthWarn, healthScopeBackupInventory, "No backup sets found") {
-		t.Fatalf("expected WARN for empty backup inventory, got: %#v", items)
-	}
-	if !findItem(items, healthOK, healthScopeKeys, "next backup creates new keys") {
-		t.Fatalf("expected key status for empty inventory, got: %#v", items)
-	}
+// itemsOf returns the findings of the health check; there is no config.yaml
+// in exeDir, which is the first of them.
+func itemsOf(cfg *config.Config, exeDir string) []healthItem {
+	return inspect(cfg, exeDir, filepath.Join(exeDir, "config.yaml"), time.Now()).items
 }
 
-func TestInventoryItemsReportsCompleteSetAndKeys(t *testing.T) {
-	fx := testutil.NewBackupFixture(t, []byte("pw"))
-	items := checkBackupInventoryHealth(passwordConfig(), fx.BackupDir)
-	if !findItem(items, healthOK, healthScopeBackupInventory, "structurally complete") {
-		t.Fatalf("expected complete inventory, got: %#v", items)
-	}
-	if !findItem(items, healthOK, healthScopeKeys, "Current keys created") {
-		t.Fatalf("expected key summary, got: %#v", items)
-	}
+// itemsOfInventory returns the findings about the content of backupDir.
+func itemsOfInventory(cfg *config.Config, backupDir string) []healthItem {
+	return inventoryItems(cfg, scanInventory(backupDir), time.Now())
+}
 
+func TestInventoryItemsWarnOfNewKeysOnly(t *testing.T) {
+	if items := itemsOfInventory(passwordConfig(), t.TempDir()); len(items) != 0 {
+		t.Fatalf("expected nothing for an empty backup directory, got: %#v", items)
+	}
+	if items := itemsOfInventory(passwordConfig(), filepath.Join(t.TempDir(), "missing")); len(items) != 0 {
+		t.Fatalf("expected nothing for a backup directory that doesn't exist yet, got: %#v", items)
+	}
+	fx := testutil.NewBackupFixture(t, []byte("pw"))
+	if items := itemsOfInventory(passwordConfig(), fx.BackupDir); len(items) != 0 {
+		t.Fatalf("expected nothing for a complete set with fitting keys, got: %#v", items)
+	}
 	yubiCfg := &config.Config{AuthenticationMode: config.AuthModePasswordYubiKey}
-	if items := checkBackupInventoryHealth(yubiCfg, fx.BackupDir); !findItem(items, healthWarn, healthScopeKeys, "creates new keys") {
-		t.Fatalf("expected warning about new keys after mode change, got: %#v", items)
+	items := itemsOfInventory(yubiCfg, fx.BackupDir)
+	if len(items) != 1 || !hasItem(items, healthWarn, interact.CodeNewKeysNeeded, "Current keys created ") || !strings.Contains(items[0].Detail, "creates new keys") {
+		t.Fatalf("expected a warning about new keys after the mode changed, got: %#v", items)
 	}
 }
 
-func TestInventoryItemsReportsIncompleteAndOrphanSets(t *testing.T) {
-	fx := testutil.NewBackupFixture(t, []byte("pw"))
-	// A differential part whose full backup does not exist.
-	orphan := naming.BackupEntry{DirectoryName: "Other", ChainID: "ORP001", Date: "2026-03-14", DiffNumber: 1}
-	if err := os.WriteFile(naming.PartFileName(fx.BackupDir, orphan, 1), []byte("x"), 0o600); err != nil {
+// A backup directory whose content can't be read is an error, but only the
+// check of the directory itself blocks a backup.
+func TestInventoryItemsReportAnUnreadableDirectory(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	items := checkBackupInventoryHealth(passwordConfig(), fx.BackupDir)
-	if !findItem(items, healthError, healthScopeBackupSet, orphan.String()) {
-		t.Fatalf("expected error for broken set, got: %#v", items)
+	items := inventoryItems(passwordConfig(), inventory{err: os.ErrPermission}, time.Now())
+	if len(items) != 1 || items[0].Severity != healthError || items[0].Code != interact.CodeBackupDirUnreachable || blocksBackup(items) {
+		t.Fatalf("got: %#v", items)
 	}
-	if findItem(items, healthOK, healthScopeBackupInventory, "structurally complete") {
-		t.Fatalf("did not expect complete inventory message, got: %#v", items)
+	if items := checkBackupDirectoryHealth(file); !hasItem(items, healthError, interact.CodeBackupDirNotWritable, "is a file") || !blocksBackup(items) {
+		t.Fatalf("a file as the backup directory blocks, got: %#v", items)
 	}
 }
 
-func TestInventoryItemsWarnsAboutLegacyAndTempFiles(t *testing.T) {
+// The snapshot names 1.x backups, leftovers and a set whose files are broken.
+func TestSnapshotNamesWhatElseIsInTheBackupDirectory(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	for _, name := range []string{"[Docs]_2026-01-01_OLD001-001.enc", "[Docs]_ABC123_2026-03-14_FULL-001.enc.tmp"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
+	broken := naming.BackupEntry{DirectoryName: "Other", ChainID: "ORP001", Date: "2026-03-14"}
+	for _, name := range []string{"[Docs]_2026-01-01_OLD001-001.enc", "[Docs]_ABC123_2026-03-14_FULL-001.enc.tmp", filepath.Base(naming.PartFileName(dir, broken, 1))} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("not a RestoreSafe backup"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	items := checkBackupInventoryHealth(passwordConfig(), dir)
-	if !findItem(items, healthWarn, healthScopeBackupInventory, "RestoreSafe 1.x backups found") {
-		t.Fatalf("expected 1.x warning, got: %#v", items)
+	cfg := passwordConfig()
+	cfg.BackupDirectory = dir
+	s := TakeSnapshot(Params{Config: cfg, ExeDir: dir, ConfigPath: filepath.Join(dir, "config.yaml"), Now: time.Now()})
+	find := func(problems []Problem, code interact.Code, contains string) bool {
+		for _, p := range problems {
+			if p.Code == code && strings.Contains(p.Detail, contains) {
+				return true
+			}
+		}
+		return false
 	}
-	if !findItem(items, healthWarn, healthScopeBackupInventory, "interrupted backup") {
-		t.Fatalf("expected leftover warning, got: %#v", items)
+	if !find(s.Notes, interact.CodeLegacyBackups, "1.x backups found (1 file(s))") || !find(s.Notes, interact.CodeLeftoverTempFiles, "1 leftover file(s)") {
+		t.Errorf("notes: %+v", s.Notes)
+	}
+	if !find(s.Problems, interact.CodeSetIncomplete, broken.String()) {
+		t.Errorf("problems: %+v", s.Problems)
 	}
 }
 
@@ -116,12 +124,12 @@ func TestCheckArgon2HealthWarnsOfSettingsForNewKeys(t *testing.T) {
 		t.Fatalf("expected a setting out of range and one not advised, got %#v", items)
 	}
 	for _, item := range items {
-		if item.Severity != healthWarn || item.Scope != healthScopeArgon2 || !strings.Contains(item.Detail, "argon2.") {
+		if item.Severity != healthWarn || !strings.Contains(item.Detail, "argon2.") {
 			t.Errorf("unexpected item %#v", item)
 		}
 	}
 	// Restores and backups with the current keys go on.
-	if r := buildResult(items); r.BlocksBackup() || r.BlocksRestoreOrVerify() {
+	if blocksBackup(items) {
 		t.Error("an argon2 setting must not block anything by itself")
 	}
 }
@@ -134,107 +142,26 @@ func TestCheckArgon2HealthSilentWithTheDefaults(t *testing.T) {
 	}
 }
 
-func TestInspectReportsAHealthyConfigWithoutBlocking(t *testing.T) {
+func TestInspectFindsNothingInAHealthyConfig(t *testing.T) {
 	exeDir := t.TempDir()
 	source := filepath.Join(exeDir, "Documents")
 	backup := filepath.Join(exeDir, "Backups")
-	if err := os.MkdirAll(source, 0o750); err != nil {
-		t.Fatalf("failed to create source: %v", err)
-	}
-	if err := os.MkdirAll(backup, 0o750); err != nil {
-		t.Fatalf("failed to create backup dir: %v", err)
-	}
-	configPath := filepath.Join(exeDir, "config.yaml")
-	if err := os.WriteFile(configPath, []byte("x"), 0o600); err != nil {
-		t.Fatalf("failed to write config: %v", err)
-	}
-
-	cfg := &config.Config{
-		SourceDirectories: []string{source},
-		BackupDirectory:   backup,
-		SplitSizeMB:       64,
-		LogLevel:          "info",
-	}
-
-	result := check(cfg, exeDir, configPath)
-	// A healthy config with YubiKey disabled should not block any operation.
-	if result.BlocksBackup() {
-		t.Fatalf("did not expect a healthy config to block backup, items: %#v", result.items)
-	}
-	if result.BlocksRestoreOrVerify() {
-		t.Fatalf("did not expect a healthy config to block restore/verify, items: %#v", result.items)
-	}
-}
-
-func TestBuildResultRecordsOnlyErrorScopes(t *testing.T) {
-	t.Parallel()
-
-	items := []healthItem{
-		{Severity: healthOK, Scope: healthScopeConfig},
-		{Severity: healthWarn, Scope: healthScopeSourceDirectory},
-		{Severity: healthError, Scope: healthScopeBackupDirectory},
-	}
-
-	result := buildResult(items)
-	if !result.errorScopes[healthScopeBackupDirectory] {
-		t.Fatal("expected backup directory error scope to be recorded")
-	}
-	if result.errorScopes[healthScopeConfig] {
-		t.Fatal("did not expect OK scope to be recorded as error")
-	}
-	if result.errorScopes[healthScopeSourceDirectory] {
-		t.Fatal("did not expect WARN scope to be recorded as error")
-	}
-}
-
-func TestBlocksBackup(t *testing.T) {
-	t.Parallel()
-
-	blockingScopes := []string{
-		healthScopeConfig,
-		healthScopeSourceDirectory,
-		healthScopeBackupDirectory,
-		healthScopeYubiKey,
-		healthScopeYubiKeys,
-	}
-	for _, scope := range blockingScopes {
-		result := Result{errorScopes: map[string]bool{scope: true}}
-		if !result.BlocksBackup() {
-			t.Fatalf("expected error in scope %q to block backup", scope)
+	for _, dir := range []string{source, backup} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
 		}
 	}
-
-	if (Result{}).BlocksBackup() {
-		t.Fatal("expected no error scopes to allow backup")
+	if err := os.WriteFile(filepath.Join(exeDir, "config.yaml"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	// Backup inventory errors do not block a backup.
-	nonBlocking := Result{errorScopes: map[string]bool{healthScopeBackupInventory: true}}
-	if nonBlocking.BlocksBackup() {
-		t.Fatal("did not expect backup inventory error to block backup")
-	}
-}
-
-func TestBlocksRestoreOrVerify(t *testing.T) {
-	t.Parallel()
-
-	blockingScopes := []string{
-		healthScopeConfig,
-		healthScopeBackupDirectory,
-		healthScopeYubiKey,
-	}
-	for _, scope := range blockingScopes {
-		result := Result{errorScopes: map[string]bool{scope: true}}
-		if !result.BlocksRestoreOrVerify() {
-			t.Fatalf("expected error in scope %q to block restore/verify", scope)
-		}
+	cfg := &config.Config{SourceDirectories: []string{source}, BackupDirectory: backup, SplitSizeMB: 64, LogLevel: "info"}
+	if items := itemsOf(cfg, exeDir); len(items) != 0 {
+		t.Fatalf("expected no findings, got: %#v", items)
 	}
 
-	if (Result{}).BlocksRestoreOrVerify() {
-		t.Fatal("expected no error scopes to allow restore/verify")
-	}
-	// Source directory errors are irrelevant to restore/verify.
-	if (Result{errorScopes: map[string]bool{healthScopeSourceDirectory: true}}).BlocksRestoreOrVerify() {
-		t.Fatal("did not expect source directory error to block restore/verify")
+	cfg.SourceDirectories = append(cfg.SourceDirectories, filepath.Join(exeDir, "Missing"))
+	if items := itemsOf(cfg, exeDir); len(items) != 1 || items[0].Code != interact.CodeSourceMissing || !blocksBackup(items) {
+		t.Fatalf("a missing source blocks a backup, got: %#v", items)
 	}
 }
 
@@ -259,17 +186,12 @@ func TestInspectWarnsOnTrueIdenticalDuplicateSource(t *testing.T) {
 		LogLevel:          "info",
 	}
 
-	items := collectStartupHealthItemsWithConfigPath(cfg, exeDir, filepath.Join(exeDir, "config.yaml"))
-	hasDuplicateWarn := false
-	for _, item := range items {
-		if item.Scope == "Source directory(s)" && item.Severity == healthWarn && strings.Contains(strings.ToLower(item.Detail), "the same folder as") {
-			hasDuplicateWarn = true
-			break
-		}
+	items := itemsOf(cfg, exeDir)
+	if !hasItem(items, healthWarn, interact.CodeSourceDuplicate, "the same folder as") {
+		t.Fatalf("expected a warning about the identical duplicate, got: %#v", items)
 	}
-
-	if !hasDuplicateWarn {
-		t.Fatalf("expected source-directory warning for true identical duplicate, got items: %#v", items)
+	if blocksBackup(items[1:]) { // items[0]: there is no config.yaml
+		t.Fatalf("a duplicate must not block a backup: %#v", items)
 	}
 }
 
@@ -310,40 +232,7 @@ func TestInspectNoAliasCollisionForEncodedSpecialCharacters(t *testing.T) {
 		LogLevel:          "info",
 	}
 
-	items := collectStartupHealthItemsWithConfigPath(cfg, exeDir, filepath.Join(exeDir, "config.yaml"))
-	hasCollisionError := false
-	hasSourceDirectoryError := false
-	for _, item := range items {
-		if item.Scope == "Source directory" && item.Severity == healthError && strings.Contains(strings.ToLower(item.Detail), "would both be backed up as") {
-			hasCollisionError = true
-		}
-		if item.Scope == "Source directory" && item.Severity == healthError {
-			hasSourceDirectoryError = true
-		}
+	for _, item := range itemsOf(cfg, exeDir)[1:] { // [0]: there is no config.yaml
+		t.Errorf("five folders with different aliases are fine, got: %#v", item)
 	}
-
-	if hasCollisionError {
-		t.Fatalf("did not expect alias-collision error, got items: %#v", items)
-	}
-	if hasSourceDirectoryError {
-		t.Fatalf("did not expect source-directory errors for encoded special-character variants, got items: %#v", items)
-	}
-}
-
-// check is the result of the startup health check, as TakeSnapshot builds
-// it; BlocksBackup and
-// BlocksRestoreOrVerify decide what its findings block.
-func check(cfg *config.Config, exeDir, configPath string) Result {
-	return buildResult(inspect(cfg, exeDir, configPath, time.Now()).items)
-}
-
-// collectStartupHealthItemsWithConfigPath returns the findings of the startup
-// health check.
-func collectStartupHealthItemsWithConfigPath(cfg *config.Config, exeDir, configPath string) []healthItem {
-	return inspect(cfg, exeDir, configPath, time.Now()).items
-}
-
-// checkBackupInventoryHealth returns the findings about the backup directory.
-func checkBackupInventoryHealth(cfg *config.Config, backupDir string) []healthItem {
-	return inventoryItems(cfg, scanInventory(backupDir), time.Now())
 }

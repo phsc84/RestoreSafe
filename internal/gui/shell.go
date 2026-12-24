@@ -148,7 +148,7 @@ func (a *app) restyleShell() {
 func (a *app) do(action view.Action) {
 	switch action {
 	case view.ActionBackUp:
-		if a.snapshot != nil && !a.snapshot.Check.BlocksBackup() {
+		if a.snapshot != nil && !a.snapshot.BlocksBackup {
 			a.backUp()
 		}
 	case view.ActionRestore:

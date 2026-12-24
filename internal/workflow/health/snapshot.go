@@ -128,10 +128,9 @@ type Snapshot struct {
 	Keys    KeysSummary
 	// Retention lists what the next backup removes if it succeeds.
 	Retention []catalog.SetInfo
-	// Check is the health check, for "Check details" and for what it
-	// blocks.
-	Check   Result
-	Checked time.Time
+	// BlocksBackup is set while a problem keeps any backup from being made.
+	BlocksBackup bool
+	Checked      time.Time
 }
 
 // Params are the inputs of a snapshot.
@@ -149,11 +148,11 @@ type Params struct {
 func TakeSnapshot(p Params) Snapshot {
 	in := inspect(p.Config, p.ExeDir, p.ConfigPath, p.Now)
 	s := Snapshot{
-		BackupDir: in.backupDir,
-		Sets:      in.inventory.infos,
-		Runs:      catalog.BackupRunSummaries(in.inventory.infos),
-		Check:     buildResult(in.items),
-		Checked:   p.Now,
+		BackupDir:    in.backupDir,
+		Sets:         in.inventory.infos,
+		Runs:         catalog.BackupRunSummaries(in.inventory.infos),
+		BlocksBackup: blocksBackup(in.items),
+		Checked:      p.Now,
 	}
 	s.readFacts()
 

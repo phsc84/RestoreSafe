@@ -1,6 +1,7 @@
 package health
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -21,7 +22,7 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 		var out []Problem
 		for _, item := range in.items {
 			for _, code := range codes {
-				if item.Code == code && item.Severity != healthOK {
+				if item.Code == code {
 					out = append(out, Problem{Code: code, Status: status, Detail: item.Detail})
 				}
 			}
@@ -82,21 +83,29 @@ func problems(p Params, in inspection, s *Snapshot) (problems, notes []Problem) 
 
 	notes = fromItems(interact.StatusInfo, interact.CodeSourceDuplicate, interact.CodeSourceNested, interact.CodeYubiKeyNotConnected, interact.CodeNewKeysNeeded)
 	if n := len(in.inventory.legacy); n > 0 {
-		notes = append(notes, Problem{Code: interact.CodeLegacyBackups, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: itemDetail(in.items, interact.CodeLegacyBackups)})
+		notes = append(notes, Problem{Code: interact.CodeLegacyBackups, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: fmt.Sprintf("RestoreSafe 1.x backups found (%d file(s)). RestoreSafe 2 can't restore them. Keep RestoreSafe 1.0.2 to restore these files; they are never modified or deleted by 2.0.", n)})
 	}
 	if n := len(in.inventory.temps); n > 0 {
-		notes = append(notes, Problem{Code: interact.CodeLeftoverTempFiles, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: itemDetail(in.items, interact.CodeLeftoverTempFiles)})
+		notes = append(notes, Problem{Code: interact.CodeLeftoverTempFiles, Status: interact.StatusInfo, Path: in.backupDir, Count: n, Detail: fmt.Sprintf("%d leftover file(s) of an interrupted backup found (*.enc.tmp). They are removed at the start of the next backup.", n)})
 	}
 	return problems, notes
 }
 
-func itemDetail(items []healthItem, code interact.Code) string {
-	for _, item := range items {
-		if item.Code == code {
-			return item.Detail
+// completeFullChains returns the chains (catalog ChainKey) that have a
+// complete full backup.
+func completeFullChains(infos []catalog.SetInfo) map[string]bool {
+	fulls := make(map[string]bool)
+	for _, info := range infos {
+		if info.Complete() && !info.Entry.IsDiff() {
+			fulls[info.Entry.ChainKey()] = true
 		}
 	}
-	return ""
+	return fulls
+}
+
+func baseMissingDetail(info catalog.SetInfo) string {
+	e := info.Entry
+	return fmt.Sprintf("%s can't be restored: the full backup [%s]_%s_*_FULL-*.enc of chain %s is missing or incomplete. Restore the FULL files of %s from your copy, or delete the DIFF files of %s.", e.String(), e.DirectoryName, e.ChainID, e.ChainID, e.ChainID, e.ChainID)
 }
 
 // baseMissing returns one problem per chain whose differentials have no

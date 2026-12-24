@@ -243,7 +243,7 @@ Purpose: answer "are my folders safe?" and start a backup.
 | ID | Requirement |
 |---|---|
 | OV-1 | The hero shows the state from 3.5. The title is a short statement; the sub line carries facts (Empty has none). The hero has no link to the full health check report: it names the most urgent problem and its fix, and the pages show the rest (3.5). Each Warning and Error variant offers exactly one primary fix action; Error may add one secondary action. |
-| OV-2 | "Back up now…" opens the Create backup window (6.1). When the health check blocks a backup (`health.Result.BlocksBackup`), the hero names the reason and offers its fix actions (OV-1) instead of **Back up now…**: a disabled button next to them would be a third action that does nothing. A warning blocks nothing: **Back up now…** stays the primary action, and the fix (**Edit config**, **Show backups**) is next to it. There is no split button: the full-backup and new-keys overrides are offered in the plan, next to the reason for the planned type. |
+| OV-2 | "Back up now…" opens the Create backup window (6.1). When the health check blocks a backup (`health.Snapshot.BlocksBackup`), the hero names the reason and offers its fix actions (OV-1) instead of **Back up now…**: a disabled button next to them would be a third action that does nothing. A warning blocks nothing: **Back up now…** stays the primary action, and the fix (**Edit config**, **Show backups**) is next to it. There is no split button: the full-backup and new-keys overrides are offered in the plan, next to the reason for the planned type. |
 | OV-3 | The Folders card is a table of every configured source folder: **Folder** (its path), **Last backup** (the date of its newest complete set) and **Next backup** (`DIFF` or `FULL`, the type the next backup would get). The path has the folder's name in the text color and what comes before it in the secondary color. A path wider than the column is cut before the name (`M:\My super lon…\backup folder`), so the name stays whole; only a name that is too wide on its own is cut at its end. A folder whose path is unknown shows its backup name. The row's tooltip has the full path, the backup name when it differs from the folder's name (an alias), the exact time and the plan's reason (e.g. "Next backup FULL: Full backup is 31 days old (limit 30)"). The card needs no password (core spec 6.1). A folder that is missing or unreadable shows the problem in red in place of the date. More than five folders scroll within the table. A splitter below the card sets the table's height (at least three rows; until it is dragged, three to five rows as the folders need); the cards below keep their height and move down, and the page scrolls when they no longer fit. The paths and their state are on Settings (ST-3). |
 | OV-4 | The backup directory card shows the path, a segmented bar (backups, other data, free) and a legend. Backups is the size of all 2.0 set parts in the directory; Other is used space minus Backups; Free comes from the file system. Each segment's tooltip shows exact bytes. The last line estimates a new full backup of all folders as the sum of each folder's newest full backup (trailer data length). |
 | OV-5 | The page shows only what a backup needs: the type, size and base of existing sets, and the size of runs, are on Restore backup. Below the folders, the Folders card says when the newest backup failed or was cancelled ("The backup of today, 09:12 failed; the Restore backup page has its log."), which the folders' dates alone don't show. |
@@ -751,7 +751,7 @@ type Snapshot struct {
     Keys      KeysSummary        // Exists, Created, Methods, RecoveryCode, YubiKeyConnected *bool, NewKeysReason,
                                  // YubiKey (the current key set has a YubiKey slot), YubiKeyInBackups (any key set has one; YK-1)
     Retention []catalog.SetInfo  // what the next backup removes if it succeeds (11.3)
-    Check     Result             // the health check: what it blocks
+    BlocksBackup bool          // a problem keeps any backup from being made
     Checked   time.Time
 }
 
@@ -778,7 +778,7 @@ A problem carries its code and the facts that describe it, not sentences: the wo
 
 `health.Checker` takes snapshots at most one at a time. A caller waits only until its context ends (`health.SnapshotTimeout`, 5 seconds) and then gets a snapshot that reports the backup directory as not responding; a snapshot still blocked in a system call keeps running, and later callers wait for it instead of starting another.
 
-`health.Result` keeps its items; every warning and error item carries a code (11.8). The GUI doesn't show the full report: the hero and the pages show the problems (OV-1).
+The health check finds only what the hero and the pages show as a problem or a note (OV-1), each with its code (11.8), and whether it keeps any backup from being made (`BlocksBackup`). There is no report of what is fine.
 
 ### 11.2 Structured plans
 
@@ -859,7 +859,6 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `SOURCE_INVALID` | Error | A folder to back up can't be used | It isn't a folder, can't be read, lies inside the backup directory, or its backup name collides with another folder's. The detail says which. |
 | `BASE_MISSING` | Error | Backups of a folder can't be restored | Their full backup (chain X) is missing, or is there and says why it can't be used (as for `SET_INCOMPLETE`: "is incomplete", "is missing part 003"). Restore its FULL files from your copy, or delete the DIFF files of that chain. Action: Open backup folder. |
 | `SET_INCOMPLETE` | Error | A backup of <folder> can't be used (can't be read, when unreadable) | Names the set ("The full backup of 5 Oct (chain X)", "Differential 2 of 5 Oct (chain X)") and why, with its remedy: "is missing part 003" or "is missing 34 parts (001 to 034)", "is damaged": Restore its files from your copy, or delete them. "has renamed files": Restore the original file names. "can't be read": Check the drive, then click Check again (the hero offers it). Not shown for a full backup that a `BASE_MISSING` line names. |
-| `LAST_BACKUP_FAILED` | Error (session) | Your last backup failed | The reason from the workflow. Action: Back up now. |
 | `VERIFY_FAILED` | Error (session or log) | A backup is damaged | Create a new backup; don't rely on the damaged one. Action: Back up now. |
 | `OVERDUE` | Warning | Your last backup is N days old | Action: Back up now. (Decision 2.) |
 | `SKIPPED_FILES` | Warning | N files in <folder> weren't backed up | Older backups are kept until a backup without skipped files succeeds. Action: Back up now. |
@@ -879,7 +878,6 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `SOURCE_DUPLICATE` | Info | A folder is listed twice | It is backed up once. Remove the duplicate from config.yaml. |
 | `SOURCE_NESTED` | Info | A folder lies inside another one | It is backed up twice, once in each (core spec 6.4.2). Remove it from config.yaml, or exclude it on purpose. |
 | `FOLDER_NOT_BACKED_UP` | Warning | <folder> has no backup yet | Action: Back up now. |
-| `BACKUP_DIR_NEW`, `NO_BACKUPS` | (health check only) | The backup directory is new or empty | The snapshot shows this as the Empty state, not as a problem. |
 | `BASE_MISSING`, `SET_INCOMPLETE` | Error (preflight) | This backup can't be used | Its full backup is missing, or the set is incomplete. |
 | `SPACE_INSUFFICIENT` | Error (preflight) | There isn't enough space | Free up space, or choose another place. |
 | `SPACE_ESTIMATE_ONLY` | Warning (preflight) | The differential fits only by its estimate | If everything is stored again, the space runs out and the backup stops. |
@@ -914,7 +912,7 @@ else                                                        -> Protected
 | `internal/gui/win32` | Thin wrapper over the Win32 functions, structs and constants the GUI uses (user32, gdi32, comctl32, shell32, ole32, msftedit). No logic. Structs mirror the Windows SDK layout; every call that can fail returns an error built from `GetLastError`. |
 | `internal/workflow/interact` | The contract between the workflows and the frontend: `interact.UI`, the plan types (11.2), problem codes (11.8), `Report`, `Progress`, `Result`, `ErrCancelled`. |
 | `internal/workflow/plan` | Planning without a password: source resolution and backup names, full or differential per folder, key plan, retention candidates and preview. |
-| `internal/workflow/health` | `health.Snapshot` (11.1), with `health.Result` (items with problem codes) as its `Check`. |
+| `internal/workflow/health` | `health.Snapshot` (11.1). |
 | `internal/logging` | Run log files; facts (11.4). |
 | `internal/security/yubikey` | `SetParentWindow(hwnd)` (13.4). `Diagnose()` returns a `Diagnosis` without prompts (WebAuthn API version and error, Yubico HID interfaces with usage page, path, product ID, USB device version and access, registry driver entries; YK-3, YK-9), in `diagnose.go`. `ProbeCapability()` registers a non-resident credential and derives one hmac-secret, zeroing it (YK-5). `SetDebugOutput(w)` replaces the variable `DebugOutput`; only the YubiKey test sets it. |
 | `internal/workflow/keycheck` | The YubiKey test of YK-5: picks Match or Capability from the current key set, runs it and returns a `Result` (kind, time, cancelled, HRESULT, error, trace). No secret leaves it. |

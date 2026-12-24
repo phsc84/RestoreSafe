@@ -116,7 +116,7 @@ func TestSnapshotDescribesTheBackups(t *testing.T) {
 	if !k.Exists || k.Methods == "" || k.Created.IsZero() || k.RecoveryCode || k.YubiKeyConnected != nil || k.NewKeysReason != "" {
 		t.Fatalf("unexpected keys: %+v", k)
 	}
-	if len(s.Retention) != 0 || s.Check.BlocksBackup() || !s.Checked.Equal(sc.Now) {
+	if len(s.Retention) != 0 || s.BlocksBackup || !s.Checked.Equal(sc.Now) {
 		t.Fatalf("unexpected snapshot: %+v", s)
 	}
 
@@ -217,30 +217,30 @@ func TestSnapshotBlocksBackupsWithTwoYubiKeys(t *testing.T) {
 	if len(s.Problems) == 0 || s.Problems[0].Code != interact.CodeYubiKeysConnected || s.Problems[0].Status != interact.StatusError || !strings.Contains(s.Problems[0].Detail, "2 YubiKeys are connected") {
 		t.Fatalf("expected YUBIKEYS_CONNECTED first, got %+v", s.Problems)
 	}
-	if !s.Check.BlocksBackup() || s.Check.BlocksRestoreOrVerify() {
-		t.Fatalf("blocks backup %v, restore %v", s.Check.BlocksBackup(), s.Check.BlocksRestoreOrVerify())
+	if !s.BlocksBackup {
+		t.Fatal("two YubiKeys must block a backup")
 	}
 
 	// One YubiKey, or none in a password mode: no problem.
 	countYubiKeys = func() (int, error) { return 1, nil }
-	if s := snapshotOf(t, sc); s.Check.BlocksBackup() {
+	if s := snapshotOf(t, sc); s.BlocksBackup {
 		t.Fatalf("one YubiKey: %+v", s.Problems)
 	}
 	sc.Config.AuthenticationMode = 1
 	countYubiKeys = func() (int, error) { return 2, nil }
-	if s := snapshotOf(t, sc); s.Check.BlocksBackup() {
+	if s := snapshotOf(t, sc); s.BlocksBackup {
 		t.Fatalf("two YubiKeys without a YubiKey mode: %+v", s.Problems)
 	}
 }
 
-func TestEveryWarningAndErrorItemHasACode(t *testing.T) {
+func TestEveryFindingHasACode(t *testing.T) {
 	for _, c := range scenario.All {
 		t.Run(string(c), func(t *testing.T) {
 			t.Parallel()
 			sc := scenario.Build(t, c)
 			for _, item := range inspect(sc.Config, "", sc.ConfigPath, time.Now()).items {
-				if item.Severity != healthOK && item.Code == "" {
-					t.Fatalf("a finding without a code: %+v", item)
+				if item.Code == "" || item.Detail == "" {
+					t.Fatalf("a finding without a code or its detail: %+v", item)
 				}
 			}
 		})
@@ -261,7 +261,7 @@ func TestCheckerWaitsOnlyUntilTheDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	s := c.Snapshot(ctx, params)
-	if s.State != StateError || len(s.Problems) != 1 || s.Problems[0].Code != interact.CodeBackupDirUnreachable || !s.Check.BlocksBackup() {
+	if s.State != StateError || len(s.Problems) != 1 || s.Problems[0].Code != interact.CodeBackupDirUnreachable || !s.BlocksBackup {
 		t.Fatalf("a check past its deadline reports the backup directory unreachable: %+v", s)
 	}
 

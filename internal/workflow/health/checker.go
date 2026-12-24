@@ -65,17 +65,11 @@ func (c *Checker) Snapshot(ctx context.Context, p Params) Snapshot {
 // unresponsive is the snapshot when the check does not finish in time.
 func unresponsive(p Params) Snapshot {
 	backupDir := fsx.ResolveDir(p.Config.BackupDirectory, p.ExeDir)
-	item := healthItem{
-		Severity: healthError,
-		Code:     interact.CodeBackupDirUnreachable,
-		Scope:    healthScopeBackupDirectory,
-		Detail:   backupDir + " does not respond. Check the drive or the network connection, then check again.",
-	}
 	return Snapshot{
-		State:     StateError,
-		Problems:  []Problem{{Code: item.Code, Status: interact.StatusError, Path: backupDir, Detail: item.Detail}},
-		BackupDir: backupDir,
-		Check:     buildResult([]healthItem{item}),
-		Checked:   p.Now,
+		State:        StateError,
+		Problems:     []Problem{{Code: interact.CodeBackupDirUnreachable, Status: interact.StatusError, Path: backupDir, Detail: backupDir + " does not respond. Check the drive or the network connection, then check again."}},
+		BackupDir:    backupDir,
+		BlocksBackup: true,
+		Checked:      p.Now,
 	}
 }
