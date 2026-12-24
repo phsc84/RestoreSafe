@@ -297,7 +297,7 @@ func planBadge(f interact.FolderPlan) Badge {
 	if f.Differential {
 		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, f.DiffNumber)}
 	}
-	return Badge{Kind: BadgeFull, Text: badgeFull}
+	return Badge{Kind: BadgeFull, Text: typeFull}
 }
 
 // CancelConfirm asks before cancelling the running op (figure 6.3); when

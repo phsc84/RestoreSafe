@@ -170,7 +170,7 @@ func badgeOf(e naming.BackupEntry) Badge {
 	if e.IsDiff() {
 		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, e.DiffNumber)}
 	}
-	return Badge{Kind: BadgeFull, Text: badgeFull}
+	return Badge{Kind: BadgeFull, Text: typeFull}
 }
 
 func storageOf(s *health.Snapshot) StorageCard {

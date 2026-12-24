@@ -55,7 +55,7 @@ func errorsOf(in inspection, s *Snapshot) []Problem {
 
 func warningsOf(p Params, in inspection, s *Snapshot) []Problem {
 	var out []Problem
-	if overdue, ok := overdue(p, s.Sets); ok {
+	if overdue, ok := overdue(p, s); ok {
 		out = append(out, overdue)
 	}
 	out = append(out, folderWarnings(s)...)
@@ -204,14 +204,19 @@ func verifyFailed(infos []catalog.SetInfo, verified map[string]logging.Fact) []P
 }
 
 // overdue reports when the newest complete backup is older than the
-// reminder limit; Count is its age in days.
-func overdue(p Params, infos []catalog.SetInfo) (Problem, bool) {
+// reminder limit; Count is its age in days. When only the newest one of a
+// folder is, Folder and Set name it, the oldest of several: a run that fails
+// at a folder leaves the ones before it with a new backup, and the others
+// without.
+func overdue(p Params, s *Snapshot) (Problem, bool) {
 	limit := p.Config.ReminderLimit()
 	if limit <= 0 {
 		return Problem{}, false
 	}
+	days := func(created time.Time) int { return int(p.Now.Sub(created).Hours() / 24) }
+	out := Problem{Code: interact.CodeOverdue, Status: interact.StatusWarn}
 	var newest time.Time
-	for _, info := range infos {
+	for _, info := range s.Sets {
 		if c := info.Created(); info.Complete() && c.After(newest) {
 			newest = c
 		}
@@ -219,11 +224,18 @@ func overdue(p Params, infos []catalog.SetInfo) (Problem, bool) {
 	if newest.IsZero() {
 		return Problem{}, false
 	}
-	days := int(p.Now.Sub(newest).Hours() / 24)
-	if days < limit {
-		return Problem{}, false
+	if out.Count = days(newest); out.Count >= limit {
+		return out, true
 	}
-	return Problem{Code: interact.CodeOverdue, Status: interact.StatusWarn, Count: days}, true
+	for _, f := range s.Folders {
+		if f.Err != nil || f.Skip || f.Newest == nil {
+			continue // has its own problem, or none
+		}
+		if n := days(f.Newest.Created()); n >= limit && n > out.Count {
+			out.Folder, out.Set, out.Count = f.BackupName, f.Newest.Entry, n
+		}
+	}
+	return out, out.Folder != ""
 }
 
 // incompleteNewest returns the incomplete sets that are newer than the

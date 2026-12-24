@@ -81,9 +81,9 @@ log_level: "info"
 # Default: false
 verify_after_backup: false
 
-# Remind on the Overview when the newest backup is older than this many
-# days. RestoreSafe checks it only while it is open; it never runs in the
-# background.
+# Remind on the Create backup page when the newest backup, or the newest one
+# of a folder, is older than this many days. RestoreSafe checks it only while
+# it is open; it never runs in the background.
 # 0 = no reminder
 # Default: 7  |  Minimum: 0  |  Maximum: 365
 reminder_days: 7

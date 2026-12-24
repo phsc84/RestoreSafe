@@ -200,6 +200,18 @@ func TestEveryProblemHasWords(t *testing.T) {
 	}
 }
 
+func TestOverdueHeroNamesTheFolder(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
+	for folder, want := range map[string]string{"": "Your last backup is 9 days old", "Docs": "The last backup of Docs is 9 days old"} {
+		h := problemHero(health.Problem{Code: interact.CodeOverdue, Folder: folder, Count: 9}, &s, sc.Config, sc.Now, Button{Action: ActionBackUp})
+		if h.Title != want || h.Primary.Action != ActionBackUp {
+			t.Errorf("%q: %+v", folder, h)
+		}
+	}
+}
+
 // checkWriting checks the writing rules of GUI spec 3.6 on every text of v.
 func checkWriting(t *testing.T, v any) {
 	t.Helper()

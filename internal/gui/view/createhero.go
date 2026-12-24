@@ -193,7 +193,11 @@ func overdueHero(p health.Problem, s *health.Snapshot, cfg *config.Config, now t
 	if newest := newestRun(s); newest != nil {
 		last = When(newest.Created, now)
 	}
-	return Hero{Title: fmt.Sprintf(heroOverdue, p.Count), Line: fmt.Sprintf(heroOverdueLine, cfg.ReminderLimit(), last), Primary: backUp}
+	title := fmt.Sprintf(heroOverdue, p.Count)
+	if p.Folder != "" {
+		title = fmt.Sprintf(heroOverdueFolder, p.Folder, p.Count)
+	}
+	return Hero{Title: title, Line: fmt.Sprintf(heroOverdueLine, cfg.ReminderLimit(), last), Primary: backUp}
 }
 
 func skippedHero(p health.Problem, backUp Button) Hero {

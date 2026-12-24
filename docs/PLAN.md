@@ -20,7 +20,7 @@
 | RF-208 | Fourth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-52, RF-209.
+Next free IDs: SF-53, RF-209.
 
 # Part A: Fixes and gaps
 
@@ -64,6 +64,7 @@ Next free IDs: SF-52, RF-209.
 | SF-49 | High, wrong result, rare | On FAT and exFAT, a write through an open file changes no time until the program closes it. A differential took such a file for unchanged when its size stayed the same, and a mixture of old and new content copied meanwhile wasn't noticed. Found by RF-208. | There, a file open for writing counts as changed and is read twice (core 6.5, 6.8). | Done |
 | SF-50 | High, wrong result, rare | A restore into a symbolic link on this PC that leads to a network folder counted as local, so SF-43 wasn't fixed there. Found by RF-208. | The final path decides (core 7.7). | Done |
 | SF-51 | High, data loss, very rare | The finished parts got their final names, and nothing brought the names to the drive before retention deleted older backups. On FAT and exFAT, which have no journal, a power cut could leave the new set under its temporary names, which the next backup deletes, with the older ones gone. Found by RF-208 in the code, not seen. | The names are flushed first (core 4.7). | Done |
+| SF-52 | Medium | The status on Create backup stayed green while a folder never got a new backup, because the reminder looked at the newest backup of all folders. The run that failed said so, and the red note and the dates stayed. Found by RF-208. | Each folder counts by itself (GUI 3.5). | Done |
 
 ## A.3 Behaviour to know
 

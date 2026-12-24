@@ -152,7 +152,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 | `recovery_code` | `false` | Create a recovery code when new keys are created (modes 2 and 3 always create one) |
 | `password_min_length` | `12` | Minimum password length for new keys (at least 8) |
 | `verify_after_backup` | `false` | Re-read and check each backup right after writing it |
-| `reminder_days` | `7` | Remind on the Create backup page when the newest backup is older than this many days (0 = no reminder) |
+| `reminder_days` | `7` | Remind on the Create backup page when the newest backup, or the newest one of a folder, is older than this many days (0 = no reminder) |
 
 ## Updating
 
