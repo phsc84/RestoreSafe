@@ -20,7 +20,7 @@ Written by `go run ./tools/quality` from the files beside it; do not edit it. [S
 | 2 | Files over 500 lines | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Test coverage of the program | 75 % | 63.4 % | **open** |
 | 2 | Critical packages with 90 % coverage | all | 14 of 18 | **open** |
-| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 72.5 %, 2 packages missing or out of date | **unknown** |
+| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 78.1 % | **open** |
 | 3 | Failures with a test, for each operation that changes files | all | 10 of 16 | **open** |
 | 3 | Serious defects in the last full review | 0 | 4 (2026-12-22) | **open** |
 | 4 | Full reviews in a row without a serious defect | 2 | 0 | **open** |
@@ -33,19 +33,19 @@ Only a package's own tests count. A mutant is a deliberate bug.
 
 | Package | Coverage | Mutants noticed | Tried |
 |---|---|---|---|
-| `internal/fsx` | 93.5 % | could not be measured: the tests fail without a mutant when several run at once: exit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs exit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs exit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs exit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs |  |
+| `internal/fsx` | 93.5 % | 80 % | 60 of 159 |
 | `internal/security/cryptox` | 94.3 % | 87 % | 60 of 107 |
 | `internal/security/recovery` | 98.5 % | 88 % | 57 of 57 |
 | `internal/security/password` | 100.0 % | 100 % | 60 of 81 |
 | `internal/format/archive` | 87.5 % | 83 % | 60 of 461 |
-| `internal/format/catalog` | 94.1 % | 75 % | 60 of 105 |
+| `internal/format/catalog` | 94.1 % | 77 % | 60 of 105 |
 | `internal/format/container` | 85.9 % | 70 % | 60 of 361 |
 | `internal/format/manifest` | 92.8 % | 83 % | 60 of 209 |
 | `internal/format/naming` | 92.6 % | 82 % | 34 of 34 |
 | `internal/format/setwriter` | 85.2 % | 51 % | 55 of 55 |
 | `internal/workflow/backup` | 89.6 % | 77 % | 60 of 469 |
-| `internal/workflow/deletion` | 92.4 % | could not be measured: the tests fail without a mutant when several run at once: exit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.18s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\Users\RUNNER~1\AppData\Local\Temp\q4055293441\TestRunWaitsForTheExclusiveLock4293801639\001\target. Remedy: Wait until it has finished, then start the backup again., waits [] exit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.75s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\Users\RUNNER~1\AppData\Local\Temp\q128240789\TestRunWaitsForTheExclusiveLock2456144180\001\target. Remedy: Wait until it has finished, then start the backup again., waits [] exit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.58s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\Users\RUNNER~1\AppData\Local\Temp\q272793268\TestRunWaitsForTheExclusiveLock4220098214\001\target. Remedy: Wait until it has finished, then start the backup again., waits [] exit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.67s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\Users\RUNNER~1\AppData\Local\Temp\q1541044908\TestRunWaitsForTheExclusiveLock440750913\001\target. Remedy: Wait until it has finished, then start the backup again., waits [] |  |
-| `internal/workflow/job` | 92.5 % | 72 % | 60 of 173 |
+| `internal/workflow/deletion` | 92.4 % | 75 % | 36 of 36 |
+| `internal/workflow/job` | 92.5 % | 75 % | 60 of 173 |
 | `internal/workflow/plan` | 94.7 % | 80 % | 60 of 221 |
 | `internal/workflow/restore` | 94.4 % | 73 % | 60 of 132 |
 | `internal/workflow/restorepoint` | 91.5 % | 77 % | 60 of 76 |
@@ -119,9 +119,8 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/format/catalog: 15</summary>
+<details><summary>internal/format/catalog: 14</summary>
 
-- `inventory.go:117 openParts: without set.Close()`
 - `inventory.go:139 inspectParts: without info.Trailer = set.Trailer`
 - `inventory.go:148 Inventory: return nil for the error err (no test gets there)`
 - `inventory.go:159 sortNewestFirst: without sort.SliceStable(infos, func(i, j int) bool { ti, tj := infos[i].Cr...`
@@ -220,6 +219,23 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
+<details><summary>internal/fsx: 12</summary>
+
+- `append.go:47 AppendFile: without err = cerr`
+- `append.go:49 AppendFile: return nil for the error err`
+- `counting.go:43 CountingWriter.Write: n > 0 && c.Total != nil with ||`
+- `counting.go:43 CountingWriter.Write: n > 0 with >=`
+- `finalpath.go:54 ResolvePath: without final = '\\' + final[len('\\?\UNC\'):] (no test gets there)`
+- `format.go:26 FormatBytesBinary: exp >= len(labels) with >`
+- `format.go:27 FormatBytesBinary: without exp = len(labels) - 1 (no test gets there)`
+- `lock.go:213 clockTime: y == now.Year() && m == now.Month() with ||`
+- `lock.go:232 BackupLock.Release: without l.file = nil`
+- `memory.go:45 QueryMemory: return nil for the error err (no test gets there)`
+- `path.go:25 NormalizePathKey: without cleaned = strings.ReplaceAll(cleaned, "/", '\')`
+- `process.go:32 creationTime: return nil for the error err (no test gets there)`
+
+</details>
+
 <details><summary>internal/security/cryptox: 8</summary>
 
 - `crypto.go:136 ValidateArgon2Params: memoryKB > MaxArgonMemoryKB with >=`
@@ -264,7 +280,21 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/workflow/job: 17</summary>
+<details><summary>internal/workflow/deletion: 9</summary>
+
+- `workflow.go:111 Run: not (job.CloseLog(u, log))`
+- `workflow.go:112 Run: warnings-- for warnings++ (no test gets there)`
+- `workflow.go:134 logFile: return nil for the error err (no test gets there)`
+- `workflow.go:51 Run: return nil for the error err (no test gets there)`
+- `workflow.go:63 Run: return nil for the error err (no test gets there)`
+- `workflow.go:70 Run: warnings-- for warnings++ (no test gets there)`
+- `workflow.go:81 Run: without total += s.SizeBytes`
+- `workflow.go:85 Run: without done.Result = logging.ResultCancelled`
+- `workflow.go:90 Run: without u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.En...`
+
+</details>
+
+<details><summary>internal/workflow/job: 15</summary>
 
 - `lock.go:46 Lock: err == nil || !errors.As(err, &busy) with &&`
 - `preflight.go:26 ValidatePreflightItems: return nil for the error problem.New(one).WithRemedy(remedy) (no test gets there)`
@@ -279,9 +309,7 @@ After each of these changes all tests of the package still passed. Some change n
 - `progress.go:95 streamProgress.untilDone: without lastOut = currentOut (no test gets there)`
 - `progress.go:97 streamProgress.untilDone: without stalledSince = time.Time{} (no test gets there)`
 - `progress.go:98 streamProgress.untilDone: without stallWarned = false (no test gets there)`
-- `restorepoints.go:158 OpenRestorePoint: without set.Close()`
 - `restorepoints.go:161 OpenRestorePoint: without parts += len(baseSet.Paths)`
-- `restorepoints.go:167 OpenRestorePoint: without set.Close()`
 - `start.go:59 OpenSelection: s.Warnings-- for s.Warnings++ (no test gets there)`
 
 </details>

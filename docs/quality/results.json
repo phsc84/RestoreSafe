@@ -362,9 +362,8 @@
       "source": "71798fbe662ab193",
       "total": 105,
       "tried": 60,
-      "killed": 45,
+      "killed": 46,
       "survived": [
-        "inventory.go:117 openParts: without set.Close()",
         "inventory.go:139 inspectParts: without info.Trailer = set.Trailer",
         "inventory.go:148 Inventory: return nil for the error err (no test gets there)",
         "inventory.go:159 sortNewestFirst: without sort.SliceStable(infos, func(i, j int) bool { ti, tj := infos[i].Cr...",
@@ -478,9 +477,21 @@
       "source": "0a682dd8963971a3",
       "total": 159,
       "tried": 60,
-      "killed": 0,
-      "survived": [],
-      "error": "the tests fail without a mutant when several run at once: exit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs\nexit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs\nexit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs\nexit status 1: --- FAIL: TestRunningRestoreSafe (0.01s) / lock_test.go:253: no other process of this test binary runs"
+      "killed": 48,
+      "survived": [
+        "append.go:47 AppendFile: without err = cerr",
+        "append.go:49 AppendFile: return nil for the error err",
+        "counting.go:43 CountingWriter.Write: n > 0 && c.Total != nil with ||",
+        "counting.go:43 CountingWriter.Write: n > 0 with >=",
+        "finalpath.go:54 ResolvePath: without final = `\\\\` + final[len(`\\\\?\\UNC\\`):] (no test gets there)",
+        "format.go:26 FormatBytesBinary: exp >= len(labels) with >",
+        "format.go:27 FormatBytesBinary: without exp = len(labels) - 1 (no test gets there)",
+        "lock.go:213 clockTime: y == now.Year() && m == now.Month() with ||",
+        "lock.go:232 BackupLock.Release: without l.file = nil",
+        "memory.go:45 QueryMemory: return nil for the error err (no test gets there)",
+        "path.go:25 NormalizePathKey: without cleaned = strings.ReplaceAll(cleaned, \"/\", `\\`)",
+        "process.go:32 creationTime: return nil for the error err (no test gets there)"
+      ]
     },
     "internal/security/cryptox": {
       "source": "1fec55481ad27713",
@@ -546,15 +557,24 @@
       "source": "3c3a9b045bcead16",
       "total": 36,
       "tried": 36,
-      "killed": 0,
-      "survived": [],
-      "error": "the tests fail without a mutant when several run at once: exit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.18s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\q4055293441\\TestRunWaitsForTheExclusiveLock4293801639\\001\\target. Remedy: Wait until it has finished, then start the backup again., waits []\nexit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.75s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\q128240789\\TestRunWaitsForTheExclusiveLock2456144180\\001\\target. Remedy: Wait until it has finished, then start the backup again., waits []\nexit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.58s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\q272793268\\TestRunWaitsForTheExclusiveLock4220098214\\001\\target. Remedy: Wait until it has finished, then start the backup again., waits []\nexit status 1: --- FAIL: TestRunWaitsForTheExclusiveLock (0.67s) / workflow_test.go:171: expected the deletion to wait for the lock until Cancel, got Another RestoreSafe window is backing up, restoring or verifying in C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\q1541044908\\TestRunWaitsForTheExclusiveLock440750913\\001\\target. Remedy: Wait until it has finished, then start the backup again., waits []"
+      "killed": 27,
+      "survived": [
+        "workflow.go:111 Run: not (job.CloseLog(u, log))",
+        "workflow.go:112 Run: warnings-- for warnings++ (no test gets there)",
+        "workflow.go:134 logFile: return nil for the error err (no test gets there)",
+        "workflow.go:51 Run: return nil for the error err (no test gets there)",
+        "workflow.go:63 Run: return nil for the error err (no test gets there)",
+        "workflow.go:70 Run: warnings-- for warnings++ (no test gets there)",
+        "workflow.go:81 Run: without total += s.SizeBytes",
+        "workflow.go:85 Run: without done.Result = logging.ResultCancelled",
+        "workflow.go:90 Run: without u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.En..."
+      ]
     },
     "internal/workflow/job": {
       "source": "4300b51600f355b3",
       "total": 173,
       "tried": 60,
-      "killed": 43,
+      "killed": 45,
       "survived": [
         "lock.go:46 Lock: err == nil || !errors.As(err, &busy) with &&",
         "preflight.go:26 ValidatePreflightItems: return nil for the error problem.New(one).WithRemedy(remedy) (no test gets there)",
@@ -569,9 +589,7 @@
         "progress.go:95 streamProgress.untilDone: without lastOut = currentOut (no test gets there)",
         "progress.go:97 streamProgress.untilDone: without stalledSince = time.Time{} (no test gets there)",
         "progress.go:98 streamProgress.untilDone: without stallWarned = false (no test gets there)",
-        "restorepoints.go:158 OpenRestorePoint: without set.Close()",
         "restorepoints.go:161 OpenRestorePoint: without parts += len(baseSet.Paths)",
-        "restorepoints.go:167 OpenRestorePoint: without set.Close()",
         "start.go:59 OpenSelection: s.Warnings-- for s.Warnings++ (no test gets there)"
       ]
     },
