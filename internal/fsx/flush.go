@@ -23,8 +23,13 @@ type Flusher struct {
 	together bool
 }
 
-// NewFlusher returns the Flusher for files below dir, which exists.
-func NewFlusher(dir string) *Flusher { return newFlusher(dir, onNetwork(dir)) }
+// NewFlusher returns the Flusher for files below dir, which exists. The
+// drive the path leads to counts: a symbolic link on this PC can lead to a
+// network drive.
+func NewFlusher(dir string) *Flusher {
+	dir = FinalPath(dir)
+	return newFlusher(dir, onNetwork(dir))
+}
 
 // newFlusher returns the Flusher for dir; network tells that it is on a
 // network drive. There, each file is flushed completely, also when the

@@ -79,3 +79,21 @@ func TestOnNetwork(t *testing.T) {
 		t.Error("a share doesn't count as a network drive")
 	}
 }
+
+// A backup directory can be a symbolic link to a network drive: the drive it
+// leads to decides how files are flushed (SF-50).
+func TestFlusherFollowsALinkToAShare(t *testing.T) {
+	t.Parallel()
+
+	const share = `\\localhost\C$\Windows`
+	if _, err := os.Stat(share); err != nil {
+		t.Skip("this PC has no share to test with")
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(share, link); err != nil {
+		t.Skipf("no right to create a symbolic link: %v", err)
+	}
+	if NewFlusher(link).together {
+		t.Error("the files of a network drive behind a link are flushed together")
+	}
+}
