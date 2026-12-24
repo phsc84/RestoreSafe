@@ -115,3 +115,43 @@ func TestOperationRunDeletesTheOldestChainWhenTheVerificationPasses(t *testing.T
 		t.Fatalf("want 2 chains left, got %d", len(infos))
 	}
 }
+
+// Two backups dated later than the one of the run, as after a clock that was
+// ahead: the run must not delete what it has just written (SF-42). They are
+// written behind its back, which dates them later. Not parallel: it sets a
+// test hook of the package.
+func TestOperationRunNeverDeletesItsOwnBackup(t *testing.T) {
+	env := newOperationEnv(t, "retention payload")
+	env.cfg.RetentionKeep = 2
+	ks, master := testutil.NewPasswordKeySet(t, []byte("op-pw"))
+	var own naming.BackupEntry
+	testHookBeforeVerify = func(backupDir string, written []naming.BackupEntry) {
+		if backupDir != env.backupDir || len(written) != 1 {
+			return
+		}
+		own = written[0]
+		for _, id := range []naming.BackupID{"LATER1", "LATER2"} {
+			later := own
+			later.ChainID = id
+			testutil.WriteFullSet(t, env.sources[0].Resolved, backupDir, later, ks, master)
+		}
+	}
+	t.Cleanup(func() { testHookBeforeVerify = nil })
+
+	log, _ := testutil.NewLog(t, "info")
+	op := &operation{cfg: env.cfg, log: log, logPath: env.logPath, backupDir: env.backupDir, date: "2026-05-31", runID: "THISRN", keySet: ks, master: master}
+	if err := op.run(context.Background(), &interacttest.Script{}, env.sources, nil); err != nil {
+		t.Fatal(err)
+	}
+	infos, err := catalog.Inventory(env.backupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := map[naming.BackupID]bool{}
+	for _, info := range infos {
+		left[info.Entry.ChainID] = true
+	}
+	if own.ChainID != "THISRN" || len(left) != 2 || !left["THISRN"] || !left["LATER2"] {
+		t.Errorf("left %v after the run %s", left, own.ChainID)
+	}
+}

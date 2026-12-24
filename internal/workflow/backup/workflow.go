@@ -321,7 +321,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		o.log.Warn("No old backups were deleted, because the verification of the new backup failed.")
 	} else {
 		job.ReportPhase(u, interact.PhaseCleaningUp)
-		if err := applyRetentionPolicy(o.backupDir, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log); err != nil {
+		if err := applyRetentionPolicy(o.backupDir, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log, written...); err != nil {
 			o.log.Warn("  Old backups weren't cleaned up: %v", err)
 			warningCount++
 		}

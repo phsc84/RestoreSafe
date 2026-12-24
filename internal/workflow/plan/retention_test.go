@@ -184,3 +184,32 @@ func TestWrittenBeforeNeedsTheTimeOfEveryPart(t *testing.T) {
 		t.Error("a new part")
 	}
 }
+
+// A clock that was some hours ahead and was corrected leaves backups dated
+// after the one this run writes. The new one is the newest all the same: it
+// must never be the one that goes (SF-42).
+func TestRetentionKeepsWhatThisRunWrote(t *testing.T) {
+	t.Parallel()
+	at := func(id naming.BackupID, after time.Duration) catalog.SetInfo {
+		return catalog.SetInfo{
+			Entry:  naming.BackupEntry{DirectoryName: "Docs", ChainID: id, Date: "2026-09-10"},
+			Header: &container.Header{SetType: "full", ChainID: string(id), CreatedUTC: planNow.Add(after).UTC().Format(time.RFC3339Nano)},
+		}
+	}
+	ahead := []catalog.SetInfo{at("AHEAD2", 6*time.Hour), at("AHEAD1", 5*time.Hour)}
+	written := at("WRITTN", 0)
+
+	removed, err := Retention(docs, append(slices.Clone(ahead), written), 2, 0, planNow, written.Entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := removed["Docs"]; len(got) != 1 || got[0].Entry.ChainID != "AHEAD1" {
+		t.Errorf("removed %v, want only the oldest of the others", names(got))
+	}
+
+	cfg := &config.Config{RetentionKeep: 2}
+	folders := map[string]*Folder{"Docs": {Reason: "full backup requested"}}
+	if got := RetentionPreview(cfg, ahead, docs, folders, planNow); len(got) != 1 || got[0].Entry.ChainID != "AHEAD1" {
+		t.Errorf("the preview removes %v", names(got))
+	}
+}

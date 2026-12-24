@@ -37,7 +37,11 @@ func (e *UnreadableSetError) Error() string {
 // directories of sources without an error take part. With keep and keepDiffs
 // both 0, nothing is removed. A set of these directories whose
 // metadata cannot be read stops retention with an *UnreadableSetError.
-func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int, now time.Time) (map[string][]catalog.SetInfo, error) {
+//
+// written are the sets the run has just written. Their chains count as the
+// newest whatever their dates say: after a clock that was ahead was
+// corrected, older backups are dated later.
+func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int, now time.Time, written ...naming.BackupEntry) (map[string][]catalog.SetInfo, error) {
 	if keep <= 0 && keepDiffs <= 0 {
 		return nil, nil
 	}
@@ -54,7 +58,7 @@ func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int, n
 	}
 	removed := make(map[string][]catalog.SetInfo)
 	for directory := range directories {
-		if sets := retentionCandidates(directory, infos, keep, keepDiffs, now); len(sets) > 0 {
+		if sets := retentionCandidates(setsOf(directory, infos, now, written), keep, keepDiffs); len(sets) > 0 {
 			removed[directory] = sets
 		}
 	}
@@ -69,6 +73,7 @@ func Retention(sources []Source, infos []catalog.SetInfo, keep, keepDiffs int, n
 func RetentionPreview(cfg *config.Config, infos []catalog.SetInfo, sources []Source, folders map[string]*Folder, now time.Time) []catalog.SetInfo {
 	created := now.UTC().Format(time.RFC3339Nano)
 	planned := make([]catalog.SetInfo, 0, len(folders)+len(infos))
+	var written []naming.BackupEntry
 	for _, src := range sources {
 		folder, ok := folders[src.BackupName]
 		if !ok || src.Skip {
@@ -80,10 +85,11 @@ func RetentionPreview(cfg *config.Config, infos []catalog.SetInfo, sources []Sou
 			entry.DiffNumber = folder.DiffNumber
 		}
 		planned = append(planned, catalog.SetInfo{Entry: entry, Header: &container.Header{CreatedUTC: created}})
+		written = append(written, entry)
 	}
 	planned = append(planned, infos...)
 
-	removed, err := Retention(sources, planned, cfg.RetentionKeep, cfg.Differential.RetentionKeepDifferentials, now)
+	removed, err := Retention(sources, planned, cfg.RetentionKeep, cfg.Differential.RetentionKeepDifferentials, now, written...)
 	if err != nil {
 		return nil
 	}
@@ -104,6 +110,7 @@ type chain struct {
 	id          naming.BackupID
 	fullCreated time.Time
 	hasFull     bool
+	written     bool // it holds a set of this run
 	sets        []catalog.SetInfo
 }
 
@@ -119,7 +126,7 @@ type folderSets struct {
 	newestComplete time.Time
 }
 
-func setsOf(directory string, infos []catalog.SetInfo, now time.Time) folderSets {
+func setsOf(directory string, infos []catalog.SetInfo, now time.Time, written []naming.BackupEntry) folderSets {
 	s := folderSets{chains: make(map[naming.BackupID]*chain), future: make(map[naming.BackupID]bool)}
 	for _, info := range infos {
 		if info.Entry.DirectoryName != directory {
@@ -140,6 +147,7 @@ func setsOf(directory string, infos []catalog.SetInfo, now time.Time) folderSets
 			s.chains[info.Entry.ChainID] = ch
 		}
 		ch.sets = append(ch.sets, info)
+		ch.written = ch.written || slices.Contains(written, info.Entry)
 		if !info.Entry.IsDiff() {
 			ch.hasFull = true
 			ch.fullCreated = info.Created()
@@ -148,10 +156,10 @@ func setsOf(directory string, infos []catalog.SetInfo, now time.Time) folderSets
 	return s
 }
 
-// ranked returns the chains that take part in retention, newest first: only
-// those with a complete full backup. A chain whose full backup is missing is
-// reported by the health check instead, and a chain with a set dated in the
-// future is kept in addition.
+// ranked returns the chains that take part in retention, that of this run
+// first, then the newest: only those with a complete full backup. A chain
+// whose full backup is missing is reported by the health check instead, and a
+// chain with a set dated in the future is kept in addition.
 func (s folderSets) ranked() []*chain {
 	ordered := make([]*chain, 0, len(s.chains))
 	for _, ch := range s.chains {
@@ -160,6 +168,9 @@ func (s folderSets) ranked() []*chain {
 		}
 	}
 	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].written != ordered[j].written {
+			return ordered[i].written
+		}
 		if !ordered[i].fullCreated.Equal(ordered[j].fullCreated) {
 			return ordered[i].fullCreated.After(ordered[j].fullCreated)
 		}
@@ -168,9 +179,8 @@ func (s folderSets) ranked() []*chain {
 	return ordered
 }
 
-// retentionCandidates returns the sets of directory that retention removes.
-func retentionCandidates(directory string, infos []catalog.SetInfo, retentionKeep, keepDifferentials int, now time.Time) []catalog.SetInfo {
-	s := setsOf(directory, infos, now)
+// retentionCandidates returns the sets of the folder s that retention removes.
+func retentionCandidates(s folderSets, retentionKeep, keepDifferentials int) []catalog.SetInfo {
 	var out []catalog.SetInfo
 	kept := s.ranked()
 	removedChains := make(map[naming.BackupID]bool)

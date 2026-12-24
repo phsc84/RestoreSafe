@@ -17,10 +17,10 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-206 | Second full review of all critical packages (E.5) | Developer | open |
+| RF-207 | Third full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-40, RF-207.
+Next free IDs: SF-43, RF-208.
 
 # Part A: Fixes and gaps
 
@@ -54,6 +54,7 @@ Next free IDs: SF-40, RF-207.
 | SF-39 | Low | Retention deleted the log of a differential whose header can't be read, and took an incomplete set for old when the time of its parts couldn't be read. Found by RF-205. | Both are kept (core 9). | Done |
 | SF-40 | High, wrong result | A restore gave its folder the final name, which stands for complete, while Windows still had content only in memory. A power cut then left files that were empty or full of zeros there, and nothing said so. Found by RF-206. | The files are flushed first (core 7.7). | Done |
 | SF-41 | Low, not seen | A file on a share that comes and goes could count as deleted although Windows gave another reason. A folder with a reparse point of a kind that Windows doesn't disguise could be backed up empty when its tag couldn't be read for a moment. Found by RF-206. | Both count as unreadable (core 6.5). | Done |
+| SF-42 | High, data loss, rare | After a clock that was up to a day ahead was corrected, older full backups were dated later than the new one. Retention, which went by the date alone, could delete the full backup that the same run had just written; only the log said so. Found by RF-206. | The chain of this run counts as the newest (core 9). | Done |
 
 ## A.3 Behaviour to know
 
@@ -353,8 +354,12 @@ Acceptance: no open cell in the table "Failure tests" of the report.
 Change: all 18 packages read with the checklist of SPEC-refactoring section 5; each finding becomes an item with a test that fails on the old code.
 Acceptance: the review is entered in `quality/evidence.json` with its count.
 
-**RF-206 (P1) Second full review.** Evidence: RF-205 found two serious defects, and level 3 asks for a review that finds none.
+**RF-206 (P1) Second full review.** Done 2026-12-24: two serious defects (SF-40, SF-42) and a smaller one (SF-41). Evidence: RF-205 found two serious defects, and level 3 asks for a review that finds none.
 Change: all 18 packages read again after the fixes, with the drive that goes away, the crash and the misleading "doesn't exist" as questions to each file operation.
+Acceptance: as RF-205.
+
+**RF-207 (P1) Third full review.** Evidence: RF-206 found two serious defects.
+Change: all 18 packages read again. Questions this time: does the code keep each promise of core 4 to 9 and 14, sentence by sentence; and what do a power cut and a clock that is wrong do to each result that is reported as done?
 Acceptance: as RF-205.
 
 # Done when

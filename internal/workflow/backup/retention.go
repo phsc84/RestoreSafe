@@ -25,8 +25,9 @@ var testHookBeforeRemoval func(set naming.BackupEntry)
 // that do not follow the RestoreSafe 2 naming scheme (including 1.x backups)
 // are never touched. Directories in hold are left untouched: their newest
 // backup misses files that could not be read, which older backups may still
-// contain. It records what it removed as a cleanup fact.
-func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger) error {
+// contain. written are the sets of this run, which are never deleted. It
+// records what it removed as a cleanup fact.
+func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger, written ...naming.BackupEntry) error {
 	if retentionKeep <= 0 && keepDifferentials <= 0 {
 		log.Info("Cleanup old data disabled (retention_keep=%d, retention_keep_differentials=%d)", retentionKeep, keepDifferentials)
 		return nil
@@ -39,7 +40,7 @@ func applyRetentionPolicy(backupDir string, retentionKeep, keepDifferentials int
 	if err != nil {
 		return err
 	}
-	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials, time.Now())
+	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials, time.Now(), written...)
 	var unreadable *plan.UnreadableSetError
 	if errors.As(err, &unreadable) {
 		log.Warn("No old backups were deleted: %v", err)
