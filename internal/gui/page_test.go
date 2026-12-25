@@ -3,8 +3,8 @@ package gui
 import (
 	"testing"
 
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // GUI spec 3.3: a page's content keeps its width when the scroll bar comes and goes,

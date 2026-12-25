@@ -2,9 +2,12 @@ package architecture
 
 import (
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/phsc84/safekit/guitest"
 )
 
 const module = "github.com/phsc84/restoresafe/"
@@ -174,17 +177,32 @@ func TestWorkflowPackagesStayIndependent(t *testing.T) {
 	}
 }
 
-func TestWin32WrapperHasNoInternalImports(t *testing.T) {
-	if imports := moduleImports(t)["internal/gui/win32"]; len(imports) > 0 {
-		t.Errorf("internal/gui/win32 must only wrap the Windows API, but imports %v", imports)
+// toolkit is the module with the window toolkit (win32, widget), which
+// RestoreSafe shares with other programs. Its own tests make sure that it
+// touches no files, network or other programs.
+const toolkit = "github.com/phsc84/safekit"
+
+// TestOnlyTheGUIUsesTheToolkit keeps the toolkit out of what works on
+// backups, and its test helper out of the program.
+func TestOnlyTheGUIUsesTheToolkit(t *testing.T) {
+	for pkg, imports := range allImports(t) {
+		for _, imp := range imports {
+			if under(imp, toolkit) && (pkg != "internal/gui" || imp != toolkit+"/win32" && imp != toolkit+"/widget") {
+				t.Errorf("%s imports %s; only internal/gui uses win32 and widget", pkg, imp)
+			}
+		}
 	}
 }
+
+// TestPointerArguments checks every call that passes a Go pointer to Windows
+// (CONTRIBUTING section 6).
+func TestPointerArguments(t *testing.T) { guitest.PointerArguments(t, filepath.Join("..", "..")) }
 
 // TestGUILogicHasNoWin32 keeps what decides what the user sees testable
 // without a window: gui/view and gui/flow import neither the Win32 wrapper
 // nor the widgets nor the Windows API directly.
 func TestGUILogicHasNoWin32(t *testing.T) {
-	forbidden := []string{"internal/gui/win32", "internal/gui/widget", "golang.org/x/sys/windows", "syscall", "unsafe"}
+	forbidden := []string{toolkit, "golang.org/x/sys/windows", "syscall", "unsafe"}
 	for pkg, imports := range allImports(t) {
 		if !under(pkg, "internal/gui/view") && !under(pkg, "internal/gui/flow") {
 			continue
@@ -194,21 +212,6 @@ func TestGUILogicHasNoWin32(t *testing.T) {
 				if under(imp, f) {
 					t.Errorf("%s imports %s; view and flow are plain Go", pkg, imp)
 				}
-			}
-		}
-	}
-}
-
-// TestWidgetsKnowNoBackups keeps the widgets reusable: within the module,
-// gui/widget imports only the Win32 wrapper.
-func TestWidgetsKnowNoBackups(t *testing.T) {
-	for pkg, imports := range moduleImports(t) {
-		if !under(pkg, "internal/gui/widget") {
-			continue
-		}
-		for _, imp := range imports {
-			if !under(imp, "internal/gui/win32") {
-				t.Errorf("%s imports %s; widgets may import only internal/gui/win32", pkg, imp)
 			}
 		}
 	}

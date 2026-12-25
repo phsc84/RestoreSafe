@@ -6,7 +6,8 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // reloaded is the result of reading the configuration file again. updating

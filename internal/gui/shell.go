@@ -3,8 +3,9 @@ package gui
 import (
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // shell is the new interface around the pages: the sidebar, the status bar
@@ -27,11 +28,15 @@ func (a *app) createShell() error {
 	for i, name := range view.Navigation() {
 		items = append(items, widget.SidebarItem{Glyph: sidebarGlyphs[i], Text: name, Bottom: i == view.PageYubiKey})
 	}
-	sidebar, err := widget.NewSidebar(t, a.hwnd, idSidebar, items)
+	sidebar, err := widget.NewSidebar(t, a.hwnd, idSidebar, widget.SidebarLayout{Row: 34, Glyph: 12, Text: 8}, items)
 	if err != nil {
 		return err
 	}
-	sidebar.OnSelect = a.showPage
+	sidebar.OnSelect = func(page int) {
+		if page != a.page { // choosing the shown page again does nothing
+			a.showPage(page)
+		}
+	}
 	a.shell.sidebar = sidebar
 
 	status, err := widget.NewPanel(t, a.hwnd, idStatus, widget.PanelStyle{Back: t.Palette.SurfaceAlt})

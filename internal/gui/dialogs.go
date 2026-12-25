@@ -4,10 +4,10 @@ import (
 	"errors"
 
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 	"golang.org/x/sys/windows"
 )
 

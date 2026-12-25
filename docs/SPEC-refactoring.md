@@ -86,7 +86,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 - The same for struct fields, and for the parameters that carry them: a value handed from a workflow to the window can lose its last reader when the window changes. Look also for parameters that get the same constant from every caller, parameters the body never uses, exported constants without a use, and methods only tests call: `deadcode` doesn't report constants, and takes every method of a type as used once a value of it is stored in an interface. A small program finds the candidates: load the module with `golang.org/x/tools/go/packages` (`LoadSyntax`), and count for each field, name and parameter the uses in `TypesInfo`, leaving out assignments and test files. It can't tell fields of Windows structures, fields that JSON or a template reads, and structs compared with `==`; check each candidate by removing it and compiling with the tests (refactoring before 2.4.0 RF-190 to RF-193).
 - Work done for a result nobody looks at: a report built in full of which the window shows only the problems (RF-189), a checksum computed for a field without a reader (RF-190).
 - Fallbacks for a value that production code always sets: only tests reach them, and no tool reports them. Follow the field to where it is filled (refactoring 2.3 RF-168).
-- Wrapper functions in `gui/win32` with no caller.
+- Functions of the toolkit in safekit that none of the three programs calls (its SPEC-toolkit TK-8).
 - Conversions that undo each other (a value turned into flags and back).
 - Wording and comments of an older version: file kinds, formats or screens that no longer exist (e.g. 1.x `.challenge` files, the first GUI).
 - Protocols that rely on text: code that parses or matches text meant for people (prompts, log lines) to decide what to do.
@@ -149,7 +149,7 @@ Looked at in a round and decided against for good, so that later rounds don't re
 | Faster cryptography | AES-GCM and SHA-256 already run on the processor's own instructions | A profile shows the cryptography itself, not the drives, limiting a backup |
 | Splitting `gui/view/strings.go` | Only texts; one place keeps them consistent and easy to review. It is the exception to the 500-line limit of 5.1 | The texts are translated, or the file holds more than texts |
 | The Restore backup window on the shared plan window | It is sized by the user, checks while the user types and has its own destination field; sharing more would put options for all three windows on one | The three windows come to work alike |
-| One registry for all window procedures | Would put Go objects into `gui/win32`, or top-level windows into `gui/widget`, for about 40 lines | — |
+| One registry for all window procedures | Would put Go objects into `win32`, or top-level windows into `widget`, of safekit, for about 40 lines | — |
 | A common core of the three plan views | Couples three views that are tested on their own, for a few lines | Their fields come to match |
 | Merging `gui/view` into `gui` | The window's logic would leave its tested package | — |
 | Generated Win32 bindings; merging the `win32` wrappers with one caller | Generated code counts too; the wrappers keep `unsafe` in one package | — |

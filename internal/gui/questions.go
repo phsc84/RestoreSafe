@@ -3,8 +3,9 @@ package gui
 import (
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // questions shows the questions of an operation: the Create backup window,
