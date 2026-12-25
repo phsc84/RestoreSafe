@@ -731,12 +731,12 @@ Purpose: change the configuration without another program, and learn of a mistak
 
 | ID | Requirement |
 |---|---|
-| ST-11 | From the top: a line about comments and indentation beside the field **Find**; the text, monospaced, without line wrap; the line and column of the cursor; the message; the buttons **Open in Editor** at the left, **Check**, **Save** (primary) and **Cancel** at the right. |
+| ST-11 | From the top: a line about comments and indentation beside the field **Find**; the text, monospaced, without line wrap, with line numbers and with colors for keys, texts in quotes, numbers and constants, and comments (2.4.0 SF-67; none in high contrast); the line and column of the cursor; the message; the buttons **Open in Editor** at the left, **Check**, **Save** (primary) and **Cancel** at the right. |
 | ST-12 | **Check** and **Save** check the text as at start (11.6). A mistake is named with its remedy and "Nothing was saved.", and its line is selected in the text; for a value outside its limits, that is the line of its setting. A right text says "The file is correct. It isn't saved yet." after Check. |
 | ST-13 | **Save** writes only a text that loads. It never overwrites what another program has changed since the window opened, and says so. The file is replaced in one step, so it is always the old or the new one; a symbolic link stays one. Then the window closes and the configuration is read again (ST-2); during an operation, once it has ended. A text without a change writes nothing. |
 | ST-14 | **Cancel**, Esc and closing the window (also the main one, from the taskbar) ask "Discard your changes?" when there are any; keeping them is the default. |
 | ST-15 | **Open in Editor** closes the window, with the question of ST-14, and opens the file in its default application (Notepad when it has none). A file the window can't show unchanged is offered there directly, with the reason: one that isn't UTF-8, is larger than 512 KB, or can't be read. |
-| ST-16 | Keys: Ctrl+S saves; Ctrl+F goes to **Find**, which looks for the text without regard to case; Enter there and F3 find the next place, Shift+F3 the one before, Esc goes back to the text. Tab inserts two spaces, as YAML forbids tabs, and indents the selected lines; Ctrl+Tab and Shift+Tab leave the text. Undo works in several steps. |
+| ST-16 | Keys: Ctrl+S saves; Ctrl+F goes to **Find**, which looks for the text without regard to case; Enter there and F3 find the next place, Shift+F3 the one before, "2 of 5" beside the field says which one it is, Esc goes back to the text. The mouse wheel scrolls without an animation. Tab inserts two spaces, as YAML forbids tabs, and indents the selected lines; Ctrl+Tab and Shift+Tab leave the text. Undo works in several steps. |
 
 ## 11. Workflow interface
 
