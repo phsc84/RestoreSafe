@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // detailsDialog shows a report ("Show details" of a plan or result) in a

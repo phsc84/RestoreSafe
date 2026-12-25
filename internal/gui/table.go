@@ -2,8 +2,9 @@ package gui
 
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // table shows a view.Table in a list view whose columns the user can
@@ -40,7 +41,7 @@ func newTable(t *widget.Theme, parent win32.HWND, id uintptr) *table {
 		return &table{theme: t}
 	}
 	win32.ListSetupPlain(h, false)
-	widget.StyleListHeader(t, h)
+	widget.StyleListHeader(t, h, nil)
 	win32.ListEnableInfoTips(h)
 	tb := &table{theme: t, hwnd: h}
 	tb.restyle()

@@ -12,11 +12,11 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/health"
 	"github.com/phsc84/restoresafe/internal/workflow/keycheck"
 
+	"github.com/phsc84/safekit/win32"
 	"golang.org/x/sys/windows"
 )
 

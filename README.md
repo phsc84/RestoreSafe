@@ -484,7 +484,7 @@ This builds the released state: it updates the local `main` from `origin`, switc
 | Folder | Content |
 |---|---|
 | `cmd/restoresafe` | Entry point of `RestoreSafe.exe` |
-| `internal/gui` | The window application: `gui/flow` (operation lifecycle and questions), `gui/view` (what every page and dialog shows, as plain Go), `gui/widget` (drawn controls and the theme), `gui/win32` (the Windows API it uses) |
+| `internal/gui` | The window application: `gui/flow` (operation lifecycle and questions), `gui/view` (what every page and dialog shows, as plain Go), and the pages and dialogs. The controls, the theme and the Windows API it uses are in [safekit](https://github.com/phsc84/safekit), shared with two other programs |
 | `internal/workflow` | Backup, restore, verify, and the startup health check, plus what they share (unlocking, restore points); `workflow/interact` is the contract between the workflows and the GUI |
 | `internal/format` | The backup format: TAR archive, container, manifest, set writer, inventory, and file names |
 | `internal/security` | Encryption and key derivation (`cryptox`), recovery codes, YubiKey through Windows WebAuthn |

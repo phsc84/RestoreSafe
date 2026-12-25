@@ -50,6 +50,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A file last changed on 1970-01-01 at 00:00 UTC, as some archives set it, keeps that time when it is restored; before, it got the time of the restore.
 - **Verify…** said that every file matched, without a warning, when the backup holds some files only in an older version because they could not be read when it was made. It now warns and the log names them, as a restore does; it also names files whose names Windows does not allow.
 
+### Dependencies
+- `github.com/phsc84/safekit` 0.2.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. The window looks and works as before.
+
 ## [2.3.0] - 2026-12-21
 
 ### Security

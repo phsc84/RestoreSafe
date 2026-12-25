@@ -6,7 +6,7 @@
 | Planned | Later: editing the configuration (decision 1). Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
 | Manual tests | [GUIDE-test.md](GUIDE-test.md) |
-| Dependencies | None new: Win32 through `golang.org/x/sys/windows`, no cgo |
+| Dependencies | Win32 through `golang.org/x/sys/windows` and the own toolkit in safekit, no cgo |
 
 ## 0. How to use this document (read first)
 
@@ -909,8 +909,8 @@ else                                                        -> Protected
 | `internal/gui` | Composition root and Win32 screens: `Run`, the app, the message loop, the shell (sidebar, status bar strip), one file per page and dialog. Page files only render views and forward input. |
 | `internal/gui/flow` | Operation lifecycle without Win32: the bridge (12.2), the `interact.UI` implementation (questions go to a `Dialogs` interface the `gui` package implements), the state machine of section 4, the speed. |
 | `internal/gui/view` | View models without Win32: plain functions from snapshot, plans and state to what each page and dialog shows; every user-visible string (`strings.go`) and all formatting (`format.go`). |
-| `internal/gui/widget` | Reusable Win32 controls and the theme: palette and metrics (3.3), fonts and glyphs, DIP scaling, layout helper, card and hero containers, badges, bars, step trail, sidebar, list view with groups. Knows nothing about backups. |
-| `internal/gui/win32` | Thin wrapper over the Win32 functions, structs and constants the GUI uses (user32, gdi32, comctl32, shell32, ole32, msftedit). No logic. Structs mirror the Windows SDK layout; every call that can fail returns an error built from `GetLastError`. |
+| `widget` of [safekit](https://github.com/phsc84/safekit) | Reusable Win32 controls and the theme, shared with TidySafe and DeskSafe: palette and metrics (3.3), fonts and glyphs, DIP scaling, layout helper, card and hero containers, badges, bars, step trail, sidebar, list view with groups. Knows nothing about backups. |
+| `win32` of safekit | Thin wrapper over the Win32 functions, structs and constants the GUI uses (user32, gdi32, comctl32, shell32, ole32, msftedit). No logic. Structs mirror the Windows SDK layout; every call that can fail returns an error built from `GetLastError`. |
 | `internal/workflow/interact` | The contract between the workflows and the frontend: `interact.UI`, the plan types (11.2), problem codes (11.8), `Report`, `Progress`, `Result`, `ErrCancelled`. |
 | `internal/workflow/plan` | Planning without a password: source resolution and backup names, full or differential per folder, key plan, retention candidates and preview. |
 | `internal/workflow/health` | `health.Snapshot` (11.1). |
@@ -921,7 +921,7 @@ else                                                        -> Protected
 Imports point downward only; `internal/architecture` checks it (its package documentation lists the layers and rules). Two rules shape this layout:
 
 - No workflow package may import `backup`, `restore`, `verify` or `health`. Therefore the backup type planning and the retention selection live in `workflow/plan`, which `backup` and `health` both import. The "next" type on Create backup, the Create backup window, the retention preview and the retention the run performs share one implementation (11.2, 11.3).
-- `gui/flow` and `gui/view` import neither `gui/widget` nor `gui/win32` nor `golang.org/x/sys/windows`; `gui/widget` imports only `gui/win32`. Everything that decides what the user sees is testable without a window (SPEC-test 4).
+- Only `gui` itself imports the toolkit (`widget`, `win32`); `gui/flow` and `gui/view` import neither it nor `golang.org/x/sys/windows`. The rules of the toolkit are in `docs/SPEC-toolkit.md` of safekit: it knows no backups and touches no files. Everything that decides what the user sees is testable without a window (SPEC-test 4).
 
 ### 12.2 Threads and the bridge
 
