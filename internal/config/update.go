@@ -62,6 +62,17 @@ func Update(path string, now time.Time) (string, error) {
 	return backup, nil
 }
 
+// testHookReplace lets a test fail or watch replaceFile before a step, "write" or
+// "rename"; tmp is the temporary file.
+var testHookReplace func(step, tmp string) error
+
+func replaceStep(step, tmp string) error {
+	if testHookReplace == nil {
+		return nil
+	}
+	return testHookReplace(step, tmp)
+}
+
 // replaceFile writes data to a temporary file next to path and renames it
 // over path, so path is either the old or the new file, never a part.
 func replaceFile(path string, data []byte, mode os.FileMode) error {
@@ -70,7 +81,9 @@ func replaceFile(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	name := tmp.Name()
-	_, err = tmp.Write(data)
+	if err = replaceStep("write", name); err == nil {
+		_, err = tmp.Write(data)
+	}
 	if err == nil {
 		err = tmp.Sync()
 	}
@@ -79,6 +92,9 @@ func replaceFile(path string, data []byte, mode os.FileMode) error {
 	}
 	if err == nil {
 		err = os.Chmod(name, mode)
+	}
+	if err == nil {
+		err = replaceStep("rename", name)
 	}
 	if err == nil {
 		err = os.Rename(name, path)

@@ -213,8 +213,14 @@ try {
 
   # ST-13: the same change in the editor of the window.
   Return-Shows $main "At 1.0 MB"
-  Click-Control $main SettingsEdit
-  $ed = Wait-Until { Find-Window $p.Id "RestoreSafeConfigEditor" } 20 "the editor"
+  # The check after a reading makes the buttons of Settings anew: a click
+  # posted to an old one is lost, so click again until the editor is open.
+  $ed = Wait-Until {
+    $b = Find-Control $main SettingsEdit -Enabled
+    if ($b) { Click $b }
+    Start-Sleep -Milliseconds 700
+    Find-Window $p.Id "RestoreSafeConfigEditor"
+  } 20 "the editor"
   $field = [U]::Children($ed) | Where-Object { [U]::Class($_) -eq "RICHEDIT50W" } | Select-Object -First 1
   Snap $ed "editor"
   $o = Test-Overlaps $ed "editor"

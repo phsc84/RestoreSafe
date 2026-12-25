@@ -1,5 +1,5 @@
 {
-  "commit": "b219515",
+  "commit": "843d235",
   "date": "2026-12-25",
   "checks": {
     "deadcode": [],
@@ -10,13 +10,13 @@
     "vet": []
   },
   "size": {
-    "files": 241,
-    "functions": 1784,
+    "files": 189,
+    "functions": 1392,
     "over": [
       {
         "name": "internal/gui/view/strings.go",
         "measure": "file",
-        "value": 733
+        "value": 750
       },
       {
         "name": "internal/workflow/backup/workflow.go operation.run",
@@ -36,8 +36,8 @@
       "reached": 20
     },
     "internal/config": {
-      "statements": 433,
-      "reached": 411
+      "statements": 484,
+      "reached": 461
     },
     "internal/format/archive": {
       "statements": 721,
@@ -68,24 +68,16 @@
       "reached": 297
     },
     "internal/gui": {
-      "statements": 3369,
-      "reached": 2398
+      "statements": 3522,
+      "reached": 2532
     },
     "internal/gui/flow": {
       "statements": 226,
       "reached": 218
     },
     "internal/gui/view": {
-      "statements": 1809,
-      "reached": 1711
-    },
-    "internal/gui/widget": {
-      "statements": 788,
-      "reached": 733
-    },
-    "internal/gui/win32": {
-      "statements": 658,
-      "reached": 463
+      "statements": 1816,
+      "reached": 1718
     },
     "internal/logging": {
       "statements": 107,
@@ -179,14 +171,6 @@
       "statements": 75,
       "reached": 74
     },
-    "tools/ci": {
-      "statements": 364,
-      "reached": 0
-    },
-    "tools/ci/check": {
-      "statements": 182,
-      "reached": 179
-    },
     "tools/kdfbench": {
       "statements": 55,
       "reached": 0
@@ -195,13 +179,9 @@
       "statements": 72,
       "reached": 0
     },
-    "tools/quality": {
-      "statements": 543,
-      "reached": 168
-    },
-    "tools/quality/measure": {
-      "statements": 435,
-      "reached": 403
+    "tools/visual": {
+      "statements": 90,
+      "reached": 0
     },
     "tools/visualdiff": {
       "statements": 55,
@@ -708,6 +688,9 @@
     "internal/workflow/verify": "648e49e660c02ebb"
   },
   "tests": [
+    "internal/config TestSaveTextOnAFullDisk",
+    "internal/config TestSaveTextSurvivesACrash",
+    "internal/config TestSaveTextWhenTheDriveIsGone",
     "internal/e2e TestCancelAtEachPhase",
     "internal/e2e TestDriveGoneDuringRestore",
     "internal/format/archive TestBuildTarStopsWhenTheOutputFails",
