@@ -141,15 +141,19 @@ Authentication note: GitHub accepts no passwords over HTTPS. After `gh auth logi
 
 ## 7. Git quick workflow (pull, commit, push)
 
-The workflow of the repository (branches, commits, pull requests, CI, releases) is in [CONTRIBUTING.md](CONTRIBUTING.md). Work happens on `dev` (pushed directly; CI runs on every push), never on `main`, which changes only through a release pull request; the commands below are the daily basics on `dev`.
+The workflow of the repository (branches, commits, pull requests, CI, releases) is in [CONTRIBUTING.md](CONTRIBUTING.md). Each item gets a branch from `dev` and a pull request back into `dev`; `main` changes only through a release pull request. The commands below are the daily basics.
 
 ```powershell
 cd C:\dev\RestoreSafe
-git pull
+git fetch
+git switch -c <branch> origin/dev
 git status
 git add .
 git commit -m "Short, clear description"
-git push
+git push -u origin <branch>
+gh pr create --base dev
+gh pr checks --watch
+gh pr merge --merge --delete-branch
 ```
 
 ### The pre-push hook
@@ -196,7 +200,7 @@ The tool for the Windows version resources, `goversioninfo`, is pinned in `go.mo
 
 ## 9. Update the Go version used by the application
 
-Do this on `dev` (CONTRIBUTING.md section 1). CI takes the Go version from `go.mod` (`go-version-file`), so `go.mod` is the only place to change it.
+Do this on a branch from `dev` (CONTRIBUTING.md section 1). CI takes the Go version from `go.mod` (`go-version-file`), so `go.mod` is the only place to change it.
 
 ### Step 1 – Upgrade Go
 
@@ -334,7 +338,7 @@ The example is version 2.1.0; replace it with the version you release. The steps
 1. On `dev`: in `CHANGELOG.md`, the section of the coming version is headed `## [2.1.0] - Unreleased`. Review it and replace `Unreleased` with today's date (`## [2.1.0] - 2026-12-01`).
 2. Set the version in `build\versioninfo.json` (four places: `FileVersion` and `ProductVersion`, each as numbers and as text).
 3. Write the release notes for users into `release-notes\2.1.0.md`, one file per release next to the earlier ones: the highlights, what users must know before updating, and the Download section (SmartScreen, Smart App Control, the optional checksum). The CHANGELOG section is the source; link to it for the full list. Links into the repository point at the release's tag (`blob/v2.1.0/...`, `raw.githubusercontent.com/.../v2.1.0/...`), so they keep showing what was released; they work once the tag is pushed (Step 3 below).
-4. Commit the three files together, push, and wait for CI on `dev` to be green (`gh run list --branch dev --limit 1`). The pull request of step 2 then shows the release notes for review with the rest of the release.
+4. Commit the three files together on a branch, merge it into `dev` with a pull request, and wait for CI on `dev` to be green (`gh run list --branch dev --limit 1`). The pull request of step 2 then shows the release notes for review with the rest of the release.
 
 ### Step 2 – Merge `dev` into `main`
 
@@ -383,4 +387,4 @@ git push
 
 ### Step 7 – Start the next plan
 
-Right after the release, on `dev`: replace the content of `docs\PLAN.md` with the plan of the next release (SPEC-docs section 3). It takes over the open items, and the finished round's result as the baseline of the next one (SPEC-refactoring section 8, step 5).
+Right after the release, with a pull request into `dev`: replace the content of `docs\PLAN.md` with the plan of the next release (SPEC-docs section 3). It takes over the open items, and the finished round's result as the baseline of the next one (SPEC-refactoring section 8, step 5).

@@ -7,7 +7,8 @@ How changes get from an idea into a release: branches, commits, pull requests, t
 | Branch | Holds | Rules |
 |---|---|---|
 | `main` | The latest release (now 2.3.0) | Changes only at a release, through a pull request from `dev` (section 7). GitHub shows `main` by default. |
-| `dev` | The work towards the next release: features, fixes, refactoring rounds | Committed and pushed to directly; CI runs on every push. Keep it building and green, so a release can be made from it at any time. |
+| `dev` | The work towards the next release: features, fixes, refactoring rounds | Changes arrive through pull requests only, merged once CI is green, so a release can be made from it at any time. |
+| A branch per item, e.g. `rf-214-toolkit` | One item of the plan, or a small group of them | Created from `dev`, merged back with a pull request, then deleted (section 3). |
 | A branch for larger work, e.g. `v3` or `feature-<name>` | A next major version or a feature that takes longer than one release | Created from `dev` only when needed; bring it up to date with `git merge dev` regularly, and merge it back into `dev` with a pull request when it is done. Then delete it. |
 
 An urgent fix while `dev` holds work that is not ready for a release goes on a short branch from `main` (e.g. `fix-2.0.1`), into `main` with a pull request, and is released from there; then merge `main` into `dev`. Without unreleased work on `dev`, the fix simply goes through `dev`.
@@ -19,9 +20,11 @@ GitHub enforces this for `main` with the ruleset in [.github/rulesets/release-br
 - the branch cannot be force-pushed or deleted;
 - no approval is required (GitHub does not let anyone approve their own pull request).
 
-The JSON file is the definition. To change a rule, edit the file, commit it, and run `powershell -ExecutionPolicy Bypass -File scripts\apply-rulesets.ps1` (Windows blocks scripts by default; the bypass applies to that run only), which replaces the ruleset on GitHub with the file's content (it needs `gh` logged in with admin rights). A change made in the GitHub settings instead is overwritten by the next run of the script. `dev` and the other branches are not protected.
+The JSON file is the definition. To change a rule, edit the file, commit it, and run `powershell -ExecutionPolicy Bypass -File scripts\apply-rulesets.ps1` (Windows blocks scripts by default; the bypass applies to that run only), which replaces the ruleset on GitHub with the file's content (it needs `gh` logged in with admin rights). A change made in the GitHub settings instead is overwritten by the next run of the script. `dev` and the other branches are not protected: that `dev` changes only through pull requests is a rule of this document, not one GitHub enforces.
 
-Stay on `dev` for daily work. To bring your local `main` up to date without leaving it, run `git fetch origin main:main` (it only moves `main` forward, so it cannot lose anything). `build-release.ps1` switches to `main` by itself to build exactly what is released, and back afterwards; don't stay on `main`: a commit made on `main` cannot be pushed.
+RestoreSafe, TidySafe and DeskSafe work the same way: a branch and a pull request for each item or small group, merged with a merge commit once CI is green. Only the target differs: before version 1.0 there is no `dev`, and pull requests go into `main`. TidySafe and DeskSafe change to `dev` once both have reached 1.0.
+
+To bring your local `main` up to date without leaving it, run `git fetch origin main:main` (it only moves `main` forward, so it cannot lose anything). `build-release.ps1` switches to `main` by itself to build exactly what is released, and back afterwards; don't stay on `main`: a commit made on `main` cannot be pushed.
 
 A pull request lives on GitHub, not in Git: its commits are those of its branch. See them with `gh pr list --state all`, `gh pr view <number>`, and `gh pr checks <number>`.
 
@@ -35,18 +38,19 @@ A pull request lives on GitHub, not in Git: its commits are those of its branch.
 
 ## 3. Pull requests
 
-A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are four kinds:
+A pull request (PR) asks to merge one branch into another. GitHub shows its commits, the combined diff, and the result of CI for its newest commit. There are five kinds:
 
+- an item of the plan, or a small group of them, into `dev`: the daily work;
 - `dev` into `main`: a release (section 7);
 - a branch for larger work into `dev`, when that work is done;
 - an urgent fix into `main` (section 1);
 - a dependency or GitHub action update from Dependabot into `dev` ([.github/dependabot.yml](../.github/dependabot.yml), weekly); merge it when CI is green, and it reaches `main` with the next release.
 
-1. Push the branch: `git push -u origin <branch>`.
+1. Create the branch from the newest `dev` (`git fetch`, `git switch -c <branch> origin/dev`) and push it: `git push -u origin <branch>`.
 2. Open the PR, on GitHub or with `gh pr create --base <target>`. Open it as a **draft** (`--draft`) while the work goes on: CI runs on every push, but the PR cannot be merged by mistake.
 3. The description says what the PR changes and, for plan work, which items it covers.
 4. Mark it ready (`gh pr ready`) when the work is done and CI is green.
-5. Merge it on GitHub with **Merge pull request** (or `gh pr merge --merge`). The button is enabled once every check is green. Only merge commits are allowed: squashing would fold the small commits of section 2 into one, and rebasing would rewrite them.
+5. Merge it once every check is green, on GitHub with **Merge pull request** (or `gh pr merge --merge --delete-branch`; never delete `dev`). GitHub enforces the green checks for `main` only; for `dev`, look at them first (`gh pr checks <number>`). Only merge commits are allowed: squashing would fold the small commits of section 2 into one, and rebasing would rewrite them.
 
 ## 4. CI (GitHub Actions)
 
@@ -90,9 +94,9 @@ The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-r
 
 A release ships with every dependency up to date: the Go version, the modules, the tools in `go.mod`, and the GitHub actions ([GUIDE-development.md](GUIDE-development.md) section 9). Look for updates (`go list -m -u all`) at the start of the work on a release and again right before it; one that is left out needs a reason in the plan.
 
-1. On `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `build/versioninfo.json`, write the release notes for users into `release-notes/<version>.md`, push, and wait for CI to be green.
+1. With a pull request into `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `build/versioninfo.json`, write the release notes for users into `release-notes/<version>.md`. Merge it once CI is green.
 2. Merge `dev` into `main` with a pull request (`gh pr create --base main --head dev --title "Release 2.1.0"`); CI checks the release state once more before `main` changes.
 3. On `dev`, with a clean working tree, run `build-release.ps1`: it updates the local `main` from `origin`, switches to it, builds, and switches back to `dev`. It writes `dist/RestoreSafe-<version>.zip`, `dist/SHA256SUMS.txt`, and `dist/RELEASE-NOTES-<version>.md`, and `sandbox/RestoreSafe.exe`. Always build in your working checkout, not in a separate clone, so `dist/` and `sandbox/` hold the release.
 4. Tag that commit of `main` with an annotated tag; `build-release.ps1` prints the command (`git tag -a v2.1.0 main -m "Release version 2.1.0"`, `git push origin v2.1.0`).
 5. Create the GitHub release as a **draft** with the release notes of `release-notes/<version>.md`, the ZIP, and `SHA256SUMS.txt`. Download the ZIP from the draft, check it, and run it once; then publish.
-6. Bring `dev` up to date with the merge (`git merge main`).
+6. Bring `dev` up to date with the merge (`git merge main`, `git push`): the only direct push to `dev`, as it brings nothing that a pull request didn't check.
