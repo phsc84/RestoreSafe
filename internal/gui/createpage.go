@@ -28,7 +28,6 @@ const (
 	cardRowHeight     = 24
 	rowGap            = 4
 	cardHeadingHeight = 22
-	barHeight         = 8
 	iconWidth         = 22
 	calloutPadding    = 8
 	linkPadding       = 12
@@ -208,23 +207,7 @@ func (o *createPage) fillStorage() {
 	if len(v.Segments) == 0 {
 		return
 	}
-	bar, err := widget.NewBar(t, c.panel.HWND(), t.Palette.Surface, t.Palette.SurfaceAlt)
-	if err == nil {
-		c.panel.Adopt(bar.HWND())
-		var segments []widget.Segment
-		for _, s := range v.Segments {
-			if s.Kind != view.SegmentFree {
-				segments = append(segments, widget.Segment{Fraction: s.Fraction, Color: segmentColor(t.Palette, s.Kind)})
-			}
-		}
-		bar.Set(segments, v.Used)
-		c.row(barHeight, cell{hwnd: bar.HWND(), fill: true})
-	}
-	var legend []cell
-	for _, s := range v.Segments {
-		legend = append(legend, cell{hwnd: c.tip(c.label(s.Text, widget.TextCaption, t.Palette.TextSecondary), s.Tip), fill: true})
-	}
-	c.row(cardRowHeight, legend...)
+	c.storageBar(v.Segments, v.Used)
 	if v.Estimate != "" {
 		c.row(cardRowHeight, cell{hwnd: c.label(v.Estimate, widget.TextSmall, t.Palette.TextSecondary), fill: true})
 	}

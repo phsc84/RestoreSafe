@@ -48,12 +48,16 @@ func badgeColors(p widget.Palette, k view.BadgeKind) (fore, back widget.Color) {
 	return p.Full, p.FullBack
 }
 
-// segmentColor is the color of a segment of the storage bar.
+// segmentColor is the color of a segment of the storage bar and of its square
+// in the legend.
 func segmentColor(p widget.Palette, k view.SegmentKind) widget.Color {
-	if k == view.SegmentBackups {
+	switch k {
+	case view.SegmentBackups:
 		return p.BarBackups
+	case view.SegmentOther:
+		return p.BarOther
 	}
-	return p.BarOther
+	return p.SurfaceAlt
 }
 
 // glyphOf is the widget glyph of a view glyph.
