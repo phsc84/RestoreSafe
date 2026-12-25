@@ -436,10 +436,14 @@ func (a *app) confirm(owner win32.HWND, c view.Confirm) bool {
 }
 
 // dialogOwner is the window questions and confirmations are modal to: the
-// Restore backup window while it is open, the main window otherwise.
+// Restore backup window or the configuration editor while it is open, the main
+// window otherwise.
 func (a *app) dialogOwner() win32.HWND {
 	if a.restore != nil {
 		return a.restore.win.hwnd
+	}
+	if a.editor != nil {
+		return a.editor.win.hwnd
 	}
 	return a.hwnd
 }

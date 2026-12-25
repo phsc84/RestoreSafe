@@ -295,6 +295,10 @@ func (a *app) showResultDetails() {
 
 // onClose handles closing the window (GUI spec 6.4, 12.4).
 func (a *app) onClose() {
+	if a.editor != nil { // from the taskbar: it asks about changes
+		a.editor.command(win32.IDCANCEL)
+		return
+	}
 	switch a.machine.CloseRequested() {
 	case flow.CloseNow:
 		win32.DestroyWindow(a.hwnd)

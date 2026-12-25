@@ -28,6 +28,6 @@
   "exceptions": [
     {"name": "internal/workflow/backup/workflow.go operation.run", "measure": "complexity", "value": 24, "reason": "One sequence of steps (SPEC-refactoring 5.8)"},
     {"name": "internal/workflow/backup/workflow.go operation.run", "measure": "lines", "value": 131, "reason": "One sequence of steps (SPEC-refactoring 5.8)"},
-    {"name": "internal/gui/view/strings.go", "measure": "file", "value": 733, "reason": "Only texts; one place keeps them consistent (SPEC-refactoring 5.8)"}
+    {"name": "internal/gui/view/strings.go", "measure": "file", "value": 750, "reason": "Only texts; one place keeps them consistent (SPEC-refactoring 5.8)"}
   ]
 }

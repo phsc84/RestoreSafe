@@ -111,11 +111,15 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 
 | ID | Check | Hints |
 |---|---|---|
-| ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) | |
+| ST-1 | **Edit config.yaml** opens the loaded file (also with `-config`) in the window "Edit config.yaml", with the text as it is in the file | |
 | ST-2 | No **Reload** on Settings. A return after a valid change: all pages update | `Check-Interactions.ps1` checks Settings and the Create backup hero |
 | ST-2 | A return after an invalid change: error on the card and on the Create backup hero, previous configuration still active; fixed and back, the error is gone | `Check-Interactions.ps1` |
 | ST-2 | Change `config.yaml` in an editor and return to RestoreSafe: every page shows the new values. **Back up now…** plans with a new `backup_directory`; a file that doesn't load opens no plan, the hero shows the error. A change saved while the Create backup window is open: on return, or with **Start**, the window shows the new plan without closing, and the main window behind it doesn't change until it closes | `Check-Interactions.ps1` checks **Back up now…** with both, and **Start**. |
 | ST-2 | A change saved while an operation runs is used once it has ended | |
+| ST-12, ST-13 | A wrong value, a setting with a typo and a tab: **Check** and **Save** name the mistake, select its line and save nothing. A right change: the window closes and Settings shows it at once | `Check-Interactions.ps1` checks a wrong and a right value. |
+| ST-13 | Change the file in Notepad while the window is open, then **Save**: it refuses and the file keeps Notepad's change | |
+| ST-14, ST-15 | With a change, **Cancel**, Esc, the close button, **Open in Editor** and **Close window** on the taskbar ask first; without one they don't. **Open in Editor** opens the default application | |
+| ST-16 | Ctrl+F, F3, Shift+F3, Tab with and without a selection, Ctrl+Z, Ctrl+S; at 150 % scaling and in a small window nothing is cut off | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |
 | 14 | Broken `config.yaml` at start: message box, then RestoreSafe ends | |

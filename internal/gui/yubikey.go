@@ -136,6 +136,7 @@ func (a *app) yubiKeyTested() {
 	a.yk.test = r
 	a.refreshShell()
 	a.focusPage()
+	a.followConfig() // nothing was read again during the test
 }
 
 // deviceChanged waits until the devices settle: a YubiKey sends several

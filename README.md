@@ -120,7 +120,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    "C:\Tools\RestoreSafe\RestoreSafe.exe" -config="D:\Configs\home-backup.yaml"
    ```
 
-   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window.
+   The Settings page shows which configuration is loaded. Its **Edit config.yaml** changes it; changes you save with another program apply when you return to the RestoreSafe window.
 3. In `config.yaml` edit at least parameters `source_directories` and `backup_directory`.
 
    For any other parameters you may keep the default values or adjust them according to your needs. Every parameter is explained in `config-SAMPLE.yaml`.
@@ -177,7 +177,7 @@ Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar,
 
 - **Create backup** - whether your folders are protected, and **Back up now…**. The status at the top is green when every folder has a recent complete backup, amber for a warning (e.g. your last backup is older than `reminder_days`), and red for an error (e.g. the backup directory is not reachable); it names the problem and offers the action that fixes it. Below: your folders with the date of their newest backup and the type of the next one (and a note when the last backup failed or was cancelled); the backup directory and its free space; and your keys.
 - **Restore backup** - every backup run with its backup sets and a **Show log** link, and **Restore…** and **Verify…** for the selected run. Clicking a run or any of its folders selects the run; to act on a single folder, choose it in the folder filter at the top.
-- **Settings** - what `config.yaml` says, in words, and **Edit config.yaml**.
+- **Settings** - what `config.yaml` says, in words, and **Edit config.yaml** to change it: the editor checks what you write before it saves, and what you save applies at once.
 - **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
 RestoreSafe checks your backups when it starts, after every operation, and each time you return to its window from another program, so a drive you connected or backups you deleted in Explorer show without a button; a changed `config.yaml` is read again then too. Where something can change while the window stays in front, such as a drive that is plugged in again, the message offers **Check again**.

@@ -111,8 +111,8 @@ func (a *app) ownMessage(msg uint32, wparam uintptr) bool {
 		a.reloadDone()
 	case msgAskUpdate:
 		a.askConfigUpdate()
-	case msgConfigStat:
-		a.configStatDone()
+	case msgWorked:
+		a.worked()
 	case msgYubiKeyDiagnosed:
 		a.yubiKeyDiagnosed()
 	case msgYubiKeyTested:

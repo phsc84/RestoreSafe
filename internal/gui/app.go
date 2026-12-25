@@ -46,7 +46,7 @@ const (
 	msgDestChecked = win32.WM_APP + 6  // the Restore backup window's check of the choices is done
 	msgReloaded    = win32.WM_APP + 7  // the configuration file was read again
 	msgAskUpdate   = win32.WM_APP + 10 // offer to update the configuration file, if it needs it
-	msgConfigStat  = win32.WM_APP + 11 // the configuration file was compared with the one in use
+	msgWorked      = win32.WM_APP + 11 // a worker of work has finished
 )
 
 const (
@@ -72,6 +72,9 @@ type app struct {
 	plan    *planDialog    // open Create backup window, if any
 	restore *restoreDialog // open Restore backup window, if any
 	verify  *verifyDialog  // open Verify window, if any
+	editor  *configEditor  // open configuration editor, if any
+	// openingEditor is set while the file is read for the editor.
+	openingEditor bool
 	// credential is the open credential dialog, if any.
 	credential *credentialDialog
 	// lastDestination is where the last restore of this session went.
@@ -135,7 +138,7 @@ type app struct {
 	pendingSn     *health.Snapshot
 	pendingDest   *destCheck
 	pendingReload *reloaded
-	pendingStats  []configStat
+	pendingWork   []func() // what work goes on with on the window's thread
 }
 
 // Run shows the main window and runs the message loop until it is closed. It

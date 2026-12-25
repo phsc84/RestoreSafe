@@ -174,7 +174,7 @@ func (a *app) do(action view.Action) {
 	case view.ActionOpenSettings:
 		a.showPage(view.PageSettings)
 	case view.ActionEditConfig:
-		a.open(a.opts.ConfigPath, true)
+		a.editConfig()
 	case view.ActionCancel:
 		a.confirmCancel()
 	case view.ActionShowLog:
@@ -284,6 +284,9 @@ func (a *app) withSameBackups(then func()) {
 
 // focusPage puts the keyboard focus on the shown page's first action.
 func (a *app) focusPage() {
+	if a.editor != nil {
+		return // an operation that ends doesn't take the focus from it
+	}
 	switch a.page {
 	case view.PageCreate:
 		a.shell.create.focus()

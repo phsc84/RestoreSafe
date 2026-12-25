@@ -93,35 +93,15 @@ func (a *app) reloadDone() {
 	}
 }
 
-// configStat is the stamp of the configuration file and what waits for it.
-type configStat struct {
-	stamp config.Stamp
-	then  func(changed bool)
-}
-
 // statConfig calls then with whether the configuration file has changed
 // since it was read. The file is looked at on a worker goroutine: it can be
 // on an unreachable network drive.
 func (a *app) statConfig(then func(changed bool)) {
 	path := a.opts.ConfigPath
-	go func() {
-		s := configStat{stamp: config.StampOf(path), then: then}
-		a.mu.Lock()
-		a.pendingStats = append(a.pendingStats, s)
-		a.mu.Unlock()
-		win32.PostMessage(a.hwnd, msgConfigStat, 0, 0) //nolint:errcheck
-	}()
-}
-
-// configStatDone continues statConfig with the stamp of the file.
-func (a *app) configStatDone() {
-	a.mu.Lock()
-	stats := a.pendingStats
-	a.pendingStats = nil
-	a.mu.Unlock()
-	for _, s := range stats {
-		s.then(s.stamp != a.configStamp)
-	}
+	a.work(func() func() {
+		stamp := config.StampOf(path)
+		return func() { then(stamp != a.configStamp) }
+	})
 }
 
 // withCurrentConfig calls then once the configuration in use is the one in
@@ -209,7 +189,7 @@ func (a *app) askConfigUpdate() {
 	if n == nil || a.askingUpdate {
 		return
 	}
-	if a.starting || a.machine.Busy() || a.restore != nil {
+	if a.starting || a.machine.Busy() || a.restore != nil || a.editor != nil {
 		a.askLater = true
 		return
 	}
