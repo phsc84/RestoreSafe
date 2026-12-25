@@ -61,7 +61,7 @@ The same steps for every job; sections 3 to 7 add what is particular to each.
 1. **Find the failing step.** Open the job's log, or `gh run view <run id> --log-failed`. Read the annotation first, if there is one.
 2. **Reproduce it locally** with `go tool ci <job>`, or with the narrower command in the job's section. A failure you can reproduce is understood once it is fixed; one you can't, isn't.
 3. **Fix the cause in the code**, not the check: no skipped test, no lowered floor, no disabled staticcheck check, no longer timeout just to get green. If the check itself is wrong, fix the check, and say why in the commit message.
-4. **Run the job's command again**, then push. For a commit on `dev`, the fix goes in a new commit on `dev`; for a pull request, a new commit on its branch.
+4. **Run the job's command again**, then push. For a pull request, the fix is a new commit on its branch; for `dev` itself, a new branch with its own pull request.
 5. **Re-run without a change only for a runner fault** (the runner lost its network, GitHub reports an outage, a download failed): `gh run rerun <run id> --failed`. A test that fails only sometimes is a bug in the code or the test; re-running it until it is green hides it.
 
 A job can turn red on `dev` without a change of yours: govulncheck learns of new vulnerabilities (section 3), and the fuzzer can find an input that no run found before (section 6). Fix it like any other failure; a release cannot be merged into `main` until it is green.
