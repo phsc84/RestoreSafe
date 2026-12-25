@@ -48,6 +48,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A folder with very many small files could need more than 999 backup files although the plan expected fewer; the backup was reported as finished but could not be restored. A backup that passes the limit now stops and asks for a larger `split_size_mb`.
 - Without `verify_after_backup`, a new backup is now opened once after it was written. If that fails, the run ends with a warning and deletes no old backups.
 - A file last changed on 1970-01-01 at 00:00 UTC, as some archives set it, keeps that time when it is restored; before, it got the time of the restore.
+- **Verify…** said that every file matched, without a warning, when the backup holds some files only in an older version because they could not be read when it was made. It now warns and the log names them, as a restore does; it also names files whose names Windows does not allow.
 
 ## [2.3.0] - 2026-12-21
 

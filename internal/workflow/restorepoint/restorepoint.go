@@ -186,7 +186,7 @@ func ReportSkippedFiles(m *manifest.Manifest, directoryName string, log *logging
 	return len(skipped)
 }
 
-// ReportUnrestorableNames logs the files and folders a restore didn't
+// ReportUnrestorableNames logs the files and folders a restore doesn't
 // create because Windows can't create them under their names (core spec
 // 5.2.1; only backups made before 2.2 hold them). Their content was checked.
 // It returns their count.
@@ -195,7 +195,7 @@ func ReportUnrestorableNames(m *manifest.Manifest, directoryName string, log *lo
 	if len(paths) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) or folder(s) weren't restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
+	log.Warn("  [%s] %d file(s) or folder(s) can't be restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
 	for i, p := range paths {
 		log.Warn("    %s (%s)", problem.Path(p), reasons[i])
 	}
@@ -210,7 +210,7 @@ func ReportStaleFiles(m *manifest.Manifest, directoryName string, log *logging.L
 	if len(stale) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) are restored in the older version of the full backup, because they couldn't be read when this differential was created:", directoryName, len(stale))
+	log.Warn("  [%s] %d file(s) are in this backup in the older version of the full backup, because they couldn't be read when this differential was created:", directoryName, len(stale))
 	for _, p := range stale {
 		log.Warn("    %s", problem.Path(p))
 	}

@@ -20,7 +20,7 @@
 | RF-212 | Eighth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-64, RF-213.
+Next free IDs: SF-65, RF-213.
 
 # Part A: Fixes and gaps
 
@@ -76,6 +76,7 @@ Next free IDs: SF-64, RF-213.
 | SF-61 | Low, rare | A file dated before 1677 or after 2262 was restored with another date. Found by RF-210. | The restore finds the date in what the backup holds (core 7.6). | Done |
 | SF-62 | High, wrong result, very rare | When Windows gave no answer for a moment, a file on a FAT or exFAT drive counted as not open for writing, and the drive as one with exact times: a differential could take a changed file for unchanged. Found by RF-211. | No answer counts as the unsafe one, and the file is read (core 6.8). | Done |
 | SF-63 | High, backup can't be read, theoretical | Exclude patterns of more than 1 MB made a file list that no reader accepts; without `verify_after_backup`, nobody was told. Found by RF-211. | Such a backup ends with an error (core 5.2). | Done |
+| SF-64 | Low | The verification of a differential that holds files only in an older version, because they couldn't be read, ended without a warning. The backup itself and the list on Restore backup had named them. Found by RF-212. | It warns and names them, as a restore does (core 8). | Done |
 
 ## A.3 Behaviour to know
 

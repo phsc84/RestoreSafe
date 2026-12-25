@@ -563,6 +563,8 @@ Still not restored (README "Known limitations"): symlinks/junctions, permissions
 
 Verify performs the restore algorithm of section 7 with all writes replaced by hashing to `io.Discard`. A full verify therefore checks decryption, TAR structure, **and every file hash** against the manifest (stronger than 1.x). Verifying a differential verifies the complete restore point (base + differential). The recovery code can be used, as in restore.
 
+What a restore would not bring back as it was is listed in the log and counted as a warning, as in 7.7: files that could not be read during backup, files held in an older version, and names Windows doesn't allow (5.2.1) (2.4.0 SF-64).
+
 ## 9. Retention
 
 **When retention runs for a directory.** At the end of a backup run, per directory, and only when all of these hold:

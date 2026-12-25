@@ -128,9 +128,8 @@ func validateVerifyPreflight(items []job.SelectionItem) error {
 	)
 }
 
-// verifyAll verifies each selected set and returns the number of
-// files missing from the restore points because they could not be read
-// during backup.
+// verifyAll verifies each selected set and returns the number of files a
+// restore would not bring back as they were (verifyEntry).
 func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
 	sizes := job.RestorePointSizes(o.selected, o.inventory)
@@ -153,7 +152,10 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 }
 
 // verifyEntry verifies one restore point: a full backup, or a differential
-// together with its full backup base.
+// together with its full backup base. It returns the number of files that
+// could not be read during backup, missing or held in an older version, and of
+// files and folders whose names Windows doesn't allow, as a restore counts
+// them. Their content was checked like that of all others.
 func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReporter, entry naming.BackupEntry, base *naming.BackupEntry, master []byte) (int, error) {
 	set, baseSet, parts, closeAll, err := job.OpenRestorePoint(o.backupDir, entry, base)
 	if err != nil {
@@ -170,7 +172,9 @@ func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReport
 		return 0, err
 	}
 	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
-	return restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log), nil
+	name := entry.DirectoryName
+	incomplete := restorepoint.ReportStaleFiles(m, name, o.log) + restorepoint.ReportSkippedFiles(m, name, o.log) + restorepoint.ReportUnrestorableNames(m, name, o.log)
+	return incomplete, nil
 }
 
 // verifyPlan describes the verification for the user, from the values the
