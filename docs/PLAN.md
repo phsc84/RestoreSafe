@@ -17,7 +17,6 @@
 | ID | What | Who | State |
 |---|---|---|---|
 | A.4 | Owner tests over everything | Owner | open |
-| RF-212 | Eighth full review of all critical packages (E.5) | Developer | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Next free IDs: SF-65, RF-213.
@@ -357,7 +356,7 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 |---|---|---|
 | Failures without a test | 6 | 0 |
 | Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
-| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209), 1 (RF-210) and 2 (RF-211), all fixed; RF-212 decides |
+| Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209), 1 (RF-210) and 2 (RF-211), all fixed; **0 (RF-212)** |
 | Level | 2 | |
 
 ## E.3 Constraints
@@ -400,7 +399,7 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-58 to SF-61 right themselves; and what does each function do when a call it makes fails, and does its caller learn of it?
 Acceptance: as RF-205.
 
-**RF-212 (P1) Eighth full review.** Evidence: RF-211 found two serious defects.
+**RF-212 (P1) Eighth full review.** Done 2026-12-25: no serious defect, one small one (SF-64). Every check whose answer something later relies on, and every number, size and length that is written, was followed to where it is used. Evidence: RF-211 found two serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-62 and SF-63 right themselves; what can change between a check and what relies on it; and which number, size or length has no limit?
 Acceptance: as RF-205.
 
