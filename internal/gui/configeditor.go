@@ -116,7 +116,7 @@ func (a *app) newConfigEditor(text string) (*configEditor, error) {
 	win32.SetStyle(win.hwnd, win32.Style(win.hwnd)|win32.WS_THICKFRAME)
 	e := &configEditor{a: a, win: win, read: text}
 	t, back := win.theme, win.theme.Palette.Surface
-	e.edit, err = widget.NewTextEditor(t, win.panel.HWND(), widget.EditorOptions{Name: v.Name, Above: v.Above, Limit: config.MaxEditSize, Back: back})
+	e.edit, err = widget.NewTextEditor(t, win.panel.HWND(), widget.EditorOptions{Name: v.Name, Above: v.Above, Limit: config.MaxEditSize, Back: back, Syntax: widget.SyntaxYAML})
 	if err == nil {
 		e.msgPanel, err = widget.NewPanel(t, win.panel.HWND(), 0, widget.PanelStyle{Back: back})
 	}

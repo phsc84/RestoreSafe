@@ -119,6 +119,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ST-12, ST-13 | A wrong value, a setting with a typo and a tab: **Check** and **Save** name the mistake, select its line and save nothing. A right change: the window closes and Settings shows it at once | `Check-Interactions.ps1` checks a wrong and a right value. |
 | ST-13 | Change the file in Notepad while the window is open, then **Save**: it refuses and the file keeps Notepad's change | |
 | ST-14, ST-15 | With a change, **Cancel**, Esc, the close button, **Open in Editor** and **Close window** on the taskbar ask first; without one they don't. **Open in Editor** opens the default application | |
+| ST-11, ST-16 | The line numbers stay beside their lines while scrolling, the colors follow what you type, and the text stops with the mouse wheel. Find shows "2 of 5" | |
 | ST-16 | Ctrl+F, F3, Shift+F3, Tab with and without a selection, Ctrl+Z, Ctrl+S; at 150 % scaling and in a small window nothing is cut off | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |

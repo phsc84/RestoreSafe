@@ -10,7 +10,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
 
 ### Added
-- **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window can search, undo, and open the file in your usual editor.
+- **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window has line numbers and colors, can search and undo, and opens the file in your usual editor if you prefer that.
 
 ### Changed
 - On the Create backup page, the sizes below the bar of the backup directory have a square in the color of their part of the bar, and a small part stays visible.
@@ -55,7 +55,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Verify…** said that every file matched, without a warning, when the backup holds some files only in an older version because they could not be read when it was made. It now warns and the log names them, as a restore does; it also names files whose names Windows does not allow.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 0.3.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 0.4.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 
