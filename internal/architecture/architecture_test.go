@@ -35,7 +35,7 @@ var workflowRuns = []string{
 // layers, but production code must not import them.
 var testSupport = []string{"internal/testutil", "internal/e2e", "internal/architecture"}
 
-// devTools are development tools, such as the CI runner. They are not part
+// devTools are development tools, such as visual. They are not part
 // of the program: outside the layers, and separate from it in both
 // directions (TestDevToolsStandAlone).
 var devTools = []string{"tools"}

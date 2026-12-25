@@ -1,168 +1,49 @@
-# Specification: CI runner
+# Specification: CI
 
 | | |
 |---|---|
-| Status | Living; implemented 2026-10-14 (refactoring RF-87); decisions in section 10 |
-| Readers | Whoever changes `tools/ci` or `ci.yml`. How to use CI and fix a failing job is in [GUIDE-ci.md](GUIDE-ci.md). |
-| Dependencies | Go standard library only, and the tools pinned in `go.mod` |
+| Status | Living. Since 2026-12-25 the runner is shared; the specification before: `git show daa80e4:docs/SPEC-ci.md` |
+| Readers | Whoever changes `ci.yml` or `scripts/ci`. How to use CI and fix a failing job is in [GUIDE-ci.md](GUIDE-ci.md). |
 
-## 1. Purpose
+## 1. The runner
 
-The checks of CI are defined once, in one Go program, `tools/ci`, which runs a job the same way on a developer's machine and on the GitHub runner. [ci.yml](../.github/workflows/ci.yml) holds only the triggers, the runners, checkout, Go setup and artifact upload; each job is one `go run ./tools/ci <job>` step. Test output is read as `go test -json` events, not as text patterns.
+The checks of CI are defined once, in the program `ci` of [safekit](https://github.com/phsc84/safekit), which RestoreSafe, TidySafe and DeskSafe share. It runs a job the same way on a developer's machine and on the CI runner. Its specification, with the steps of every job and the requirements CI-1 to CI-23, is [docs/SPEC-ci.md](https://github.com/phsc84/safekit/blob/main/docs/SPEC-ci.md) there. The version in use is in `go.mod`; `go tool ci` runs it.
 
-## 2. Constraints
+No check becomes weaker: an update of safekit that leaves out a check says why.
 
-1. **Job IDs and names are fixed.** The keys `static`, `test`, `race`, `fuzz`, `gui` and their `name:` values in `ci.yml` are the required checks of [release-branch.json](../.github/rulesets/release-branch.json); renaming one means changing the ruleset in the same commit and applying it (GUIDE-ci.md section 8).
-2. **Standard library only.** `tools/ci` imports nothing outside the standard library and no package of the module. External tools are called through `go tool` (staticcheck, govulncheck, deadcode, as pinned in `go.mod`), `go`, `gofmt`, `gcc` (for the check in 6.3 only) and `powershell.exe` (for `gui` only).
-3. **The project's rules apply to the runner too.** It is vetted, staticchecked and dead-code checked like the rest; its logic package has a coverage floor (section 8); it is in `internal/architecture` (section 3.2).
-4. **No check becomes weaker.** A change of the runner keeps every check of section 6, or the change says why in its commit and in this spec.
+## 2. What is RestoreSafe's own
 
-## 3. Layout
-
-### 3.1 Packages
-
-| Path | Package | Holds |
-|---|---|---|
-| `tools/ci/` | `main` | Flags, job dispatch, running commands, console output. Thin: no parsing. |
-| `tools/ci/check/` | `check` | Everything that can be tested without running a command: reading `go test -json` events, coverage floors, the deadcode filter, fuzz target lists, the summary, GitHub annotations and their escaping. |
-| `tools/ci/check/testdata/` | | Recorded `go test -json` streams and the console output expected from them (section 8). |
-
-`tools/` and not `cmd/`: `cmd/` holds the programs that ship.
-
-### 3.2 Architecture test
-
-Packages under `tools` are the group `devTools` of `internal/architecture`: they import no package of the module, and no package outside `tools` imports them (`TestDevToolsStandAlone`).
-
-(Section 4, a table of the checks, repeated section 6 and is gone.)
-
-## 5. Command line
-
-```
-go run ./tools/ci [flags] <job or group>...
-```
-
-| Argument | Runs |
+| File | Holds |
 |---|---|
-| `static`, `test`, `race`, `fuzz`, `gui` | that job |
-| `fast` | `static test` |
-| `all` | `static test race fuzz` |
+| `scripts/ci/ci.json` | the settings: floors and benchmarks are on, functions only tests call are a failure, 30 s per fuzz target, and the step of the job `gui` |
+| `scripts/ci/test-coverage-floors.txt` | the coverage floors |
+| `scripts/ci/gui-smoke.ps1` | the job `gui` (section 3) |
+| `docs/quality/project.json` | the systems, the versions of the tools (`go tool`: pinned in `go.mod`), and the packages for tests (`support`) |
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `-out <dir>` | `sandbox/ci` | Directory for logs and artifacts; each job writes to `<out>/<job>/`, emptied at the job's start. Relative to the module root. |
-| `-fuzztime <duration>` | `30s` | Time per fuzz target. |
-| `-h` | | Usage, with the jobs and groups. |
+## 3. gui
 
-| Requirement | |
-|---|---|
-| CI-1 | The runner finds the module root (`go env GOMOD`) and runs every command there, so it works from any directory of the repository. |
-| CI-2 | Jobs run one after the other, in the order given (a group expands in place; a job named twice runs once). Every job runs even when an earlier one failed. |
-| CI-3 | Within a job, every step runs even when an earlier step failed, except where a step needs an earlier one's output and that output is missing (then the step is reported as not run). The job fails when any step failed. |
-| CI-4 | The runner sets `CGO_ENABLED` for each command it starts (`0` everywhere, `1` for the race tests) and does not depend on the caller's environment for it. |
-| CI-5 | Exit code 0: every job passed or was skipped. 1: a check failed. 2: the runner could not run (unknown job, no `go.mod`, a command not found, an unreadable floors file). |
-| CI-6 | At the end, a summary: one line per job with `PASS`, `FAIL` or `SKIP`, its duration, and for `FAIL` the failed steps; then the path of `-out`. |
-| CI-7 | `gui` is never part of a group; it runs only when named. |
-| CI-8 | No step changes a tracked file. Files written outside `-out` are only those `go test -fuzz` writes into `testdata/fuzz/` for a failing input. |
+Runs `scripts\ci\gui-smoke.ps1 -Work <out>\gui\work`; the script writes its screenshots to `<out>\gui\work\shots` and `...\states`, and the coverage of the window to `<out>\gui\work\gui.cover`: it builds the program with `-cover` and closes it by its window, because a process that is ended writes no coverage.
 
-## 6. Jobs
+## 4. ci.yml
 
-Each step prints a header with its name before it starts. A command's output is shown as it comes (streamed), except where 6.2 says otherwise.
-
-### 6.1 static
-
-| Step | Command | Fails when |
-|---|---|---|
-| 1. gofmt | `gofmt -l .` | it lists a file; the files are printed |
-| 2. tidy | `go mod tidy -diff` (changes nothing) | exit code ≠ 0: `go.mod` or `go.sum` differs from what `go mod tidy` makes; the difference is printed |
-| 3. vet | `go vet ./...` | exit code ≠ 0 |
-| 4. build | `go build -trimpath ./...`, `CGO_ENABLED=0` | exit code ≠ 0 |
-| 5. staticcheck | `go tool staticcheck ./...` | exit code ≠ 0 |
-| 6. govulncheck | `go tool govulncheck ./...` | exit code ≠ 0 |
-| 7. deadcode | `go tool deadcode -test ./...`, then `go tool deadcode ./...` | see below |
-| 8. size | `go run ./tools/quality guard` | a function or file went above a limit of [SPEC-quality.md](SPEC-quality.md) section 3, or further above it, since the last `docs/quality/results.json` |
-
-Step 7 (RF-70, RF-86):
-
-- the first pass fails on any line it prints ("functions nothing calls");
-- the second pass fails on any line that is not under `internal/testutil/` or `internal/workflow/interact/interacttest/` (either path separator) and not already printed by the first pass ("production functions only tests call");
-- a non-zero exit code of either command fails the step.
-
-### 6.2 test
-
-| Step | Does | Fails when |
-|---|---|---|
-| 1. go test | `go test -count=1 -json -coverprofile=<out>/test/cover.out ./...`, `CGO_ENABLED=0`; the event stream is saved to `<out>/test/test.json` | a package or test fails, or a package does not build |
-| 2. floors | compares each package's coverage with `scripts/ci/test-coverage-floors.txt` | see below |
-| 3. benchmarks | `go test -count=1 -run '^$' -bench . -benchtime 1x ./...`, `CGO_ENABLED=0` | exit code ≠ 0 |
-| 4. total | `go tool cover -func=<out>/test/cover.out`, last line printed | never |
-
-**Console output of step 1.** What `go test ./...` without `-v` prints: the package lines (`ok`, `FAIL`, `?`) as they come, the full output of each failing test, and build errors (`build-output` events). Passing tests print nothing. This keeps a log of a full run short.
-
-**Reading the events.** A failure is an event with `"Action":"fail"`: with `Test` set for a test (subtests included, e.g. `TestX/case`), without it for a package (a panic outside a test, `TestMain`, a timeout), and with `FailedBuild` for a build failure. A test's output is the `output` events with the same `Package` and `Test`. A package's coverage is the `output` event of that package matching `coverage: <n>% of statements` (it is printed for failing packages too).
-
-**Floors file.** One package per line: path relative to the module (`internal/fsx`), whitespace, a number. Lines starting with `#` and blank lines are ignored; CRLF and LF are both accepted. Any other line is an error (exit 2), where the awk script ignored it silently.
-
-**Floors check.** For each package in the file: below its floor fails ("<pkg>: 84.9 % is below its floor of 85 %"); not in the events fails ("<pkg>: not measured (floor 85 %)"); otherwise one line with coverage and floor. Packages are listed sorted. A package at exactly its floor passes. Packages without a floor are not checked.
-
-### 6.3 race
-
-`go test -count=1 -race -timeout 45m -json ./...`, `CGO_ENABLED=1`, events saved to `<out>/race/race.json`, console output and failures as in 6.2 step 1. A data race shows as a failing test whose output contains `WARNING: DATA RACE`; the report is that test's output, no extra pattern needed.
-
-Before it starts, the runner looks for `gcc` in `PATH` and prints its version line. Without a gcc: in CI (`GITHUB_ACTIONS=true`) the job fails; locally it is skipped with the reason "no gcc in PATH (see GUIDE-ci.md section 5)" (decision 1).
-
-### 6.4 fuzz
-
-1. **List.** `go test -list '^Fuzz' -json ./...`; a target is an `output` event of a package whose text (trimmed) starts with `Fuzz` and is a Go identifier. No target found is a failure: the project has fuzz targets (GUIDE-ci.md section 6), so an empty list means the listing broke.
-2. **Fuzz** each target, one after the other: `go test -run '^$' -fuzz '^<name>$' -fuzztime <fuzztime> <package>`, `CGO_ENABLED=0`, output streamed and copied to `<out>/fuzz/fuzz.log`, headed `== <name> (<package>)`. Plain output, not `-json`: fuzzing reports a crash in text.
-3. A failing target fails the job; the others still run. When the output contains `Failing input written to <path>`, the summary lists that path.
-
-### 6.5 gui
-
-Runs `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\ci\gui-smoke.ps1 -Work <out>\gui\work` and passes its exit code on; the script writes its screenshots to `<out>\gui\work\shots` and `...\states`, and the coverage of the window to `<out>\gui\work\gui.cover`: it builds the program with `-cover` and closes it by its window, because a process that is ended writes no coverage. Windows PowerShell is started without the `PSModulePath` of the caller: started from PowerShell 7 (the runner's shell), it would inherit 7's module path and miss its own modules (`Get-FileHash`).
-
-Locally (not `GITHUB_ACTIONS`), the runner prints "The GUI smoke test takes over mouse and keyboard. Starting in 5 s, Ctrl+C to cancel." and waits 5 seconds. On a system other than Windows, the job fails with exit 2.
-
-### 6.6 visual
-
-Local only, named explicitly like `gui`: compares the screenshots of two builds ([SPEC-test.md](SPEC-test.md) section 6).
-
-## 7. GitHub integration
-
-The runner knows it runs in GitHub Actions by `GITHUB_ACTIONS=true`. Only then:
-
-| Requirement | |
-|---|---|
-| CI-20 | Each step's output is wrapped in `::group::<job>: <step>` and `::endgroup::`, so the log is folded by step. |
-| CI-21 | Each failure becomes an `::error title=<title>::<message>` annotation: per failing test (title `<package> <test>`, message its output, at most 40 lines), per package below or missing its floor, per deadcode pass with findings, per unformatted-file list, per failing fuzz target, and one per other failed step (title the step, message the last 40 lines of its output). |
-| CI-22 | At most 10 error annotations per job run (GitHub shows no more per step); when there are more, the 10th says "and <n> more failures, see the log". |
-| CI-23 | In annotation messages, `%`, CR and LF are escaped as `%25`, `%0D`, `%0A`; in titles also `:` and `,` (`%3A`, `%2C`). |
-
-Locally the same failures are printed as plain text in the summary (CI-6).
-
-### 7.1 ci.yml
-
+- **Job IDs and names are fixed.** The keys `static`, `test`, `race`, `fuzz`, `gui` and their `name:` values are the required checks of [release-branch.json](../.github/rulesets/release-branch.json); renaming one means changing the ruleset in the same commit and applying it (GUIDE-ci.md section 8).
 - **Trigger:** `push` to any branch (`branches: ["**"]`, so no tag), and no `pull_request`. Each commit runs once; a pull request shows the checks of its newest commit, and the ruleset of `main` requires them by name on that commit, whichever event ran them. With both triggers, every job ran twice for the release pull request from `dev`. Skipping the `pull_request` runs with a job-level `if` is not an option: a skipped job reports Success under the same name as the push run, which could hide a failure from the ruleset.
 - The steps run in the runner's default shell, PowerShell 7; no `defaults.run.shell`.
 - Artifacts: `coverage` from `ci/test/cover.out` (always); `fuzz-failures` from `internal/**/testdata/fuzz/` (on failure); `gui-coverage` from `ci/gui/work/gui.cover` (when the smoke test wrote it); `gui-screenshots` from `ci/gui/work/shots` and `ci/gui/work/states` (on failure).
 
-## 8. Tests of the runner
-
-`tools/ci/check` is tested from recorded inputs in `testdata/`: `go test -json` streams of a small fixture module, a package per case (failing test, panic, build failure, data race, …), with the console output expected from them as golden files (`go test ./tools/ci/check -run TestReadTest -update` rewrites them). After a Go update, record the streams again when the format of `go test -json` changed; the data race stream is written by hand, since recording one needs a gcc. `check` has a coverage floor of 90; `main` has none, since it only runs commands: a change of it is checked by running the jobs.
-
-A change the user of CI sees (a job, a step, a command, the summary, an annotation) changes [GUIDE-ci.md](GUIDE-ci.md) too.
-
-## 10. Decisions
-
-Decided by the owner, 2026-10-14:
-
-1. **Race without a gcc, locally: skipped.** The summary shows `SKIP` with the reason, exit code 0. The development machine has no gcc; the race detector runs on the GitHub runner on every push and stays a required check for `main`. On the runner, a missing gcc fails the job (6.3).
-2. **Pre-push hook: yes.** Commits stay unchecked; pushes are checked, so pushing less often (several commits at once) keeps the wait small. Tried out from 2026-10-14 through the 2.1.0 release and settled on 2026-10-18.
-
-### 10.1 The pre-push hook
+## 5. The pre-push hook
 
 | Requirement | |
 |---|---|
-| CI-30 | `.githooks/pre-push` runs `go run ./tools/ci fast` from the repository root and passes its exit code on; a non-zero code stops the push. It is a two-line `sh` script (`#!/bin/sh`, `exec go run ./tools/ci fast`), which Git for Windows runs with its own `sh`. |
-| CI-31 | `.gitattributes` has `.githooks/* text eol=lf`, so the hook keeps LF line endings on Windows. |
+| CI-30 | `.githooks/pre-push` runs `go tool ci fast` from the repository root and passes its exit code on; a non-zero code stops the push. It is a two-line `sh` script, which Git for Windows runs with its own `sh`. |
+| CI-31 | `.gitattributes` gives the hook LF line endings on Windows. |
 | CI-32 | The hook is turned on per clone with `git config core.hooksPath .githooks` (Git does not take hooks from a clone by itself). GUIDE-development.md says so, and that `git push --no-verify` skips it once, e.g. for a docs-only push. |
 | CI-33 | GUIDE-development.md notes that the hook checks the working tree, not the pushed commits: uncommitted changes are checked along with them. |
+
+## 6. Decisions
+
+Decided by the owner:
+
+1. **Race without a gcc, locally: skipped** (2026-10-14). The development machine has no gcc; the race detector runs on the CI runner on every push and stays a required check for `main`. There, a missing gcc fails the job.
+2. **Pre-push hook: yes** (2026-10-14, settled on 2026-10-18). Commits stay unchecked; pushes are checked, so pushing less often (several commits at once) keeps the wait small.
+3. **One runner for three programs** (2026-12-25), in a module of its own, independent of GitHub, because the programs move to Gitea.

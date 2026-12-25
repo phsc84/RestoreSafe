@@ -1,6 +1,6 @@
 # restoresafe: quality report
 
-Written by `go run ./tools/quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
+Written by `go tool quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
 
 **Level 3 (Proven).** The goal is level 3. Measured 2026-12-25 at `b219515`.
 

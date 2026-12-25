@@ -1,2 +1,2 @@
 #!/bin/sh
-exec go run ./tools/ci fast
+exec go tool ci fast

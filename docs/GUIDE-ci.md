@@ -16,28 +16,28 @@ Five jobs run in parallel, each on its own runner; together they take about eigh
 
 | ID | Job (as GitHub shows it) | Checks | Runner | Section |
 |---|---|---|---|---|
-| `static` | static: format, vet, build, analysis | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go run ./tools/ci static` | 3 |
-| `test` | test: tests and coverage | `go test`, the coverage floor of each package, every benchmark once | `go run ./tools/ci test` | 4 |
-| `race` | race: race detector | `go test -race` | `go run ./tools/ci race` | 5 |
-| `fuzz` | fuzz: fuzzing | every fuzz target for 30 seconds | `go run ./tools/ci fuzz` | 6 |
-| `gui` | gui: smoke test | backups, a restore and a verification through the real window, and every status of the Create backup page | `go run ./tools/ci gui` | 7 |
+| `static` | static: format, vet, build, analysis | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go tool ci static` | 3 |
+| `test` | test: tests and coverage | `go test`, the coverage floor of each package, every benchmark once | `go tool ci test` | 4 |
+| `race` | race: race detector | `go test -race` | `go tool ci race` | 5 |
+| `fuzz` | fuzz: fuzzing | every fuzz target for 30 seconds | `go tool ci fuzz` | 6 |
+| `gui` | gui: smoke test | backups, a restore and a verification through the real window, and every status of the Create backup page | `go tool ci gui` | 7 |
 
 The ID is the job's key in `ci.yml` and the prefix of its name (section 8). The release build stays `CGO_ENABLED=0`; only the race detector needs cgo.
 
 ### Running CI locally
 
-Each job is one run of the CI runner, `tools/ci` ([SPEC-ci.md](SPEC-ci.md)), the same on your machine and on GitHub's:
+Each job is one run of the shared CI runner ([SPEC-ci.md](SPEC-ci.md)), the same on your machine and on GitHub's:
 
 ```powershell
-go run ./tools/ci fast        # static and test, before a push
-go run ./tools/ci all         # what CI runs, except the GUI smoke test
-go run ./tools/ci gui         # the GUI smoke test (takes over mouse and keyboard)
-go run ./tools/ci test race   # any jobs, in this order
+go tool ci fast        # static and test, before a push
+go tool ci all         # what CI runs, except the GUI smoke test
+go tool ci gui         # the GUI smoke test (takes over mouse and keyboard)
+go tool ci test race   # any jobs, in this order
 ```
 
 It ends with a summary (`PASS`, `FAIL` or `SKIP` per job, and the steps that failed) and writes its logs and artifacts to `sandbox\ci\<job>\` (`-out` changes that; `-fuzztime` the time per fuzz target). Exit code 0 when every job passed or was skipped, 1 when one failed; the runner prints "exit status 2" when it could not run at all (no `go.mod`, a command not found, an unreadable floors file). Without a gcc, `race` is skipped locally (section 5).
 
-A pre-push hook runs `go run ./tools/ci fast` before every push and stops the push when a job fails. It is off until turned on once per clone; how to turn it on, skip it and turn it off is in [GUIDE-development.md](GUIDE-development.md#the-pre-push-hook). It does not replace CI: it checks the working tree, not the pushed commits, on your machine, and `--no-verify` skips it.
+A pre-push hook runs `go tool ci fast` before every push and stops the push when a job fails. It is off until turned on once per clone; how to turn it on, skip it and turn it off is in [GUIDE-development.md](GUIDE-development.md#the-pre-push-hook). It does not replace CI: it checks the working tree, not the pushed commits, on your machine, and `--no-verify` skips it.
 
 ### Reading a result
 
@@ -59,7 +59,7 @@ gh run download <run id> -n <artifact> -D sandbox\ci-<artifact>   # an artifact
 The same steps for every job; sections 3 to 7 add what is particular to each.
 
 1. **Find the failing step.** Open the job's log, or `gh run view <run id> --log-failed`. Read the annotation first, if there is one.
-2. **Reproduce it locally** with `go run ./tools/ci <job>`, or with the narrower command in the job's section. A failure you can reproduce is understood once it is fixed; one you can't, isn't.
+2. **Reproduce it locally** with `go tool ci <job>`, or with the narrower command in the job's section. A failure you can reproduce is understood once it is fixed; one you can't, isn't.
 3. **Fix the cause in the code**, not the check: no skipped test, no lowered floor, no disabled staticcheck check, no longer timeout just to get green. If the check itself is wrong, fix the check, and say why in the commit message.
 4. **Run the job's command again**, then push. For a commit on `dev`, the fix goes in a new commit on `dev`; for a pull request, a new commit on its branch.
 5. **Re-run without a change only for a runner fault** (the runner lost its network, GitHub reports an outage, a download failed): `gh run rerun <run id> --failed`. A test that fails only sometimes is a bug in the code or the test; re-running it until it is green hides it.
@@ -68,7 +68,7 @@ A job can turn red on `dev` without a change of yours: govulncheck learns of new
 
 ## 3. static: format, vet, build, analysis
 
-`go run ./tools/ci static` runs these steps:
+`go tool ci static` runs these steps:
 
 | Step | Fails when | Narrower, to fix it |
 |---|---|---|
@@ -79,7 +79,7 @@ A job can turn red on `dev` without a change of yours: govulncheck learns of new
 | staticcheck | staticcheck reports a finding | `go tool staticcheck ./internal/<package>` |
 | govulncheck | the code calls a function with a known vulnerability | `go tool govulncheck -show verbose ./...` |
 | deadcode | a function has no caller, or a production function has only tests as callers (outside `testutil` and `interacttest`) | the step prints the functions |
-| size | a function got more complex than 20 or longer than 100 lines, a file longer than 500 lines, or one that already was got worse ([SPEC-quality.md](SPEC-quality.md) section 3) | `go run ./tools/quality guard` lists them |
+| size | a function got more complex than 20 or longer than 100 lines, a file longer than 500 lines, or one that already was got worse ([SPEC-quality.md](SPEC-quality.md) section 3) | `go tool quality guard` lists them |
 
 The tools are pinned in the `tool` block of `go.mod`; nothing to install.
 
@@ -92,7 +92,7 @@ The tools are pinned in the `tool` block of `go.mod`; nothing to install.
 
 ## 4. test: tests and coverage
 
-`go run ./tools/ci test` runs these steps:
+`go tool ci test` runs these steps:
 
 | Step | Fails when | Narrower, to fix it |
 |---|---|---|
@@ -113,7 +113,7 @@ go test -count=1 -v -run '^TestName$' ./internal/workflow/backup
 
 `-count=1` stops Go from using a cached result. A test that passes locally but fails in CI depends on something of your machine: a path, a file that exists only there, the time zone, the speed, a YubiKey. The runner has none of that; the test must not need it.
 
-**Coverage floors.** A floor is the minimum coverage of a package, in % of statements, one line per package in `test-coverage-floors.txt` (`#` starts a comment; a line the runner cannot read stops it). The `floors` step of `go run ./tools/ci test` checks them; coverage counts only the package's own tests, not tests of other packages that call it.
+**Coverage floors.** A floor is the minimum coverage of a package, in % of statements, one line per package in `test-coverage-floors.txt` (`#` starts a comment; a line the runner cannot read stops it). The `floors` step of `go tool ci test` checks them; coverage counts only the package's own tests, not tests of other packages that call it.
 
 - **Below its floor:** a change added code without tests, or removed tests. Add tests for the new code. To see which lines are not covered: `go test -coverprofile=c.out ./internal/format/naming`, then `go tool cover -html=c.out`.
 - **Not measured:** the package was renamed, moved or deleted. Change its line in `test-coverage-floors.txt` in the same commit.
@@ -131,7 +131,7 @@ go run golang.org/x/perf/cmd/benchstat@latest old.txt new.txt
 
 ## 5. race: race detector
 
-`go run ./tools/ci race`: `go test -race ./...` with cgo and the runner's gcc, with a timeout of 45 minutes. It fails when a test fails, or when two goroutines access the same data without synchronisation and one of them writes ("data race").
+`go tool ci race`: `go test -race ./...` with cgo and the runner's gcc, with a timeout of 45 minutes. It fails when a test fails, or when two goroutines access the same data without synchronisation and one of them writes ("data race").
 
 **Locally** it needs a MinGW-w64 gcc in `PATH` (e.g. from [winlibs.com](https://winlibs.com/)). Without one, the runner skips the job ("no gcc in PATH"); push and let CI run it. On GitHub's runner, a missing gcc fails the job. One test with the race detector:
 
@@ -151,12 +151,12 @@ Remove-Item Env:CGO_ENABLED
 
 Fuzzing tests a parser with random inputs. Starting from the seed inputs of a target, the fuzzer changes bytes, cuts and repeats parts, thousands of times per second, and fails when the target finds an input that breaks its property: a panic, a hang, or a check of the target (e.g. "decoding what was encoded gives the same").
 
-Every parser of bytes that can come from a backup directory or a file has a fuzz target (`func FuzzX(f *testing.F)`): the container header, trailer and set, the chunk stream, the manifest and its paths, part and log file names, YubiKey challenge data, recovery codes, and `config.yaml`. A new parser of such bytes gets a target in the same commit. `go run ./tools/ci fuzz` finds every target by itself (`go test -list`) and fuzzes each for 30 seconds; it fails when it finds none, since that means the listing broke.
+Every parser of bytes that can come from a backup directory or a file has a fuzz target (`func FuzzX(f *testing.F)`): the container header, trailer and set, the chunk stream, the manifest and its paths, part and log file names, YubiKey challenge data, recovery codes, and `config.yaml`. A new parser of such bytes gets a target in the same commit. `go tool ci fuzz` finds every target by itself (`go test -list`) and fuzzes each for 30 seconds; it fails when it finds none, since that means the listing broke.
 
 **Locally:**
 
 ```powershell
-go run ./tools/ci -fuzztime 10s fuzz                                            # every target, 10 s each
+go tool ci -fuzztime 10s fuzz                                            # every target, 10 s each
 go test -run '^$' -fuzz '^FuzzOpen$' -fuzztime 5m ./internal/format/container  # one target, longer
 ```
 
@@ -184,7 +184,7 @@ It fails when a step of the smoke test or a check of the interactions fails, or 
 **Locally**, with hands off mouse and keyboard while it runs (the runner waits 5 seconds first, so you can cancel with Ctrl+C):
 
 ```powershell
-go run ./tools/ci gui
+go tool ci gui
 ```
 
 It runs `gui-smoke.ps1` with `-Work sandbox\ci\gui\work` and writes only there; the screenshots are in `shots\` and `states\` below it. To check only some conditions, run `Check-States.ps1` with `-Only` on that setup (see its README).
@@ -200,6 +200,6 @@ It runs `gui-smoke.ps1` with `-Work sandbox\ci\gui\work` and writes only there; 
 
 - **Actions.** The workflow uses GitHub's own actions (`actions/checkout`, `actions/setup-go`, `actions/upload-artifact`) at a major version (`@v7`). When GitHub warns about an outdated version (e.g. the Node.js runtime), read the action's release notes on its GitHub page (e.g. github.com/actions/checkout/releases) and update the major version.
 - **Go version.** CI takes it from `go.mod` (`go-version-file`), so the `go` line of `go.mod` is the only place to change it: `go mod edit -go=<version>`, then `go get -u ./...`, `go get tool` and `go mod tidy`.
-- **Names.** Each job has a short ID: its key in `ci.yml` (`static`, `test`, `race`, `fuzz`, `gui`), and the argument of `go run ./tools/ci`. The job's `name:` starts with the ID and a colon (`test: tests and coverage`). The two files the runner reads in `scripts/ci/` start with the ID of their job: `test-coverage-floors.txt` and `gui-smoke.ps1`.
-- **The runner.** `tools/ci` (package `main`) runs the commands; `tools/ci/check` holds what can be tested without running one (the `go test -json` events, floors, the deadcode filter, fuzz lists, annotations), tested from recorded streams in its `testdata/`, with a coverage floor of its own. It imports nothing of RestoreSafe, and RestoreSafe imports nothing of it (`internal/architecture`). After a Go update, record the streams again if the format of `go test -json` changed (SPEC-ci section 8).
-- **A new job.** Give it an ID and a name as above. Add it to the runner (`check.Jobs` and a method of the runner), to `ci.yml`, to the table in section 1 and a section of its own here, and its name to the required checks in `release-branch.json`; then apply the ruleset (CONTRIBUTING.md section 1). The name in the ruleset must be the job's `name:` exactly; renaming a job means changing the ruleset in the same commit and applying it.
+- **Names.** Each job has a short ID: its key in `ci.yml` (`static`, `test`, `race`, `fuzz`, `gui`), and the argument of `go tool ci`. The job's `name:` starts with the ID and a colon (`test: tests and coverage`). The files a job reads in `scripts/ci/` start with the ID of their job: `test-coverage-floors.txt` and `gui-smoke.ps1`.
+- **The runner.** The program `ci` of [safekit](https://github.com/phsc84/safekit), shared with TidySafe and DeskSafe. A change of it is made there, gets a version, and comes here with `go get -tool github.com/phsc84/safekit/cmd/ci@<version>` (both programs, `ci` and `quality`, come from one version). What is RestoreSafe's own is in `scripts/ci/ci.json` ([SPEC-ci.md](SPEC-ci.md) section 2).
+- **A new job.** Give it an ID and a name as above. Add it to the shared runner, or as a step in `ci.json` to an existing job, to `ci.yml`, to the table in section 1 and a section of its own here, and its name to the required checks in `release-branch.json`; then apply the ruleset (CONTRIBUTING.md section 1). The name in the ruleset must be the job's `name:` exactly; renaming a job means changing the ruleset in the same commit and applying it.

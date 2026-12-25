@@ -34,9 +34,5 @@ internal/gui/widget              85
 # plugged in). Its floor follows the CI number (since 2.1.0; a local number broke CI once).
 internal/security/yubikey        61
 
-# The CI runner (SPEC-ci section 8).
-tools/ci/check                   90
 tools/visualdiff/compare         88
 
-# The quality measurement (SPEC-quality).
-tools/quality/measure            90

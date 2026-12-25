@@ -11,10 +11,10 @@
 | [SPEC-kdf.md](SPEC-kdf.md) | Argon2id parameters of the key sets: threat model, defaults, enrollment and read limits, memory check | Living; released with 2.2.0 |
 | [SPEC-password.md](SPEC-password.md) | Which new passwords are refused as too easy to guess: rules, word list, texts, test vectors | Living; comes with 2.4.0 (SF-32) |
 | [SPEC-test.md](SPEC-test.md) | What the tests must catch, the kinds of tests and when each runs, rules for writing them, the comparison of two builds, the release gate | Living; gallery and structure snapshots planned |
-| [SPEC-ci.md](SPEC-ci.md) | The CI runner `tools/ci`: command line, jobs and their steps, GitHub annotations, its tests, the pre-push hook; for whoever changes it (using CI: GUIDE-ci.md) | Living |
+| [SPEC-ci.md](SPEC-ci.md) | What of CI is RestoreSafe's own: settings, `ci.yml`, the job `gui`, the pre-push hook; the runner is shared (using CI: GUIDE-ci.md) | Living |
 | [SPEC-docs.md](SPEC-docs.md) | Which documents there are, what they are called, how work is planned; the same in RestoreSafe, TidySafe and DeskSafe | Living |
-| [SPEC-quality.md](SPEC-quality.md) | How the quality of the code and the maturity of the program are measured: levels, conditions, `tools/quality`, mutation testing | Living |
-| [quality/REPORT.md](quality/REPORT.md) | The level reached and what is open; written by `tools/quality` | Generated |
+| [SPEC-quality.md](SPEC-quality.md) | How the quality of the code and the maturity of the program are measured: levels, conditions, the program `quality`, mutation testing | Living |
+| [quality/REPORT.md](quality/REPORT.md) | The level reached and what is open; written by `go tool quality` | Generated |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
 | [PLAN.md](PLAN.md) | The work on 2.4.0: what is open, fixes and gaps (SF items), refactoring rounds (RF items) | Living |
 

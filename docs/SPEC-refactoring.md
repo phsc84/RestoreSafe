@@ -46,11 +46,11 @@ Every round keeps these. A change that would break one is out of scope, not a tr
 
 ## 4. Baseline
 
-Run on a clean checkout of the round's starting commit and record the results in the plan. Where CI runs a measure, its output for that commit is the baseline. The tools are pinned in `go.mod`. `go run ./tools/ci all` runs formatting, vet, the build, staticcheck, govulncheck, both deadcode passes, the tests with coverage, the race detector (with a gcc) and fuzzing in one go ([SPEC-ci.md](SPEC-ci.md)); the table names the single commands. The throughput benchmarks run alone on the machine, nothing else at the same time, with the SSD data outside `%TEMP%`: a test run beside them, or a folder the virus scanner watches more closely, changed the numbers by a third (RF-75).
+Run on a clean checkout of the round's starting commit and record the results in the plan. Where CI runs a measure, its output for that commit is the baseline. The tools are pinned in `go.mod`. `go tool ci all` runs formatting, vet, the build, staticcheck, govulncheck, both deadcode passes, the tests with coverage, the race detector (with a gcc) and fuzzing in one go ([SPEC-ci.md](SPEC-ci.md)); the table names the single commands. The throughput benchmarks run alone on the machine, nothing else at the same time, with the SSD data outside `%TEMP%`: a test run beside them, or a folder the virus scanner watches more closely, changed the numbers by a third (RF-75).
 
 | Measure | Command | Record |
 |---|---|---|
-| Quality | `go run ./tools/quality check`; mutants as in SPEC-quality section 7 | the level, and what `quality/REPORT.md` shows as open |
+| Quality | `go tool quality check`; mutants as in SPEC-quality section 7 | the level, and what `quality/REPORT.md` shows as open |
 | Size | `git ls-files \| wc -l`; Go lines with `wc -l` over `git ls-files '*.go'` | files, Go lines, the 5 largest production files |
 | Toolchain and dependencies | `go version`; `go list -m all`; `go list -m -u all` | Go version, direct dependencies, which have updates |
 | Vet | `go vet ./...` | findings |
@@ -116,7 +116,7 @@ For each area: what to look at, and how to find it. Not every point yields an it
 ### 5.5 Quality assurance and testing
 
 - Per-package coverage against the floors in CI; packages that decide whether damage is detected (format, restorepoint) first.
-- Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go run ./tools/ci fast` checks every floor, not only those of the changed packages (RF-96). It can't show a floor that only breaks in CI: with a YubiKey connected or used before, this PC runs code of `security/yubikey` that a CI machine never reaches (61 % there was 71 % here). Removing covered code there needs a look at what a machine without the device covers (refactoring before 2.4.0, C.6).
+- Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go tool ci fast` checks every floor, not only those of the changed packages (RF-96). It can't show a floor that only breaks in CI: with a YubiKey connected or used before, this PC runs code of `security/yubikey` that a CI machine never reaches (61 % there was 71 % here). Removing covered code there needs a look at what a machine without the device covers (refactoring before 2.4.0, C.6).
 - The rules of [SPEC-test.md](SPEC-test.md) section 4 hold; no test is flaky or slow (over 10 s per package).
 - The fault-injection matrix in `internal/e2e/doc.go` (damaged, missing, truncated parts; full disk; cancel in every phase) has a test per row and operation, and no row reads "not simulated".
 - A test that something is absent can fail: a search for a name or text the code no longer uses always passes. Break the code once, or check that the same search finds the thing where it is present (refactoring before 2.4.0 RF-189).

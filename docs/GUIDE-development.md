@@ -154,7 +154,7 @@ git push
 
 ### The pre-push hook
 
-A Git hook runs `go run ./tools/ci fast` (the `static` and `test` jobs of CI, about two and a half minutes) before every push, and stops the push when a check fails. Commits are not checked, so push several commits at once to wait once. Turn it on once per clone:
+A Git hook runs `go tool ci fast` (the `static` and `test` jobs of CI, about two and a half minutes) before every push, and stops the push when a check fails. Commits are not checked, so push several commits at once to wait once. Turn it on once per clone:
 
 ```powershell
 git config core.hooksPath .githooks
@@ -269,7 +269,7 @@ A plain `go build` of `./cmd/restoresafe` needs `cmd\restoresafe\resource.syso`,
 Before pushing, run the checks of CONTRIBUTING.md section 4 (what each one does, and how to fix a failure, is in [GUIDE-ci.md](GUIDE-ci.md)):
 
 ```powershell
-go run ./tools/ci fast
+go tool ci fast
 ```
 
 `go test ./...`, which it runs, includes `internal/architecture`, which fails when a package imports one from a higher layer (order from bottom to top: `fsx`/`buildinfo`/`problem`, `security`, `config`/`logging`, `format`, `workflow`, `gui`, `cmd`). The project layout is described in the README (Development setup); the layer rules in the package documentation of `internal\architecture`, and how refactoring works in `docs\SPEC-refactoring.md`.

@@ -28,7 +28,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 | View tests | `internal/gui/view`, `internal/gui/flow` | What each page and dialog shows, without a window |
 | Rule tests | `internal/architecture` and others | Broken layers, messages against the writing rules, unsafe pointers |
 | GUI scripts | `scripts/gui-test` | The real window: backup, restore, verify, the hero of each condition |
-| Comparison of two builds | `tools/ci visual` (section 6) | Every visible change, wanted or not |
+| Comparison of two builds | `tools/visual` (section 6) | Every visible change, wanted or not |
 | Throughput | opt-in benchmarks | A backup or restore that became slower |
 | Manual tests | GUIDE-test | What only a person or real hardware can judge |
 
@@ -37,7 +37,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 | When | What |
 |---|---|
 | While working | The tests of the changed package |
-| Every push | `go run ./tools/ci fast` (static analysis, tests, coverage floors), by the pre-push hook; then all five CI jobs on GitHub: also race, fuzzing and the GUI scripts at 100 % |
+| Every push | `go tool ci fast` (static analysis, tests, coverage floors), by the pre-push hook; then all five CI jobs on GitHub: also race, fuzzing and the GUI scripts at 100 % |
 | A change of the window | The GUI scripts, the comparison with the last commit, the rows of the checklist it touches |
 | A release | The release gate (section 8) |
 | A refactoring round | The baseline of [SPEC-refactoring.md](SPEC-refactoring.md) section 4, with throughput against the last release |
@@ -68,7 +68,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 
 ## 6. Comparing two builds
 
-`go run ./tools/ci visual` builds **A** (`-base`, default the newest release) and **B** (`-head`, default the working tree), takes the same screenshots of both in one run on the same machine, and reports what differs. A release without visible changes so needs no visual review. Comparing with the previous build instead of stored images avoids false alarms from a Windows update, fonts or another machine, which affect A and B alike.
+`go run ./tools/visual` builds **A** (`-base`, default the newest release) and **B** (`-head`, default the working tree), takes the same screenshots of both in one run on the same machine, and reports what differs. A release without visible changes so needs no visual review. Comparing with the previous build instead of stored images avoids false alarms from a Windows update, fonts or another machine, which affect A and B alike.
 
 It takes over mouse and keyboard for about 4 minutes and isn't part of `ci.yml`. It reports FAIL whenever something visible changed; a person decides from `<out>/visual/report/report.html`, which shows A, B and the difference.
 

@@ -55,7 +55,7 @@ GitHub Actions runs five jobs on every push to a branch, once per commit; a pull
 Before pushing, run what CI runs, with the same runner (the tools are pinned in `go.mod`; nothing to install):
 
 ```powershell
-go run ./tools/ci fast
+go tool ci fast
 ```
 
 `fast` is the `static` and `test` jobs; `all` adds `race` and `fuzz`. What each job checks, how to read a result, and how to fix a failure, job by job, is in [GUIDE-ci.md](GUIDE-ci.md).

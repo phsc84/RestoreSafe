@@ -2,7 +2,7 @@
 # deliberate bugs, to see whether the tests notice them. It runs here because
 # a mutant may delete files, and this machine is thrown away afterwards.
 # Started by a push to a branch mutation/...; the results are artifacts, which
-# "go run ./tools/quality merge" takes over.
+# "go tool quality merge" takes over.
 name: Mutation
 
 on:
@@ -36,8 +36,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go run ./tools/quality prepare -only ${{ matrix.package }} -out "${{ runner.temp }}/mutants"
-      - run: go run ./tools/quality run -src -j 4 -dir "${{ runner.temp }}/mutants"
+      - run: go tool quality prepare -only ${{ matrix.package }} -out "${{ runner.temp }}/mutants"
+      - run: go tool quality run -src -j 4 -dir "${{ runner.temp }}/mutants"
       - uses: actions/upload-artifact@v7
         with:
           name: mutation-${{ strategy.job-index }}
