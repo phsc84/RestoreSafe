@@ -57,7 +57,6 @@ func TestReadText(t *testing.T) {
 }
 
 func TestSaveText(t *testing.T) {
-	t.Parallel()
 	path := textFile(t, validText)
 	changed := validText + "retention_keep: 3\r\n"
 	if err := SaveText(path, validText, changed); err != nil {
@@ -85,7 +84,6 @@ func TestSaveText(t *testing.T) {
 }
 
 func TestSaveTextFails(t *testing.T) {
-	t.Parallel()
 	path := textFile(t, validText)
 	if err := os.Chmod(path, 0o400); err != nil {
 		t.Fatal(err)
@@ -102,7 +100,6 @@ func TestSaveTextFails(t *testing.T) {
 }
 
 func TestSaveTextKeepsALink(t *testing.T) {
-	t.Parallel()
 	path := textFile(t, validText)
 	link := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.Symlink(path, link); err != nil {

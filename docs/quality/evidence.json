@@ -33,6 +33,11 @@
       "crash": "internal/workflow/backup TestRetentionFinishesAfterACrash",
       "disk full": "n/a: deleting writes nothing",
       "drive missing": "internal/workflow/backup TestRetentionFailsWhenTheDriveIsGone",
-      "cancel": "internal/e2e TestCancelAtEachPhase"}}
+      "cancel": "internal/e2e TestCancelAtEachPhase"}},
+    {"name": "Save config.yaml", "tests": {
+      "crash": "internal/config TestSaveTextSurvivesACrash",
+      "disk full": "internal/config TestSaveTextOnAFullDisk",
+      "drive missing": "internal/config TestSaveTextWhenTheDriveIsGone",
+      "cancel": "n/a: one small file, written in a moment"}}
   ]
 }
