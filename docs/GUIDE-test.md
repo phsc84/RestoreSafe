@@ -24,7 +24,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | OV-3 | Folders card: next type and its reason in the tooltip match the Create backup window that follows | |
 | 3.4 | Tables (Create backup page, Create backup window, Settings, Restore backup window): a column dragged wider stays wider during a backup's progress updates and after "Full backup instead"; resizing the window refits the filling column; the row tooltip shows the path; more than five folders scroll within the table | |
 | 3.4 | One-line text cut off with "…" (a long backup directory path in a narrow window) shows its full text in a tooltip; text that fits has none | |
-| OV-4 | Backup directory bar: segments and tooltips plausible compared with Explorer's drive properties | |
+| OV-4 | Backup directory bar: segments, legend (squares in the segments' colors) and tooltips plausible compared with Explorer's drive properties | |
 | OV-6 | Keys card for each authentication mode; YubiKey connected and not connected; "next backup creates new keys" after changing `recovery_code` and returning to the window | Needs a YubiKey. |
 | OV-8 | Switching to another window for more than 5 minutes and back runs the check again | |
 

@@ -50,7 +50,8 @@ const (
 type Segment struct {
 	Kind     SegmentKind
 	Fraction float64
-	Text     string // legend
+	Name     string // in the legend, with Size
+	Size     string
 	Tip      string // the exact size
 }
 
@@ -185,9 +186,9 @@ func storageOf(s *health.Snapshot) StorageCard {
 	total := float64(st.TotalBytes)
 	card.Used = fmt.Sprintf(storageUsed, Size(used), Size(st.TotalBytes))
 	card.Segments = []Segment{
-		{Kind: SegmentBackups, Fraction: float64(st.BackupBytes) / total, Text: fmt.Sprintf(legendBackups, Size(st.BackupBytes)), Tip: ExactSize(st.BackupBytes)},
-		{Kind: SegmentOther, Fraction: float64(other) / total, Text: fmt.Sprintf(legendOther, Size(other)), Tip: ExactSize(other)},
-		{Kind: SegmentFree, Fraction: float64(st.FreeBytes) / total, Text: fmt.Sprintf(legendFree, Size(st.FreeBytes)), Tip: ExactSize(st.FreeBytes)},
+		{Kind: SegmentBackups, Fraction: float64(st.BackupBytes) / total, Name: legendBackups, Size: Size(st.BackupBytes), Tip: ExactSize(st.BackupBytes)},
+		{Kind: SegmentOther, Fraction: float64(other) / total, Name: legendOther, Size: Size(other), Tip: ExactSize(other)},
+		{Kind: SegmentFree, Fraction: float64(st.FreeBytes) / total, Name: legendFree, Size: Size(st.FreeBytes), Tip: ExactSize(st.FreeBytes)},
 	}
 	if st.FullEstimate > 0 {
 		card.Estimate = fmt.Sprintf(storageEstimate, Size(st.FullEstimate))

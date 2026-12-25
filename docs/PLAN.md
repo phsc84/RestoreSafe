@@ -19,10 +19,11 @@
 | RF-213 | The CI runner and the quality measurement come from the shared module [safekit](https://github.com/phsc84/safekit), so that one fix counts for RestoreSafe, TidySafe and DeskSafe (SPEC-ci section 1) | Developer | done 2026-12-25 |
 | RF-214 | The window toolkit (`gui/win32`, `gui/widget`) comes from safekit too; then a complete measurement again, as level 3 holds only for the code it measured | Developer | done 2026-12-25: level 3 again |
 | SF-65 | `config.yaml` can be edited in a window of RestoreSafe (GUI spec 10.3), with the editor of TidySafe, which safekit has for both now | Developer | done 2026-12-25 |
-| A.4 | Owner tests over everything, once, after RF-214 and SF-65 | Owner | open |
+| SF-66 | The legend of the backup directory bar has a colored square for each segment (GUI spec OV-4): its entries looked as if they marked places on the bar | Developer | done 2026-12-25 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 and SF-66 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-66, RF-215.
+Next free IDs: SF-67, RF-215.
 
 # Part A: Fixes and gaps
 

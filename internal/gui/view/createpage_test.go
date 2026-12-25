@@ -96,6 +96,9 @@ func TestCreatePageCardsWhenProtected(t *testing.T) {
 	sum := 0.0
 	for _, seg := range st.Segments {
 		sum += seg.Fraction
+		if seg.Name == "" || seg.Size == "" || seg.Tip == "" {
+			t.Fatalf("legend: %+v", seg)
+		}
 	}
 	if sum < 0.99 || sum > 1.01 {
 		t.Fatalf("the segments must fill the bar: %.3f", sum)
