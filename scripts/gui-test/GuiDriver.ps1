@@ -102,6 +102,10 @@ $Ids = [ordered]@{
   SettingsEdit     = 801
   SettingsOpen     = 803
   SettingsMore     = 804
+  EditorSave       = 820
+  EditorCancel     = 821
+  EditorCheck      = 822
+  EditorOpen       = 823
 }
 
 # Wait-Until runs $cond until it returns something truthy, and returns it.

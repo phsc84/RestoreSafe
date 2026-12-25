@@ -521,9 +521,26 @@ const (
 	buttonOK              = "OK"
 )
 
+// The window that edits the configuration file (GUI spec 10.3).
+const (
+	editorTitle            = "Edit %s"
+	editorAbove            = "Lines that begin with # are comments; those of config-SAMPLE.yaml explain every setting. Indent with spaces."
+	editorCorrect          = "The file is correct. It isn't saved yet."
+	editorNothingSaved     = "Nothing was saved."
+	editorNotFound         = "“%s” isn't in the text."
+	buttonCheckConfig      = "C&heck"
+	buttonSaveConfig       = "&Save"
+	buttonCancelEdit       = "Cancel"
+	discardInstruction     = "Discard your changes?"
+	discardContent         = "What you changed isn't saved."
+	buttonDiscard          = "&Discard changes"
+	buttonKeepEditing      = "&Keep editing"
+	notEditableInstruction = "%s can't be edited here"
+)
+
 // Settings page (GUI spec 10).
 const (
-	settingsConfigNote  = "Changes you save in the editor apply when you return to this window."
+	settingsConfigNote  = "What you save applies at once. Changes made with another program apply when you return to this window."
 	settingsFolders     = "Folders to back up"
 	settingNothing      = "Nothing"
 	settingLeaveOut     = "Leave out"

@@ -12,9 +12,12 @@
 #         A change while the window stays in front: Back up now plans with
 #         the changed file; Start in a plan that is older than the file plans
 #         again; a file that doesn't load opens no plan.
+#   ST-13 Edit config.yaml opens the file in the window: Save refuses a wrong
+#         value, names it and writes nothing; a right one closes the window
+#         and applies at once, without a return.
 #   OV-8  A backup moved away while the window is in the background is gone
 #         from Restore backup on the return, and back on the next one.
-# config.yaml is changed for ST-2 and put back as it was; the backup moved
+# config.yaml is changed for ST-2 and ST-13 and put back as it was; the backup moved
 # for OV-8 is put back too.
 #
 # .\Check-Interactions.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml `
@@ -206,6 +209,26 @@ try {
   $hero = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -eq "config.yaml can't be loaded") { $t } } 30 "the error on Create backup"
   Start-Sleep -Seconds 1
   Check "ST-2" (-not (Find-Window $p.Id "RestoreSafePlan")) "broken without a return: no plan, Create backup: $hero"
+  [IO.File]::WriteAllBytes($Config, $originalBytes)
+
+  # ST-13: the same change in the editor of the window.
+  Return-Shows $main "At 1.0 MB"
+  Click-Control $main SettingsEdit
+  $ed = Wait-Until { Find-Window $p.Id "RestoreSafeConfigEditor" } 20 "the editor"
+  $field = [U]::Children($ed) | Where-Object { [U]::Class($_) -eq "RICHEDIT50W" } | Select-Object -First 1
+  Snap $ed "editor"
+  $o = Test-Overlaps $ed "editor"
+  Check "ST-13" ($field -and -not $o) "Edit config.yaml opens the editor $o"
+  Set-Text $field ($original -replace '(?m)^log_level\s*:.*$', 'log_level: "loud"')
+  Click-Control $ed EditorSave
+  $msg = Wait-Until { Labels $ed | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } 20 "the error in the editor"
+  Snap $ed "editor-invalid"
+  Check "ST-13" ([IO.File]::ReadAllText($Config) -eq $original) "wrong value: nothing saved, '$msg'"
+  Set-Text $field ($original -replace '(?m)^split_size_mb\s*:.*$', 'split_size_mb: 2')
+  Click-Control $ed EditorSave
+  Wait-Until { -not (Find-Window $p.Id "RestoreSafeConfigEditor") } 20 "the editor closed" | Out-Null
+  Wait-Until { (Labels $main) -contains "At 2.0 MB" } 30 "Settings showing the saved value" | Out-Null
+  Check "ST-13" ([IO.File]::ReadAllText($Config) -match '(?m)^split_size_mb: 2\r?$') "right value: saved, and Settings shows it without a return"
   [IO.File]::WriteAllBytes($Config, $originalBytes)
 
   # OV-8: the newest set is moved away, as if deleted in Explorer, while the

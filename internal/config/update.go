@@ -52,15 +52,11 @@ func Update(path string, now time.Time) (string, error) {
 		return "", problem.Errorf("RestoreSafe couldn't update %s: %v.", problem.Path(path), err).WithRemedyOnOwnLine(byHand)
 	}
 
-	mode := os.FileMode(0o600)
-	if fi, err := os.Stat(path); err == nil {
-		mode = fi.Mode().Perm()
-	}
 	backup := path + "." + now.Format("2006-01-02_150405") + ".bak"
-	if err := os.WriteFile(backup, data, mode); err != nil {
+	if err := os.WriteFile(backup, data, fileMode(path)); err != nil {
 		return "", problem.Errorf("The copy of config.yaml can't be saved: %w.", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
 	}
-	if err := replaceFile(path, text, mode); err != nil {
+	if err := writeFile(path, text); err != nil {
 		return "", problem.Errorf("config.yaml can't be written: %w.", err).WithRemedyOnOwnLine("Check that the file isn't read-only, or add the settings by hand.")
 	}
 	return backup, nil
