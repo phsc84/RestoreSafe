@@ -341,7 +341,7 @@ Nothing. The next round's IDs go on from RF-204.
 
 | | |
 |---|---|
-| Status | In progress since 2026-12-24 |
+| Status | Done 2026-12-25: level 3 |
 | Follows | [SPEC-refactoring.md](SPEC-refactoring.md), with the measurement of [SPEC-quality.md](SPEC-quality.md) |
 | Baseline | `5989824` |
 | Scope | What the quality report shows as open for level 3. Not touched: the backup format, the texts, the order of questions, the log. |
@@ -355,9 +355,9 @@ Level 3 asks for proof: a test for each failure that can hit an operation, and a
 | Measure | This round's start | Result |
 |---|---|---|
 | Failures without a test | 6 | 0 |
-| Deliberate bugs the tests of the critical packages notice | 83.7 % | 83.1 %, with a new choice of 150 for each package |
+| Deliberate bugs the tests of the critical packages notice | 83.7 % | 82.7 %, with a new choice of 150 for each package, after RF-212 |
 | Serious defects in the last full review | 4 (2026-12-22, all fixed) | 2 (RF-205), then 2 (RF-206), 2 (RF-207), 3 (RF-208), 2 (RF-209), 1 (RF-210) and 2 (RF-211), all fixed; **0 (RF-212)** |
-| Level | 2 | |
+| Level | 2 | **3** |
 
 ## E.3 Constraints
 
