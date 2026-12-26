@@ -57,6 +57,7 @@ type runCard struct {
 	// Progress mode.
 	title, line, bytes win32.HWND
 	cancel, log        win32.HWND
+	logText            string
 	trail              *widget.Trail
 	bar                *widget.ProgressBar
 
@@ -96,7 +97,7 @@ func (r *runCard) showProgress(v view.ProgressCard) {
 			win32.SetAccessibleName(r.bar.HWND(), "Progress")
 		}
 		r.bytes = p.Label("", widget.TextSmall, t.Palette.TextSecondary)
-		r.log = r.acts.link(p, v.Log, idRunLog)
+		r.log, r.logText = r.acts.link(p, v.Log, idRunLog), v.Log.Text
 		p.Show(true)
 	}
 	win32.SetText(r.title, v.Title)
@@ -282,8 +283,12 @@ func (r *runCard) place(rect win32.Rect) {
 		}
 		area.Top(runGap)
 		bottom := widget.NewArea(s, area.Top(runLineHeight))
-		linkW, _ := t.Fonts.Measure(win32.Text(r.log), widget.TextSmall)
-		win32.SetWindowPos(r.log, bottom.RightPx(linkW+s.Px(linkPadding)))
+		// Measured by its label, as the text of the link has its markup. The text
+		// ends with the bar; the control reaches into the padding of the card.
+		linkW, _ := t.Fonts.Measure(r.logText, widget.TextSmall)
+		link := bottom.RightPx(linkW)
+		link.Right += s.Px(linkPadding)
+		win32.SetWindowPos(r.log, link)
 		bottom.Right(12)
 		win32.SetWindowPos(r.bytes, bottom.Rest())
 	case runResult:
