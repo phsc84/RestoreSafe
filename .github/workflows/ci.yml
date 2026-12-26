@@ -1,24 +1,22 @@
-# Checks every push to a branch on Windows, the only platform RestoreSafe
-# supports (refactoring 2.0 RF-1). Each commit runs once: there is no
-# pull_request trigger, which ran every job a second time for the release
-# pull request from dev. A pull request shows the checks of its newest
-# commit, and the ruleset of main requires them by name on that commit,
-# whichever event ran them. Skipping the pull_request runs with an if
-# instead would report each job as successful under the same name.
-# Each job is one run of the CI runner of github.com/phsc84/safekit, which runs the
-# same way locally: go tool ci <job> (docs/GUIDE-ci.md, docs/SPEC-ci.md).
+# Checks every push to a branch, each commit once: there is no pull_request
+# trigger, which would run every job a second time. A pull request shows the
+# checks of its newest commit, and .github/rulesets/release-branch.json
+# requires them for main by the names of the jobs.
+# Each job is one run of the CI runner that RestoreSafe, TidySafe and DeskSafe
+# share (github.com/phsc84/safekit, docs/SPEC-ci.md), with the settings in
+# scripts/ci/ci.json. It runs the same way on the PC: go tool ci <job>
 name: CI
 
 on:
   push:
     branches: ["**"] # branches only, not tags
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   static:
-    name: "static: format, vet, build, analysis"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +26,6 @@ jobs:
       - run: go tool ci -out "${{ runner.temp }}/ci" static
 
   test:
-    name: "test: tests and coverage"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -43,7 +40,6 @@ jobs:
           path: ${{ runner.temp }}/ci/test/cover.out
 
   race:
-    name: "race: race detector"
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -56,7 +52,6 @@ jobs:
       - run: go tool ci -out "${{ runner.temp }}/ci" race
 
   fuzz:
-    name: "fuzz: fuzzing"
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -75,7 +70,6 @@ jobs:
           path: internal/**/testdata/fuzz/
 
   gui:
-    name: "gui: smoke test"
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

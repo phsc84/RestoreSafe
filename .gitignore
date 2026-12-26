@@ -1,6 +1,3 @@
-# Local settings
-.gitconfig
-
 # Build output (scripts/build-release.ps1, scripts/build-dev.ps1) and generated resources
 /dist/
 *.syso
@@ -12,3 +9,9 @@
 
 # Personal manual test folder
 /sandbox/
+
+# Settings of the editor: only the shared ones
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json

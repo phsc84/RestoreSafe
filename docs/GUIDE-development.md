@@ -45,7 +45,7 @@ gh auth login
 
 Open the project folder in VS Code (example: `C:\dev\RestoreSafe`).
 
-Install the extensions using one of the following methods.
+VS Code recommends the extensions of `.vscode/extensions.json`: accept that. Its settings are in `.vscode/settings.json`, line ends and indentation in `.editorconfig`. By hand:
 
 **A) Extensions view**
 
@@ -91,7 +91,7 @@ go mod download
 6. Open Source Control (`Ctrl+Shift+G`) and verify Git is active.
 7. Optional: run `Ctrl+Shift+P` → `Go: Install/Update Tools` and install all recommended tools.
 
-## 4. Configure Git (one-time per machine, see `.gitconfig` for default values)
+## 4. Configure Git (one-time per machine)
 
 ```powershell
 git config --global user.name "Your Name"
@@ -155,18 +155,6 @@ gh pr create --base dev
 gh pr checks --watch
 gh pr merge --merge --delete-branch
 ```
-
-### The pre-push hook
-
-A Git hook runs `go tool ci fast` (the `static` and `test` jobs of CI, about two and a half minutes) before every push, and stops the push when a check fails. Commits are not checked, so push several commits at once to wait once. Turn it on once per clone:
-
-```powershell
-git config core.hooksPath .githooks
-```
-
-- It checks the working tree, not the commits being pushed: uncommitted changes are checked along with them, so commit or stash them first when they are not ready.
-- `git push --no-verify` skips it once, e.g. for a push that changes only docs.
-- `git config --unset core.hooksPath` turns it off again.
 
 Useful commands:
 
