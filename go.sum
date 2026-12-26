@@ -12,8 +12,8 @@ github.com/google/renameio v0.1.0 h1:GOZbcHa3HfsPKPlmyPyN2KEohoMXOhdMbHrvbpl2QaA
 github.com/google/renameio v0.1.0/go.mod h1:KWCgfxg9yswjAJkECMjeO8J8rahYeXnNhOm40UhjYkI=
 github.com/josephspurrier/goversioninfo v1.7.0 h1:LQzXOlVm/CtbwJ9/UHl5a2HT0BjcLAwid5gqGd7ZUJ8=
 github.com/josephspurrier/goversioninfo v1.7.0/go.mod h1:z9y0r2G6g5jwSJaFE0cxW9to0aeIibK7UYeLx53aQRU=
-github.com/phsc84/safekit v0.4.0 h1:aFz4p9UVEHK6BzWcfKS06y4wSIvQr2TJUi1Y88UBT+k=
-github.com/phsc84/safekit v0.4.0/go.mod h1:KwXg3G1cuxEHvsqqY0UVjGzSPFUimLsxDhe5SL/gm/w=
+github.com/phsc84/safekit v0.5.0 h1:LUImeJvBxqvHQJXqOw3HnCZlpFq5M44G1tYu+agmlIM=
+github.com/phsc84/safekit v0.5.0/go.mod h1:KwXg3G1cuxEHvsqqY0UVjGzSPFUimLsxDhe5SL/gm/w=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/stretchr/testify v1.6.1 h1:hDPOHmpOpP40lSULcqw7IrRb/u7w6RpDC9399XyoNd0=
