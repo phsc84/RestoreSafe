@@ -111,7 +111,7 @@ func RestorePageOf(s *health.Snapshot, cfg *config.Config, r *flow.Run, folder s
 }
 
 func backupColumns() []string {
-	return []string{columnFolder, columnType, columnBasedOn, columnSize, columnChain, columnStatus}
+	return []string{columnFolder, PlanColumnType, columnBasedOn, columnSize, columnChain, columnStatus}
 }
 
 // filtersOf lists "All folders", the configured folders and the folders

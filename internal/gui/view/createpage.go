@@ -299,7 +299,7 @@ func (r FolderRow) nameTip() string {
 // (BR-4).
 func (c FoldersCard) Table(states map[string]FolderProgress) Table {
 	if states != nil {
-		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Fill: true}, {Title: columnType, Width: 80}, {Title: columnStatus, Width: 200}}}
+		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Fill: true}, {Title: PlanColumnType, Width: 80}, {Title: columnStatus, Width: 200}}}
 		for _, r := range c.Rows {
 			row := TableRow{Tip: joinTip(r.Path, r.nameTip()), Cells: []TableCell{r.cell()}}
 			if s, ok := states[r.Name]; ok {

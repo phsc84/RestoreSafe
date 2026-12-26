@@ -27,7 +27,7 @@ func TestScriptsKnowTheControlIDs(t *testing.T) {
 		"RestoreDest": idRestoreDest, "RestoreBrowse": idRestoreBrowse,
 		"RestoreBackupDir": idRestoreIntoBackupDir, "RestoreDetails": idRestoreDetails,
 		"SettingsEdit": idSettingsEdit,
-		"EditorSave":   idEditorSave, "EditorCancel": idEditorCancel, "EditorCheck": idEditorCheck, "EditorOpen": idEditorOpen,
+		"EditorSave":   idEditorSave, "EditorClose": idEditorClose, "EditorCheck": idEditorCheck,
 		"SettingsOpen": idSettingsOpen, "SettingsMore": idSettingsMore,
 	}
 	data, err := os.ReadFile("../../scripts/gui-test/GuiDriver.ps1")
