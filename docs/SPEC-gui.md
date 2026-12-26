@@ -77,7 +77,7 @@ This document specifies RestoreSafe's window application, a status-first interfa
 | Item | Requirement |
 |---|---|
 | OS | Windows 11. YubiKey needs 22H2 or later (unchanged). |
-| Common Controls | Version 6 via the application manifest `build/RestoreSafe.manifest`. Required for `TaskDialog`, ListView groups and themed controls. |
+| Common Controls | Version 6 via the application manifest, which safekit's `winres` makes from `winres/winres.json`. Required for `TaskDialog`, ListView groups and themed controls. |
 | DPI | `PerMonitorV2` (application manifest). All metrics, fonts, icons and custom drawing scale with the window DPI and are recomputed on `WM_DPICHANGED`. |
 | Text | UTF-16 (`W` APIs) throughout. |
 | Theme | Light only (decision 4). High contrast mode uses system colors only. The title bar of every window takes the secondary surface color (3.3), in high contrast the color of Windows (TB-1 to TB-4, below). |
@@ -1022,7 +1022,7 @@ The WebAuthn calls take a parent window: `yubikey.SetParentWindow(hwnd)` is set 
 - `cmd/restoresafe/main.go` starts the GUI. It keeps the `-config=<absolute path>` flag.
 - A configuration that cannot be loaded at start (or an invalid `-config` argument) shows an error message box with the message; closing it ends RestoreSafe. After start, a file read again that doesn't load (ST-2) keeps the app running instead.
 - The executable uses the Windows GUI subsystem (`-ldflags "-H=windowsgui"`); no console window opens. There is no console frontend and no hidden console mode; the scripted text UI the tests use is `interacttest.Script`, which the release binary does not import.
-- `build/versioninfo.json` references the application manifest `build/RestoreSafe.manifest`: common controls 6, `PerMonitorV2` DPI awareness, `asInvoker`, supported OS Windows 11.
+- The build makes the application manifest (safekit `docs/SPEC-winres.md`): common controls 6, `PerMonitorV2` DPI awareness, `asInvoker`, supported OS Windows 11.
 
 ## 15. Non-functional requirements
 

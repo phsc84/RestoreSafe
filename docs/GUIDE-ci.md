@@ -193,7 +193,7 @@ It runs `gui-smoke.ps1` with `-Work sandbox\ci\gui\work` and writes only there; 
 
 - **A text or title changed on purpose.** Update the expected values in `$expected` of `Check-States.ps1` in the same commit; they are those of the Go view tests (`internal/gui/view`), which change with the code.
 - **A control cannot be found.** The scripts find controls by their ID (`$Ids` in `GuiDriver.ps1`). A changed or new ID goes into that table; `internal/gui/ids_test.go` fails when the table and the code differ, so `go test` shows this first.
-- **The window did not show.** The log prints diagnostics: whether RestoreSafe runs or exited with an error code, its windows, and `shots\desktop.png`. A missing `resource.syso` (the manifest) shows an error instead of the window.
+- **The window did not show.** The log prints diagnostics: whether RestoreSafe runs or exited with an error code, its windows, and `shots\desktop.png`. A missing `rsrc_windows_amd64.syso` (the manifest) shows an error instead of the window.
 - **A step waited too long.** `Wait-Until` gives each step a timeout (30 seconds by default). A step that is slow on the runner but not locally has become slower in the code; find out why before raising the timeout.
 
 ## 8. Maintenance

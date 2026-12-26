@@ -466,7 +466,7 @@ If your YubiKey is lost or broken, restore with your recovery code, which Restor
 ### Prerequisites
 
 - [Go](https://go.dev/dl/) 1.27 or later
-- Nothing else: the developer tools (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`) are pinned in `go.mod` and run with `go tool <name>`.
+- Nothing else: the developer tools (`staticcheck`, `govulncheck`, `deadcode`) are pinned in `go.mod` and run with `go tool <name>`.
 
 Branches, commits, pull requests, and the rules every change keeps are in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); the CI jobs, and how to fix a failure, in [docs/GUIDE-ci.md](docs/GUIDE-ci.md); the setup of a development machine, the builds, and the release steps in [docs/GUIDE-development.md](docs/GUIDE-development.md).
 
@@ -476,9 +476,9 @@ Branches, commits, pull requests, and the rules every change keeps are in [docs/
 .\scripts\build-release.ps1
 ```
 
-This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `build\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable is then moved to `sandbox\` for manual testing.
+This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `winres\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable itself is in `sandbox\` for manual testing.
 
-`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the commit, for example `2.2.0+dev.56.a87e1ef`, so you can tell it from a release.
+`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the time and the commit, for example `2.4.0+dev.20261226T1010Z.5c924b2`, so you can tell it from a release.
 
 ### Project layout
 
@@ -490,7 +490,7 @@ This builds the released state: it updates the local `main` from `origin`, switc
 | `internal/format` | The backup format: TAR archive, container, manifest, set writer, inventory, and file names |
 | `internal/security` | Encryption and key derivation (`cryptox`), recovery codes, YubiKey through Windows WebAuthn |
 | `internal/config`, `logging`, `fsx`, `buildinfo` | Configuration, log files, file system helpers, version |
-| `build` | Icon, application manifest, and version information embedded by `build-release.ps1` and `build-dev.ps1` |
+| `winres` | The version, and what Windows shows about the program; the icon is in `assets/icon` |
 | `docs` | Specifications and the GUI test checklist |
 | `tools` | Programs for development only; `tools/licences` writes the licence texts for a release |
 | `scripts/gui-test` | PowerShell UI automation: smoke test, status conditions, access keys (see its README) |
