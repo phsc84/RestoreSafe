@@ -21,6 +21,7 @@ RestoreSafe is a standalone Windows 64-bit tool that turns your directories into
 - [Known limitations](#known-limitations)
 - [YubiKey setup](#yubikey-setup)
 - [Development setup](#development-setup)
+- [License](#license)
 
 ## More than a copy of your files
 
@@ -491,6 +492,7 @@ This builds the released state: it updates the local `main` from `origin`, switc
 | `internal/config`, `logging`, `fsx`, `buildinfo` | Configuration, log files, file system helpers, version |
 | `build` | Icon, application manifest, and version information embedded by `build-release.ps1` and `build-dev.ps1` |
 | `docs` | Specifications and the GUI test checklist |
+| `tools` | Programs for development only; `tools/licences` writes the licence texts for a release |
 | `scripts/gui-test` | PowerShell UI automation: smoke test, status conditions, access keys (see its README) |
 
 Imports point downward only (`gui` → `workflow` → `format` → `security`, ...); `go test ./internal/architecture` checks this.
@@ -504,3 +506,7 @@ The WebAuthn calls can only be tested with a YubiKey and its Windows Security pr
 ```bat
 go test -tags yubikeyhw -count=1 -v -run TestHWDiagnose ./internal/security/yubikey/
 ```
+
+## License
+
+RestoreSafe is licensed under the GNU General Public License v3.0; see [LICENSE](LICENSE). Third-party code and its licences are listed in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES); the ZIP of a release has the licence texts in its folder `licenses`.

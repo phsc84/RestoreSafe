@@ -22,6 +22,7 @@
 | SF-66 | The legend of the backup directory bar has a colored square for each segment (GUI spec OV-4): its entries looked as if they marked places on the bar | Developer | done 2026-12-25 |
 | SF-67 | The editor of `config.yaml` has line numbers, colors and the place of Find ("2 of 5"), and the mouse wheel scrolls without delay (GUI spec ST-11, ST-16; safekit 0.4.0) | Developer | done 2026-12-25 |
 | SF-68 | The editor of `config.yaml` shows unsaved changes and marks changed lines; **Save** keeps it open; **Close** asks whether to save; **Open in Editor** is gone: nothing needed it. **Find** highlights all places until it is cleared and has buttons; the message has a fixed room (GUI spec ST-11 to ST-16; safekit 0.5.0) | Developer | done 2026-12-26 |
+| SF-69 | A list of the third-party code, `THIRD_PARTY_LICENSES`, and the licence texts in the ZIP, as in DeskSafe and TidySafe: the BSD, MIT and Apache licences ask for them (GUIDE-development section 10) | Developer | done 2026-12-26 |
 | SF-70 | The bar of the backup directory has no gap between its segments: it looked like free space between backups and other data (GUI spec OV-4; safekit 0.5.1) | Developer | done 2026-12-26 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-68 and SF-70 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
