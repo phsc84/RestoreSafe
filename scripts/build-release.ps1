@@ -1,18 +1,18 @@
-# RestoreSafe release build
+# Release build
 # Brings the local main up to date with origin/main, switches to it, and
-# builds there: dist\RestoreSafe-<version>.zip with dist\SHA256SUMS.txt,
+# builds there: dist\<program>-<version>.zip with dist\SHA256SUMS.txt,
 # a copy of release-notes\<version>.md as dist\RELEASE-NOTES-<version>.md,
-# and the compiled RestoreSafe.exe in sandbox\ for manual testing. Then it
-# switches back to the branch it started on, also when the build fails.
+# and the program in sandbox\ for manual testing. Then it switches back to
+# the branch it started on, also when the build fails.
 # It needs a clean working tree, changes no tracked file, and the same
-# commit gives the same RestoreSafe.exe.
-# The version is managed manually in build\versioninfo.json.
+# commit gives the same program.
+# The version is set by hand in winres\winres.json.
 #
 #   .\scripts\build-release.ps1
 #
-# git switch may replace this file and build-common.ps1 while they run.
-# PowerShell parses a script whole before running it, and build-common.ps1
-# is loaded before the switch, so both keep running as they started.
+# git switch may replace this file and those it loads while they run.
+# PowerShell parses a script whole before running it, and loads the
+# others before the switch, so all keep running as they started.
 
 . (Join-Path $PSScriptRoot 'build-common.ps1')
 
@@ -28,8 +28,7 @@ function Invoke-Build {
     go mod tidy -diff
     Assert-Native 'go.mod or go.sum is not tidy: run go mod tidy and commit the change'
 
-    New-Resources
-    $version = Get-BuildVersion
+    $version = Get-BuildVersion -Release
 
     $notes = "release-notes\$version.md"
     if (-not (Test-Path $notes)) { throw "$notes is missing: write the release notes first" }
@@ -43,23 +42,24 @@ function Invoke-Build {
     $tagCommit = git rev-parse -q --verify "refs/tags/v$version^{commit}"
     if ($LASTEXITCODE -ne 0) { $tagCommit = $null }
     if ($tagCommit -and $tagCommit -ne $buildCommit) {
-        throw "Tag v$version marks another commit: set the new version in $VersionInfo first"
+        throw "Tag v$version marks another commit: set the new version in $Settings first"
     }
 
     Write-Step BUILD "Prepare $DistDir directory..."
     New-Item -ItemType Directory -Force $DistDir | Out-Null
 
-    Invoke-GoBuild $version "$DistDir\RestoreSafe.exe"
+    New-Program $version
     New-Licenses "$DistDir\licenses"
 
-    $zipName = "RestoreSafe-$version.zip"
+    $zipName = "$AppName-$version.zip"
     $zipPath = Join-Path (Get-Location) "$DistDir\$zipName"
 
     Write-Step BUILD "Delete old ZIP archives in $DistDir..."
-    Remove-OldFiles "$DistDir\RestoreSafe-*.zip"
+    Remove-OldFiles "$DistDir\$AppName-*.zip"
 
     Write-Step BUILD "Create $zipName..."
-    Compress-Archive -Path "$DistDir\RestoreSafe.exe", 'config-SAMPLE.yaml', "$DistDir\licenses" -DestinationPath $zipPath -Force
+    $content = @("$SandboxDir\$ExeName") + $ZipFiles + "$DistDir\licenses"
+    Compress-Archive -Path $content -DestinationPath $zipPath -Force
 
     Write-Step BUILD 'Write SHA256SUMS.txt...'
     # The format of sha256sum: "<hash>  <file>", one line, LF.
@@ -71,16 +71,12 @@ function Invoke-Build {
     Remove-OldFiles "$DistDir\RELEASE-NOTES-*.md"
     Copy-Item -Force $notes "$DistDir\RELEASE-NOTES-$version.md"
 
-    Write-Step BUILD "Move RestoreSafe.exe to $SandboxDir..."
-    New-Item -ItemType Directory -Force $SandboxDir | Out-Null
-    Move-Item -Force "$DistDir\RestoreSafe.exe" "$SandboxDir\RestoreSafe.exe"
-
     $here = Get-Location
     Write-Host ''
     Write-Step OK "Successfully created: $zipPath"
     Write-Step OK "Checksum: $sums"
     Write-Step OK "Release notes: $here\$DistDir\RELEASE-NOTES-$version.md"
-    Write-Step OK "Successfully compiled: $here\$SandboxDir\RestoreSafe.exe"
+    Write-Step OK "Successfully compiled: $here\$SandboxDir\$ExeName"
     if ($tagCommit) {
         Write-Step OK "Tag v$version marks the built commit $buildCommit"
     } else {

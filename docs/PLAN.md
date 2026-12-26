@@ -26,10 +26,11 @@
 | SF-70 | The bar of the backup directory has no gap between its segments: it looked like free space between backups and other data (GUI spec OV-4; safekit 0.5.1) | Developer | done 2026-12-26 |
 | SF-71 | While a verification runs, the Status column says which folders are verified and which wait (GUI spec BK-8), and "Show log" on the progress card no longer flickers: each report placed the folder filter again, which painted what lies below it anew | Developer | done 2026-12-26 |
 | SF-72 | The program icon also has the sizes 20, 24 and 64, so it is sharp at 125% and 150%, and is built from `assets/icon/` without a copy in `build/`, as in DeskSafe and TidySafe, whose new icons have the same style (GUIDE-development section 8) | Developer | done 2026-12-26 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-72 | Owner | open |
+| SF-73 | RestoreSafe, TidySafe and DeskSafe are built the same way: the same scripts, the version in one place (`winres/winres.json`), and the Windows resources made by safekit 0.6.0 instead of `goversioninfo` (GUIDE-development sections 8 and 10) | Developer | done 2026-12-26 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-73 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-73, RF-215.
+Next free IDs: SF-74, RF-215.
 
 # Part A: Fixes and gaps
 

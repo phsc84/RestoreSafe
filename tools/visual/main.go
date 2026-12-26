@@ -9,10 +9,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,10 +154,12 @@ func (c *comparison) buildAt(ref, exe string) error {
 			}
 		}()
 	}
+	resources, err := resourceCommand(dir)
+	if err != nil {
+		return err
+	}
 	for _, args := range [][]string{
-		// The manifest in the resources selects Common Controls 6, as in
-		// gui-smoke.ps1.
-		{"tool", "goversioninfo", "-64", "-o", filepath.Join("cmd", "restoresafe", "resource.syso"), filepath.Join("build", "versioninfo.json")},
+		resources,
 		{"build", "-trimpath", "-ldflags=-H=windowsgui", "-o", exe, "./cmd/restoresafe"},
 	} {
 		cmd := c.command("go", args...)
@@ -165,6 +169,25 @@ func (c *comparison) buildAt(ref, exe string) error {
 		}
 	}
 	return nil
+}
+
+// resourceCommand makes the Windows resources of the source in dir: the
+// manifest selects Common Controls 6, as in gui-smoke.ps1. Until 2.3.0
+// another tool did it, which the go.mod of that source still names.
+func resourceCommand(dir string) ([]string, error) {
+	folder := filepath.Join("cmd", "restoresafe")
+	s, err := os.ReadFile(filepath.Join(dir, "winres", "winres.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return []string{"tool", "goversioninfo", "-64", "-o", filepath.Join(folder, "resource.syso"), filepath.Join("build", "versioninfo.json")}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var settings struct{ Version string }
+	if err := json.Unmarshal(s, &settings); err != nil {
+		return nil, err
+	}
+	return []string{"tool", "winres", "make", "-version=" + settings.Version, "-o", filepath.Join(folder, "rsrc_windows_amd64.syso")}, nil
 }
 
 // command returns a command that runs in the module root, without cgo.

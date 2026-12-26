@@ -53,10 +53,7 @@ const (
 	windowClass   = "RestoreSafeMainWindow"
 	windowStyle   = win32.WS_OVERLAPPEDWINDOW | win32.WS_CLIPCHILDREN
 	windowExStyle = win32.WS_EX_CONTROLPARENT
-	// goversioninfo numbers resources in order: the manifest gets ID 1 and
-	// the icon group ID 2; without a manifest the icon group is ID 1.
-	appIconID         = 2
-	appIconIDFallback = 1
+	appIconID     = 1 // safekit docs/SPEC-winres.md
 )
 
 // app is the main window. There is one per process; the window procedure
@@ -360,8 +357,5 @@ func (a *app) restyle() {
 
 // appIcon loads the application icon in the given size.
 func appIcon(size int32) windows.Handle {
-	if icon := win32.LoadIcon(appIconID, size); icon != 0 {
-		return icon
-	}
-	return win32.LoadIcon(appIconIDFallback, size)
+	return win32.LoadIcon(appIconID, size)
 }

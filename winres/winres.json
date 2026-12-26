@@ -1,0 +1,8 @@
+{
+  "name": "RestoreSafe",
+  "version": "2.3.0",
+  "company": "phsc84",
+  "copyright": "Copyright (c) 2026 phsc84 and contributors",
+  "filename": "RestoreSafe.exe",
+  "icon": "../assets/icon/RestoreSafe_light.ico"
+}

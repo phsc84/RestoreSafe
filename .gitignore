@@ -1,9 +1,9 @@
 # Local settings
 .gitconfig
 
-# Build output (build-release.bat, build-dev.bat) and generated resources
+# Build output (scripts/build-release.ps1, scripts/build-dev.ps1) and generated resources
 /dist/
-resource.syso
+*.syso
 *.exe
 *.zip
 

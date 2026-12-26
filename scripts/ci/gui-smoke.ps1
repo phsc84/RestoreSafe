@@ -31,9 +31,10 @@ if ($Binary) {
   Push-Location $repo
   try {
     # The manifest in the resources selects Common Controls 6, which the
-    # window needs; resource.syso is generated, as by build-release.ps1.
-    go tool goversioninfo -64 -o cmd/restoresafe/resource.syso build/versioninfo.json
-    if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed" }
+    # window needs; they are generated, as by build-dev.ps1.
+    Remove-Item cmd\restoresafe\*.syso
+    go tool winres make "-version=$(go tool winres version -release)" -o cmd/restoresafe/rsrc_windows_amd64.syso
+    if ($LASTEXITCODE -ne 0) { throw "winres failed" }
     go build -trimpath -cover "-coverpkg=./internal/gui/...,./cmd/..." -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
     $env:GOCOVERDIR = Join-Path $Work "cover"
