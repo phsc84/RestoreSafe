@@ -61,7 +61,7 @@ Run on a clean checkout of the round's starting commit and record the results in
 | Vulnerabilities | `go tool govulncheck -show verbose ./...` | called, imported, and required-only findings |
 | Formatting | `gofmt -l .` | files listed |
 | Fuzzing | each fuzz target for 30 s | crashes |
-| Throughput | the opt-in benchmarks of GUIDE-development.md section 11, SSD and network share | median MiB/s, backup and restore |
+| Throughput | the opt-in benchmarks of GUIDE-development.md section 4, SSD and network share | median MiB/s, backup and restore |
 | Markers | `git grep -n -E "TODO\|FIXME\|XXX\|HACK"` | count and where |
 | Docs | the index in `docs/README.md` against the files in `docs/` | missing or stale documents |
 

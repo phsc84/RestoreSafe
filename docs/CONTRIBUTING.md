@@ -1,6 +1,6 @@
 # Contributing to RestoreSafe
 
-How changes get from an idea into a release: branches, commits, pull requests, the checks CI runs, and the rules every change keeps. How to set up a machine and build is in the README ("Development setup"); what CI checks and how to fix a failure in [GUIDE-ci.md](GUIDE-ci.md).
+How changes get from an idea into a release: branches, commits, pull requests, the checks CI runs, and the rules every change keeps. How to set up a machine and build is in [GUIDE-development.md](GUIDE-development.md); what CI checks and how to fix a failure in [GUIDE-ci.md](GUIDE-ci.md).
 
 ## 1. Branches
 
@@ -92,11 +92,23 @@ The standing constraints of refactoring work are in [SPEC-refactoring.md](SPEC-r
 
 ## 7. Releases
 
-A release ships with every dependency up to date: the Go version, the modules, the tools in `go.mod`, and the GitHub actions ([GUIDE-development.md](GUIDE-development.md) section 9). Look for updates (`go list -m -u all`) at the start of the work on a release and again right before it; one that is left out needs a reason in the plan.
+A release ships with every dependency up to date: the Go version, the modules, the tools in `go.mod`, and the GitHub actions. Look for updates (`go list -m -u all`) at the start of the work on a release and again right before it; one that is left out needs a reason in the plan. An update is a branch and a pull request like any other change:
 
-1. With a pull request into `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `winres/winres.json`, write the release notes for users into `release-notes/<version>.md`. Merge it once CI is green.
+```powershell
+go mod edit -go=1.27.6    # the exact version; CI reads it from go.mod, there is no toolchain line
+go get -u ./...           # the modules of the program
+go get -u tool            # the tools in go.mod and what they use
+go mod tidy
+```
+
+A new minor version of Go (1.27 to 1.28) also changes the README: the badge and "Development setup". The entries in CHANGELOG.md are in section 5.
+
+The steps of a release, with version 2.1.0 as the example:
+
+1. With a pull request into `dev`: give the unreleased section of CHANGELOG.md its version and date, set the version in `winres/winres.json`, write the release notes for users into `release-notes/<version>.md`. The CHANGELOG section is the source of the release notes; their links into the repository point at the release's tag (`blob/v2.1.0/...`), so they keep showing what was released. Merge it once CI is green, and wait until CI on `dev` is green too (`gh run list --branch dev --limit 1`).
 2. Merge `dev` into `main` with a pull request (`gh pr create --base main --head dev --title "Release 2.1.0"`); CI checks the release state once more before `main` changes.
 3. On `dev`, with a clean working tree, run `build-release.ps1`: it updates the local `main` from `origin`, switches to it, builds, and switches back to `dev`. It writes `dist/RestoreSafe-<version>.zip`, `dist/SHA256SUMS.txt`, and `dist/RELEASE-NOTES-<version>.md`, and `sandbox/RestoreSafe.exe`. Always build in your working checkout, not in a separate clone, so `dist/` and `sandbox/` hold the release.
 4. Tag that commit of `main` with an annotated tag; `build-release.ps1` prints the command (`git tag -a v2.1.0 main -m "Release version 2.1.0"`, `git push origin v2.1.0`).
-5. Create the GitHub release as a **draft** with the release notes of `release-notes/<version>.md`, the ZIP, and `SHA256SUMS.txt`. Download the ZIP from the draft, check it, and run it once; then publish.
+5. Create the GitHub release as a **draft** with the release notes, the ZIP, and the checksum: `gh release create v2.1.0 --draft --title "RestoreSafe 2.1.0" --notes-file release-notes\2.1.0.md dist\RestoreSafe-2.1.0.zip dist\SHA256SUMS.txt`. Check the links in the draft. Download the ZIP and the checksum into an empty folder, check the ZIP with the README's command, start RestoreSafe (SmartScreen may ask once), and make one backup and one restore with a test configuration. Then publish: `gh release edit v2.1.0 --draft=false`.
 6. Bring `dev` up to date with the merge (`git merge main`, `git push`): the only direct push to `dev`, as it brings nothing that a pull request didn't check.
+7. With a pull request into `dev`, replace `docs/PLAN.md` with the plan of the next release (SPEC-docs section 3). It takes over the open items, and the result of the finished round as the new baseline (SPEC-refactoring section 8).
