@@ -37,7 +37,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 | When | What |
 |---|---|
 | While working | The tests of the changed package |
-| Every push | `go tool ci fast` (static analysis, tests, coverage floors), by the pre-push hook; then all five CI jobs on GitHub: also race, fuzzing and the GUI scripts at 100 % |
+| Every push | all five CI jobs on GitHub: static analysis, tests with coverage floors, race, fuzzing and the GUI scripts at 100 % |
 | A change of the window | The GUI scripts, the comparison with the last commit, the rows of the checklist it touches |
 | A release | The release gate (section 8) |
 | A refactoring round | The baseline of [SPEC-refactoring.md](SPEC-refactoring.md) section 4, with throughput against the last release |

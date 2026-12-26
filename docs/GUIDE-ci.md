@@ -14,15 +14,15 @@ On every push to a branch of the repository, once per commit; for `main` that me
 
 Five jobs run in parallel, each on its own runner; together they take about eight minutes, the fuzzing job the longest. A pull request into `main` can be merged only when all five are green ([.github/rulesets/release-branch.json](../.github/rulesets/release-branch.json), CONTRIBUTING.md section 1).
 
-| ID | Job (as GitHub shows it) | Checks | Runner | Section |
-|---|---|---|---|---|
-| `static` | static: format, vet, build, analysis | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go tool ci static` | 3 |
-| `test` | test: tests and coverage | `go test`, the coverage floor of each package, every benchmark once | `go tool ci test` | 4 |
-| `race` | race: race detector | `go test -race` | `go tool ci race` | 5 |
-| `fuzz` | fuzz: fuzzing | every fuzz target for 30 seconds | `go tool ci fuzz` | 6 |
-| `gui` | gui: smoke test | backups, a restore and a verification through the real window, and every status of the Create backup page | `go tool ci gui` | 7 |
+| Job | Checks | Runner | Section |
+|---|---|---|---|
+| `static` | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go tool ci static` | 3 |
+| `test` | `go test`, the coverage floor of each package, every benchmark once | `go tool ci test` | 4 |
+| `race` | `go test -race` | `go tool ci race` | 5 |
+| `fuzz` | every fuzz target for 30 seconds | `go tool ci fuzz` | 6 |
+| `gui` | backups, a restore and a verification through the real window, and every status of the Create backup page | `go tool ci gui` | 7 |
 
-The ID is the job's key in `ci.yml` and the prefix of its name (section 8). The release build stays `CGO_ENABLED=0`; only the race detector needs cgo.
+The name is the job's key in `ci.yml` (section 8). The release build stays `CGO_ENABLED=0`; only the race detector needs cgo.
 
 ### Running CI locally
 
@@ -37,7 +37,7 @@ go tool ci test race   # any jobs, in this order
 
 It ends with a summary (`PASS`, `FAIL` or `SKIP` per job, and the steps that failed) and writes its logs and artifacts to `sandbox\ci\<job>\` (`-out` changes that; `-fuzztime` the time per fuzz target). Exit code 0 when every job passed or was skipped, 1 when one failed; the runner prints "exit status 2" when it could not run at all (no `go.mod`, a command not found, an unreadable floors file). Without a gcc, `race` is skipped locally (section 5).
 
-A pre-push hook runs `go tool ci fast` before every push and stops the push when a job fails. It is off until turned on once per clone; how to turn it on, skip it and turn it off is in [GUIDE-development.md](GUIDE-development.md#the-pre-push-hook). It does not replace CI: it checks the working tree, not the pushed commits, on your machine, and `--no-verify` skips it.
+Run `go tool ci fast` before a push when a red run on GitHub would cost you more time than the checks do here. Nothing runs them for you: GitHub checks every push anyway.
 
 ### Reading a result
 
@@ -200,6 +200,6 @@ It runs `gui-smoke.ps1` with `-Work sandbox\ci\gui\work` and writes only there; 
 
 - **Actions.** The workflow uses GitHub's own actions (`actions/checkout`, `actions/setup-go`, `actions/upload-artifact`) at a major version (`@v7`). When GitHub warns about an outdated version (e.g. the Node.js runtime), read the action's release notes on its GitHub page (e.g. github.com/actions/checkout/releases) and update the major version.
 - **Go version.** CI takes it from `go.mod` (`go-version-file`), so the `go` line of `go.mod` is the only place to change it: `go mod edit -go=<version>`, then `go get -u ./...`, `go get tool` and `go mod tidy`.
-- **Names.** Each job has a short ID: its key in `ci.yml` (`static`, `test`, `race`, `fuzz`, `gui`), and the argument of `go tool ci`. The job's `name:` starts with the ID and a colon (`test: tests and coverage`). The files a job reads in `scripts/ci/` start with the ID of their job: `test-coverage-floors.txt` and `gui-smoke.ps1`.
-- **The runner.** The program `ci` of [safekit](https://github.com/phsc84/safekit), shared with TidySafe and DeskSafe. A change of it is made there, gets a version, and comes here with `go get -tool github.com/phsc84/safekit/cmd/ci@<version>` (both programs, `ci` and `quality`, come from one version). What is RestoreSafe's own is in `scripts/ci/ci.json` ([SPEC-ci.md](SPEC-ci.md) section 2).
-- **A new job.** Give it an ID and a name as above. Add it to the shared runner, or as a step in `ci.json` to an existing job, to `ci.yml`, to the table in section 1 and a section of its own here, and its name to the required checks in `release-branch.json`; then apply the ruleset (CONTRIBUTING.md section 1). The name in the ruleset must be the job's `name:` exactly; renaming a job means changing the ruleset in the same commit and applying it.
+- **Names.** The name of a job is its key in `ci.yml` (`static`, `test`, `race`, `fuzz`, `gui`), the same as the argument of `go tool ci`, and the same in RestoreSafe, TidySafe and DeskSafe. A job has no `name:`. The files a job reads in `scripts/ci/` start with the name of their job: `test-coverage-floors.txt` and `gui-smoke.ps1`.
+- **The runner.** The program `ci` of [safekit](https://github.com/phsc84/safekit), shared with TidySafe and DeskSafe. A change of it is made there, gets a version, and comes here with `go get -tool github.com/phsc84/safekit/cmd/ci@<version>` (its programs `ci`, `quality` and `winres` come from one version). What is RestoreSafe's own is in `scripts/ci/ci.json` ([SPEC-ci.md](SPEC-ci.md) section 2).
+- **A new job.** Give it a name as above. Add it to the shared runner, or as a step in `ci.json` to an existing job, to `ci.yml`, to the table in section 1 and a section of its own here, and its name to the required checks in `release-branch.json`; then apply the ruleset (CONTRIBUTING.md section 1). The name in the ruleset must be the job's key exactly; renaming a job means changing the ruleset in the same commit and applying it.
