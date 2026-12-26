@@ -121,7 +121,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | ST-14 | With an unsaved change, **Close**, Esc, the close button and **Close window** on the taskbar ask first; without one they don't. **Save** saves and closes, with a wrong value it stays open; **Don't save** and **Cancel** do what they say | |
 | ST-11 | A change shows "Unsaved changes" and an amber mark beside its line; after **Save** the mark is green; typed back to what it was, it is gone | |
 | ST-15 | A `config.yaml` saved as UTF-16 is offered in its default application, with the reason | |
-| ST-11, ST-16 | The line numbers stay beside their lines while scrolling, the colors follow what you type, and the text stops with the mouse wheel. Find shows "2 of 5" | |
+| ST-11, ST-16 | The line numbers stay beside their lines while scrolling, the colors follow what you type, and the text stops with the mouse wheel. **Find** highlights all places, also after a click into the text, and shows "2 of 5"; the arrows go through them; the X clears it. Nothing moves when a message appears | |
 | ST-16 | Ctrl+F, F3, Shift+F3, Tab with and without a selection, Ctrl+Z, Ctrl+S; at 150 % scaling and in a small window nothing is cut off | |
 | ST-3 to ST-9 | Every value matches `config.yaml`; tooltips name the keys | |
 | ST-3 | Folders card: the splitter below it makes the table taller or shorter (three rows at least), the cards below keep their height, and the page scrolls | |

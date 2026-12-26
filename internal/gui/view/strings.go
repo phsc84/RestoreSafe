@@ -526,7 +526,6 @@ const (
 	editorAbove            = "Lines that begin with # are comments; those of config-SAMPLE.yaml explain every setting. Indent with spaces."
 	editorCorrect          = "The file is correct. It isn't saved yet."
 	editorNothingSaved     = "Nothing was saved."
-	editorNotFound         = "“%s” isn't in the text."
 	buttonCheckConfig      = "C&heck"
 	buttonSaveConfig       = "&Save"
 	editorSaved            = "Saved. RestoreSafe uses the new values from now on."

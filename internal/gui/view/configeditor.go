@@ -55,11 +55,6 @@ func ConfigNotSaved(err error) EditorMessage {
 	return EditorMessage{Text: errorText(err) + " " + editorNothingSaved, Tone: ToneError, Glyph: GlyphError}
 }
 
-// NotInText says that Find found nothing.
-func NotInText(what string) EditorMessage {
-	return EditorMessage{Text: fmt.Sprintf(editorNotFound, what), Tone: ToneNeutral, Glyph: GlyphInfo}
-}
-
 // Unsaved is the question before the editor closes with changes. Cancel, the
 // third answer, goes back to the text.
 type Unsaved struct{ Instruction, Content, Save, DontSave, Cancel string }

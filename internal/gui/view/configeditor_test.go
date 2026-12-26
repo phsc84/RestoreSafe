@@ -22,9 +22,6 @@ func TestConfigEditorTexts(t *testing.T) {
 	if m := ConfigCorrect(); m.Tone != ToneSuccess || !strings.Contains(m.Text, "isn't saved yet") {
 		t.Errorf("%+v", m)
 	}
-	if m := NotInText("100 %"); !strings.Contains(m.Text, "“100 %”") {
-		t.Errorf("%+v", m)
-	}
 	if q := UnsavedChanges(path); q.Instruction != "Save your changes to private.yaml?" || q.Content == "" || q.Save == "" || q.DontSave == "" || q.Cancel == "" {
 		t.Errorf("%+v", q)
 	}

@@ -196,7 +196,7 @@ func TestConfigEditorLayout(t *testing.T) {
 			}
 			text, message := win32.WindowRect(e.edit.HWND()), win32.WindowRect(e.msgPanel.HWND())
 			row := win32.WindowRect(e.save)
-			if text.Bottom > message.Top || message.Bottom > row.Top || row.Bottom > area.Bottom || (message.Height() > 0) != broken {
+			if text.Bottom > message.Top || message.Bottom > row.Top || row.Bottom > area.Bottom || message.Height() != e.win.theme.Scale.Px(configEditorMessage) {
 				t.Errorf("%d px, message %t: text %v, message %v, buttons %v", width, broken, text, message, row)
 			}
 			left := area.Left
@@ -210,6 +210,46 @@ func TestConfigEditorLayout(t *testing.T) {
 			if h := win32.ClientRect(e.edit.Field()).Height(); h < widget.EditHeight {
 				t.Errorf("%d px: the text is %d px high", width, h)
 			}
+		}
+	}
+}
+
+// Nothing moves when a message comes, changes or goes; one that is longer than
+// its room can be scrolled to its end.
+func TestConfigEditorKeepsItsPlaces(t *testing.T) {
+	e, _ := testConfigEditor(t)
+	const scrolls = 0x00200000 // WS_VSCROLL
+	places := func() (all [3]win32.Rect) {
+		for i, h := range []win32.HWND{e.edit.Field(), e.msgPanel.HWND(), e.save} {
+			all[i] = win32.WindowRect(h)
+		}
+		return all
+	}
+	want := places()
+	text := strings.Repeat("A message that is much longer than its room. ", 20)
+	for _, c := range []struct {
+		message *view.EditorMessage
+		long    bool
+	}{
+		{&view.EditorMessage{Text: "One line."}, false},
+		{&view.EditorMessage{Text: text, Tone: view.ToneError, Glyph: view.GlyphError}, true},
+		{nil, false},
+	} {
+		e.message = c.message
+		e.showMessage()
+		if got := places(); got != want {
+			t.Errorf("%+v: the text, the message and Save are at %v, before at %v", c.message, got, want)
+		}
+		if got := win32.Style(e.msgPanel.HWND())&scrolls != 0; got != c.long {
+			t.Errorf("%+v: scrolls %t", c.message, got)
+		}
+		if !c.long {
+			continue
+		}
+		e.msgPanel.ScrollTo(1 << 20)
+		room := win32.ClientRect(e.msgPanel.HWND()).Height()
+		if end := e.msgStack.height() - e.msgPanel.ScrollOffset(); end != room || e.msgStack.width != win32.ClientRect(e.msgPanel.HWND()).Width() {
+			t.Errorf("at the end of the message, it ends at %d of %d", end, room)
 		}
 	}
 }
