@@ -3,7 +3,7 @@ module github.com/phsc84/restoresafe
 go 1.27.5
 
 require (
-	github.com/phsc84/safekit v0.6.0
+	github.com/phsc84/safekit v0.7.0
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
@@ -22,6 +22,7 @@ require (
 
 tool (
 	github.com/phsc84/safekit/cmd/ci
+	github.com/phsc84/safekit/cmd/licences
 	github.com/phsc84/safekit/cmd/quality
 	github.com/phsc84/safekit/cmd/winres
 	golang.org/x/tools/cmd/deadcode

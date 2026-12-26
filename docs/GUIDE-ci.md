@@ -12,7 +12,7 @@ GitHub runs these jobs on every push to a branch ([.github/workflows/ci.yml](../
 
 | Job | Checks | On the PC | Section |
 |---|---|---|---|
-| `static` | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, size of functions and files | `go tool ci static` | 3 |
+| `static` | formatting, `go vet`, the release build, staticcheck, known vulnerabilities, dead code, the list of third-party code, size of functions and files | `go tool ci static` | 3 |
 | `test` | `go test`, the coverage floor of each package, every benchmark once | `go tool ci test` | 4 |
 | `race` | `go test -race` | `go tool ci race` | 5 |
 | `fuzz` | every fuzz target for 30 seconds | `go tool ci fuzz` | 6 |
@@ -30,6 +30,7 @@ Find the failing step, reproduce it on the PC, fix the cause and not the check: 
 - **staticcheck:** the checks that are turned off, and why, are in [staticcheck.conf](../staticcheck.conf).
 - **govulncheck:** the update that fixes a finding gets an entry under **Dependencies** in CHANGELOG.md (CONTRIBUTING.md section 5).
 - **deadcode** also reports a function that only tests call, outside the packages for tests. A helper for tests goes into a `_test.go` file of the package that uses it, or into `testutil` when several packages need it (RF-70).
+- **licences:** a new Go module in the program also gets its line in [THIRD_PARTY_LICENSES](../THIRD_PARTY_LICENSES), and one that is gone loses it. The programs of a release are in `scripts/licences.json`.
 - **size:** a function more complex than 20 or longer than 100 lines, a file longer than 500 lines, or one that already was got worse ([SPEC-quality.md](SPEC-quality.md) section 3).
 
 ## 4. test: tests and coverage

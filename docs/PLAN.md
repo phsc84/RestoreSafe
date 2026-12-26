@@ -30,10 +30,11 @@
 | SF-74 | The same dot folders in RestoreSafe, TidySafe and DeskSafe: `.github` with the same triggers, names of jobs and rulesets, `.vscode` and `.editorconfig`; the pre-push hook is gone (SPEC-ci section 5) | Developer | done 2026-12-26 |
 | SF-75 | GUIDE-development holds only what is RestoreSafe's own: setup in short, icon, builds, manual tests, benchmarks. How to update Go and publish a release is in CONTRIBUTING section 7, once instead of twice | Developer | done 2026-12-26 |
 | SF-76 | The same guides in RestoreSafe, TidySafe and DeskSafe: GUIDE-development, GUIDE-ci and GUIDE-test. The general part of GUIDE-ci is in safekit, once instead of three times | Developer | done 2026-12-26 |
+| SF-77 | The last differences between RestoreSafe, TidySafe and DeskSafe that had no reason: one tool for the licences (safekit 0.7.0) instead of three copies, the same strict staticcheck, the same comments in `.gitignore` and `.gitattributes`; and a SECURITY.md, with private reports turned on at GitHub | Developer | done 2026-12-26 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-74 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-77, RF-215.
+Next free IDs: SF-78, RF-215.
 
 # Part A: Fixes and gaps
 

@@ -492,7 +492,7 @@ This builds the released state: it updates the local `main` from `origin`, switc
 | `internal/config`, `logging`, `fsx`, `buildinfo` | Configuration, log files, file system helpers, version |
 | `winres` | The version, and what Windows shows about the program; the icon is in `assets/icon` |
 | `docs` | Specifications and the GUI test checklist |
-| `tools` | Programs for development only; `tools/licences` writes the licence texts for a release |
+| `tools` | Programs for development only |
 | `scripts/gui-test` | PowerShell UI automation: smoke test, status conditions, access keys (see its README) |
 
 Imports point downward only (`gui` → `workflow` → `format` → `security`, ...); `go test ./internal/architecture` checks this.
