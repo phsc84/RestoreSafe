@@ -179,20 +179,23 @@ git checkout -- <file>
 
 ## 8. Create the icon with Greenfish Icon Editor Pro
 
-Goal: create `build\RestoreSafe.ico` for the Windows executable. The sources (SVG and PNG, dark and light variants) are in `assets\icon\`.
+Goal: create `assets\icon\RestoreSafe_light.ico`, the icon of the Windows executable (`IconPath` in `build\versioninfo.json`). The sources (SVG and PNG, dark and light variants) are in the same folder. DeskSafe and TidySafe have their icons in `assets\icon\` too, in the same style and sizes, and are made the same way.
 
 1. Open Greenfish Icon Editor Pro.
 2. Import the SVG source from `assets\icon\`.
 3. Icon > Generate Windows icon from image.
-4. Include at least these sizes:
+4. Include these sizes; 20, 24 and 64 are for screens at 125%, 150% and 200%:
    - 16x16
+   - 20x20
+   - 24x24
    - 32x32
    - 48x48
+   - 64x64
    - 256x256
 5. Keep the default settings:
    - Pad with transparency to keep aspect ratio
    - Dither method: Floyd-Steinberg
-6. Save as `build\RestoreSafe.ico`.
+6. Save as `assets\icon\RestoreSafe_light.ico`.
 
 The tool for the Windows version resources, `goversioninfo`, is pinned in `go.mod` like `staticcheck`, `govulncheck`, and `deadcode`; `build-release.ps1` runs it with `go tool goversioninfo`, so there is nothing to install. Update a tool like any dependency: `go get -tool <module>@latest`.
 

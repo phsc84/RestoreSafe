@@ -19,6 +19,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Create backup window counts the space each file needs beside its contents when it estimates the number of backup files, so a folder with very many small files is refused, or warned about, before the backup starts. It no longer counts files that `exclude` leaves out, and it reads each folder only once, which shortens the wait on large folders and network drives.
 - The README recommends a second, offline copy of your backups, and an encrypted system drive.
 - The ZIP has a new folder `licenses` with the licence of RestoreSafe and those of the code of others it contains. RestoreSafe doesn't need the folder to run.
+- The icon of RestoreSafe is sharp in the title bar and in lists at a display scaling of 125% and 150%, too.
 
 ### Fixed
 - A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.

@@ -27,6 +27,6 @@
                                             "CharsetID":  1200
                                         }
                     },
-    "IconPath":  "build/RestoreSafe.ico",
+    "IconPath":  "assets/icon/RestoreSafe_light.ico",
     "ManifestPath":  "build/RestoreSafe.manifest"
 }
