@@ -2,6 +2,8 @@ package password
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -177,5 +179,29 @@ func TestWordList(t *testing.T) {
 		if !strings.Contains(head, s) {
 			t.Errorf("the head of the list doesn't name %q", s)
 		}
+	}
+}
+
+// The licence in the head of the word list, without the comment signs, is in
+// the list of third-party code of a release.
+func TestWordListLicence(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "THIRD_PARTY_LICENSES"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var licence []string
+	for line := range strings.Lines(commonText) {
+		text, comment := strings.CutPrefix(line, "#")
+		if !comment {
+			break
+		}
+		if text = strings.TrimSpace(text); text == "MIT License" || licence != nil {
+			licence = append(licence, text)
+		}
+	}
+	s := strings.TrimSpace(strings.Join(licence, "\n"))
+	if s == "" || !strings.Contains(strings.ReplaceAll(string(b), "\r\n", "\n"), s) {
+		t.Error("the licence of the word list isn't in THIRD_PARTY_LICENSES")
 	}
 }

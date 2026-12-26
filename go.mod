@@ -22,6 +22,7 @@ require (
 
 tool (
 	github.com/phsc84/safekit/cmd/ci
+	github.com/phsc84/safekit/cmd/licences
 	github.com/phsc84/safekit/cmd/quality
 	github.com/phsc84/safekit/cmd/winres
 	golang.org/x/tools/cmd/deadcode

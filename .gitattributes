@@ -6,12 +6,13 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 
+# Pictures and Windows resources. The icons as SVG are text, although Git
+# takes them for binary files.
 *.png  binary
 *.ico  binary
 *.syso binary
-
-# The icons trip git's binary detection; they are text.
 *.svg  text
 
-# Format fixtures are compared byte for byte: no line-ending conversion.
+# Only in RestoreSafe: format fixtures are compared byte for byte, so their
+# line endings are not converted.
 internal/format/testdata/** -text

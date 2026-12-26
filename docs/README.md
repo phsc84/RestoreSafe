@@ -1,5 +1,7 @@
 # Documentation
 
+What the names mean, how work is planned and where a fact belongs: [SPEC-docs.md](SPEC-docs.md).
+
 | Document | Covers | Status |
 |---|---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits, pull requests, CHANGELOG, rules of the code, releases | Living |

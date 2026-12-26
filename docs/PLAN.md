@@ -31,10 +31,11 @@
 | SF-75 | GUIDE-development holds only what is RestoreSafe's own: setup in short, icon, builds, manual tests, benchmarks. How to update Go and publish a release is in CONTRIBUTING section 7, once instead of twice | Developer | done 2026-12-26 |
 | SF-76 | The same guides in RestoreSafe, TidySafe and DeskSafe: GUIDE-development, GUIDE-ci and GUIDE-test. The general part of GUIDE-ci is in safekit, once instead of three times | Developer | done 2026-12-26 |
 | SF-77 | A click on the header of a run on Restore backup always selects the run (GUI spec BK-4): the list doesn't report such a click, and RestoreSafe relied on the keyboard focus, which doesn't always follow. The log and details windows scroll with the wheel and stop with it (BK-5; safekit 0.7.1) | Developer | done 2026-12-26 |
+| SF-78 | The last differences between RestoreSafe, TidySafe and DeskSafe that had no reason: one tool for the licences (safekit since 0.7.0) instead of three copies, the same strict staticcheck, the same comments in `.gitignore` and `.gitattributes`; and a SECURITY.md, with private reports turned on at GitHub | Developer | done 2026-12-26 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-77 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-78, RF-215.
+Next free IDs: SF-79, RF-215.
 
 # Part A: Fixes and gaps
 
