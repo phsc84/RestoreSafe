@@ -213,6 +213,33 @@ func (b *restorePage) notify(hdr *win32.NMHdr) uintptr {
 	return 0
 }
 
+// listMessage selects the run whose group header is clicked. The list tells its
+// parent nothing about such a click, and it doesn't always move the keyboard
+// focus to the header (GUI spec BK-4).
+func (b *restorePage) listMessage(_ win32.HWND, msg uint32, _, lparam uintptr, def func() uintptr) uintptr {
+	if msg != win32.WM_LBUTTONDOWN {
+		return def()
+	}
+	g := b.headerAt(int32(int16(win32.LoWord(lparam))), int32(int16(win32.HiWord(lparam))))
+	r := def()
+	if g >= 0 {
+		b.selectRun(g)
+		win32.ListFocusGroup(b.list, int32(g))
+	}
+	return r
+}
+
+// headerAt returns the group whose header is at x, y of the list, or -1.
+func (b *restorePage) headerAt(x, y int32) int {
+	for gi := range b.lastGroups {
+		r := win32.ListGroupHeaderRect(b.list, int32(gi))
+		if x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom {
+			return gi
+		}
+	}
+	return -1
+}
+
 // focusChanged selects the run whose group header has the keyboard focus.
 func (b *restorePage) focusChanged() {
 	g := int(win32.ListFocusedGroup(b.list))

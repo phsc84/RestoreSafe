@@ -207,6 +207,7 @@ func (a *app) openViewer(owner win32.HWND, title string, fill func(re win32.HWND
 	d.report, _ = win32.CreateWindow(0, win32.MSFTEDIT_CLASS, title,
 		win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP|win32.WS_VSCROLL|win32.WS_BORDER|win32.ES_MULTILINE|win32.ES_READONLY|win32.ES_AUTOVSCROLL,
 		0, 0, 0, 0, hwnd, 0)
+	widget.ScrollAtOnce(d.report)
 	d.close, _ = win32.CreateWindow(0, "BUTTON", view.ButtonClose, win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP|win32.BS_DEFPUSHBUTTON, 0, 0, 0, 0, hwnd, win32.IDOK)
 	win32.SetFont(d.close, a.font)
 	if refilter != nil {

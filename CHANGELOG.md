@@ -57,9 +57,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A file last changed on 1970-01-01 at 00:00 UTC, as some archives set it, keeps that time when it is restored; before, it got the time of the restore.
 - **Verify…** said that every file matched, without a warning, when the backup holds some files only in an older version because they could not be read when it was made. It now warns and the log names them, as a restore does; it also names files whose names Windows does not allow.
 - **Show log** below the progress bar flickered on Restore backup while a verification or restore ran, and was not at the right edge.
+- On Restore backup, a click on the line with the date of a backup did not always select the backup. It now does, whether its folders are shown or collapsed.
+- The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 0.5.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 0.7.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 
