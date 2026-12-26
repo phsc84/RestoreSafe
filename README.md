@@ -468,7 +468,7 @@ If your YubiKey is lost or broken, restore with your recovery code, which Restor
 - [Go](https://go.dev/dl/) 1.27 or later
 - Nothing else: the developer tools (`staticcheck`, `govulncheck`, `deadcode`) are pinned in `go.mod` and run with `go tool <name>`.
 
-Branches, commits, pull requests, and the rules every change keeps are in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); the CI jobs, and how to fix a failure, in [docs/GUIDE-ci.md](docs/GUIDE-ci.md); the setup of a development machine, the builds, and the release steps in [docs/GUIDE-development.md](docs/GUIDE-development.md).
+Branches, commits, pull requests, and the rules every change keeps are in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); the CI jobs, and how to fix a failure, in [docs/GUIDE-ci.md](docs/GUIDE-ci.md); the setup of a development machine, the builds and the benchmarks in [docs/GUIDE-development.md](docs/GUIDE-development.md).
 
 ### Build
 

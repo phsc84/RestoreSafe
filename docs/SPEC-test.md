@@ -4,7 +4,7 @@
 |---|---|
 | Status | Living. Section 9 is planned, not built |
 | Covers | What RestoreSafe's tests must catch, which kinds there are, when each runs, and the rules for writing them |
-| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-test.md](GUIDE-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 11 |
+| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-test.md](GUIDE-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 4 |
 
 ## 1. What the tests are for
 
@@ -101,7 +101,7 @@ A release ships only when all five CI jobs are green and every dependency and to
 - the rows of the checklist that the changes touch are tested by hand (all rows for a major release or a redesign of the window), or accepted with a reason;
 - the usability session, when one is due (GUIDE-test section 10), found no task that failed.
 
-After the build, the ZIP is downloaded from the draft release and tested before it is published ([GUIDE-development.md](GUIDE-development.md) section 13).
+After the build, the ZIP is downloaded from the draft release and tested before it is published ([CONTRIBUTING.md](CONTRIBUTING.md) section 7).
 
 ## 9. Planned
 

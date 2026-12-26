@@ -3,7 +3,7 @@
 | Document | Covers | Status |
 |---|---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Branches, commits, pull requests, CHANGELOG, rules of the code, releases | Living |
-| [GUIDE-development.md](GUIDE-development.md) | Setting up a Windows machine, building, updating Go, benchmarks, publishing a release step by step | Living |
+| [GUIDE-development.md](GUIDE-development.md) | Setting up a Windows machine, the icon, building, manual tests, benchmarks | Living |
 | [GUIDE-ci.md](GUIDE-ci.md) | The CI jobs: what each checks, how to run it locally, how to fix a failure | Living |
 | [GUIDE-test.md](GUIDE-test.md) | The manual checklist before a release: what only a person or real hardware can check | Living |
 | [SPEC-core.md](SPEC-core.md) | Container format 2, keys, manifest, what backup, restore, verify and retention do, configuration, security | Living; the format part is frozen for 2.x |
