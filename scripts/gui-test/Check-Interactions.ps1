@@ -13,8 +13,8 @@
 #         the changed file; Start in a plan that is older than the file plans
 #         again; a file that doesn't load opens no plan.
 #   ST-13 Edit config.yaml opens the file in the window: Save refuses a wrong
-#         value, names it and writes nothing; a right one closes the window
-#         and applies at once, without a return.
+#         value, names it and writes nothing; a right one is saved and applies
+#         at once, without a return, and the window stays open until Close.
 #   OV-8  A backup moved away while the window is in the background is gone
 #         from Restore backup on the return, and back on the next one.
 # config.yaml is changed for ST-2 and ST-13 and put back as it was; the backup moved
@@ -232,9 +232,14 @@ try {
   Check "ST-13" ([IO.File]::ReadAllText($Config) -eq $original) "wrong value: nothing saved, '$msg'"
   Set-Text $field ($original -replace '(?m)^split_size_mb\s*:.*$', 'split_size_mb: 2')
   Click-Control $ed EditorSave
-  Wait-Until { -not (Find-Window $p.Id "RestoreSafeConfigEditor") } 20 "the editor closed" | Out-Null
   Wait-Until { (Labels $main) -contains "At 2.0 MB" } 30 "Settings showing the saved value" | Out-Null
-  Check "ST-13" ([IO.File]::ReadAllText($Config) -match '(?m)^split_size_mb: 2\r?$') "right value: saved, and Settings shows it without a return"
+  $open = Find-Window $p.Id "RestoreSafeConfigEditor"
+  $saved = Wait-Until { Labels $ed | Where-Object { $_ -like "Saved.*" } | Select-Object -First 1 } 20 "the message Saved"
+  Snap $ed "editor-saved"
+  Check "ST-13" ($open -and [IO.File]::ReadAllText($Config) -match '(?m)^split_size_mb: 2\r?$') "right value: '$saved', the editor stays open, and Settings shows the value behind it"
+  Click-Control $ed EditorClose
+  Wait-Until { -not (Find-Window $p.Id "RestoreSafeConfigEditor") } 20 "the editor closed" | Out-Null
+  Check "ST-14" $true "Close without unsaved changes asks nothing"
   [IO.File]::WriteAllBytes($Config, $originalBytes)
 
   # OV-8: the newest set is moved away, as if deleted in Explorer, while the

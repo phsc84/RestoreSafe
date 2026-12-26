@@ -21,10 +21,11 @@
 | SF-65 | `config.yaml` can be edited in a window of RestoreSafe (GUI spec 10.3), with the editor of TidySafe, which safekit has for both now | Developer | done 2026-12-25 |
 | SF-66 | The legend of the backup directory bar has a colored square for each segment (GUI spec OV-4): its entries looked as if they marked places on the bar | Developer | done 2026-12-25 |
 | SF-67 | The editor of `config.yaml` has line numbers, colors and the place of Find ("2 of 5"), and the mouse wheel scrolls without delay (GUI spec ST-11, ST-16; safekit 0.4.0) | Developer | done 2026-12-25 |
-| A.4 | Owner tests over everything, once, after RF-214 and SF-65 to SF-67 | Owner | open |
+| SF-68 | The editor of `config.yaml` shows unsaved changes and marks changed lines; **Save** keeps it open; **Close** asks whether to save; **Open in Editor** is gone: nothing needed it (GUI spec ST-11 to ST-15; safekit 0.5.0) | Developer | done 2026-12-26 |
+| A.4 | Owner tests over everything, once, after RF-214 and SF-65 to SF-68 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-68, RF-215.
+Next free IDs: SF-69, RF-215.
 
 # Part A: Fixes and gaps
 
