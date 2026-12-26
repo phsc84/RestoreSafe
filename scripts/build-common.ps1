@@ -40,6 +40,16 @@ function Get-BuildVersion {
     return $version
 }
 
+# The licence texts that go with the exe: GPL-3.0, the list of third-party
+# code, and the texts of the Go modules as built.
+function New-Licenses([string]$Dir) {
+    Write-Step BUILD "Write the licence texts to $Dir..."
+    New-Item -ItemType Directory -Force $Dir | Out-Null
+    Copy-Item -Force LICENSE, THIRD_PARTY_LICENSES $Dir
+    go run ./tools/licences "$Dir\Go-modules.txt"
+    Assert-Native 'Writing the licence texts failed'
+}
+
 # -H=windowsgui: a window application; no console window opens.
 function Invoke-GoBuild([string]$Version, [string]$Output) {
     Write-Step BUILD 'Compile RestoreSafe.exe...'

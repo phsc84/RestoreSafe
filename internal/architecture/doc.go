@@ -31,7 +31,7 @@
 //   - gui/flow does not import gui/view: view words the runs of flow.
 //   - testutil, e2e, and architecture are test support: exempt from the
 //     layers, never imported by production code.
-//   - tools holds development tools (visual, locktest, kdfbench):
+//   - tools holds development tools (visual, locktest, kdfbench, licences):
 //     outside the layers, separate from the program in both directions.
 //
 // The test fails for a package that belongs to no layer.

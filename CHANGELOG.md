@@ -17,6 +17,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When you create new keys, RestoreSafe refuses a password that is easy to guess: digits only (fewer than 20), few different characters, or mostly common words, names, years, repetitions and rows of keys, such as `Password2026!`. The dialog names safe choices: a password your password manager creates, or six random words. Your existing passwords keep working. A refused new password no longer ends the backup after three tries.
 - The Create backup window counts the space each file needs beside its contents when it estimates the number of backup files, so a folder with very many small files is refused, or warned about, before the backup starts. It no longer counts files that `exclude` leaves out, and it reads each folder only once, which shortens the wait on large folders and network drives.
 - The README recommends a second, offline copy of your backups, and an encrypted system drive.
+- The ZIP has a new folder `licenses` with the licence of RestoreSafe and those of the code of others it contains. RestoreSafe doesn't need the folder to run.
 
 ### Fixed
 - A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.
