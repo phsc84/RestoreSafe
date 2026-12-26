@@ -1,7 +1,9 @@
 package view
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,25 +228,76 @@ func TestRestorePageSelection(t *testing.T) {
 	}
 }
 
-func TestRestorePageShowTheRunningVerification(t *testing.T) {
+// BK-8: while a verification runs, the list tells the verified sets, the one
+// being read and the open ones apart, and a verified set stays so afterwards.
+func TestRestorePageShowsTheRunningVerification(t *testing.T) {
 	t.Parallel()
 	sc := scenario.Build(t, scenario.Protected)
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
-	var docs naming.BackupEntry
+	sets := map[string]naming.BackupEntry{}
 	for _, info := range s.Sets {
-		if info.Entry.DirectoryName == "Docs" {
-			docs = info.Entry
+		sets[info.Entry.DirectoryName] = info.Entry
+	}
+	docs, pics := sets["Docs"], sets["Pics"]
+	m := &flow.Machine{}
+	check := func(when, wantDocs, wantPics string) {
+		t.Helper()
+		rows := rowsByFolder(RestorePageOf(&s, sc.Config, m.Current(), AllFolders, sc.Now))
+		if d, p := rows["Docs"].Status.Text, rows["Pics"].Status.Text; d != wantDocs || p != wantPics {
+			t.Fatalf("%s: Docs %q, Pics %q, want %q, %q", when, d, p, wantDocs, wantPics)
 		}
 	}
-	m := &flow.Machine{}
-	m.Start(flow.OpVerify)
-	m.VerifyPlanShown(interact.VerifyPlan{Sets: []interact.SetPlan{{Set: docs}}})
-	m.Confirmed(sc.Now)
-	m.Progressed(interact.Progress{Phase: interact.PhaseVerifying, Index: 1, Count: 1, Item: "Docs", Done: 1, Total: 4}, sc.Now)
-	p := RestorePageOf(&s, sc.Config, m.Current(), AllFolders, sc.Now)
-	if st := rowsByFolder(p)["Docs"].Status; st.Text != "Verifying, 25%" {
-		t.Fatalf("running status %+v", st)
+	start := func() {
+		m = &flow.Machine{}
+		m.Start(flow.OpVerify)
+		m.VerifyPlanShown(interact.VerifyPlan{Sets: []interact.SetPlan{{Set: docs}, {Set: pics}}})
 	}
+	read := func(n int) {
+		m.Progressed(interact.Progress{Phase: interact.PhaseVerifying, Index: n, Count: 2, Done: 1, Total: 4}, sc.Now)
+	}
+
+	start()
+	check("planning", "Complete", "Complete")
+	m.Confirmed(sc.Now)
+	m.Progressed(interact.Progress{Phase: interact.PhaseUnlocking}, sc.Now)
+	check("unlocking", "Waiting", "Waiting")
+	read(1)
+	check("first set", "Verifying, 25%", "Waiting")
+	read(2)
+	check("second set", "Verified", "Verifying, 25%")
+
+	// An older result, even a bad one, no longer counts for a verified set.
+	s.Verified = map[string]logging.Fact{docs.String(): {Result: logging.ResultFailed, Time: sc.Now.Add(-time.Hour)}}
+	check("damaged before", "Verified", "Verifying, 25%")
+	// What the backup itself left out stays named.
+	s.SetFacts = map[string]logging.Fact{docs.String(): {Skipped: 2}}
+	check("skipped files", "2 skipped files", "Verifying, 25%")
+	s.Verified, s.SetFacts = nil, nil
+
+	m.Cancelling()
+	check("cancelling", "Verified", "Complete")
+	m.Done(flow.End{Err: context.Canceled}, sc.Now)
+	check("cancelled", "Verified", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	read(2)
+	m.Done(flow.End{Err: errors.New("damaged")}, sc.Now)
+	check("failed at the second set", "Verified", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	m.Done(flow.End{}, sc.Now)
+	check("password dialog closed", "Complete", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	read(2)
+	m.Done(flow.End{Result: &interact.Result{}}, sc.Now)
+	check("finished", "Verified", "Verified")
+	// Once the page has read the log, its time shows.
+	s.Verified = map[string]logging.Fact{docs.String(): {Result: logging.ResultOK, Time: sc.Now}}
+	check("read from the log", "Verified "+When(sc.Now, sc.Now), "Verified")
 }
 
 func TestVerifyPlan(t *testing.T) {

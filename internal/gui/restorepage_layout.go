@@ -33,7 +33,13 @@ func (b *restorePage) layout() {
 	top := widget.NewArea(s, area.Top(pageTitleHeight))
 	f := top.Right(filterWidth)
 	f.Bottom = f.Top + s.Px(filterDropHeight)
-	win32.SetWindowPos(b.filter, f)
+	// The height is that of the open list; Windows shrinks the closed box again
+	// each time it is placed, and what lies below it is painted anew. Every
+	// progress report comes here, and the run card's link flickered.
+	if f != b.filterAt {
+		win32.SetWindowPos(b.filter, f)
+		b.filterAt = f
+	}
 	top.Right(12)
 	win32.SetWindowPos(b.title, top.Rest())
 	area.Top(8)

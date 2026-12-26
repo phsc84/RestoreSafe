@@ -66,6 +66,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | BK-7a | Verify window and Create backup window side by side: same width, same order (heading, table, Read, Unlock, note, issues, Show details), **Start** and **Cancel** at the bottom right; Cancel reads nothing; Start goes on to the password and the progress card | `Smoke-BackupRestore.ps1 -ScreenshotDir` |
 | BK-7a | The splitter below the table makes it taller and shorter, not below its rows (at most three); the window grows and shrinks with it, up to the height of the screen | |
 | BK-8 | Verify a run and a single set; "Verified <time>" survives a restart | The smoke test verifies a set. |
+| BK-8 | While a run of several folders is verified: done folders show "Verified", the current one its percentage, the others "Waiting"; "Show log" below the bar doesn't flicker and ends at the right edge of the bar | |
 | BK-8 | `Damaged` (one byte changed in a part file): "Damage found in the backup of <date>", the set shows "Damaged", the hero turns red | `New-TestCondition.ps1` |
 | BK-8 | A verified differential run: "The backup of <date> can be restored", "Checked N folders …, including the full backups they're based on."; a run with a folder whose full backup is missing (`BaseMissing`): "<folders> from the backup of <date> can be restored" and "Another backup has a problem; see below." | |
 | BK-9 | All backups deleted in Explorer, then back to RestoreSafe: the empty list, no "No backups yet" page; the same after a cancelled backup | |

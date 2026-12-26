@@ -59,6 +59,8 @@ type restorePage struct {
 	view  view.RestorePage
 
 	title, filter win32.HWND
+	// filterAt is where layout placed filter.
+	filterAt win32.Rect
 	// run is the restore or verification at the top of the page: its
 	// progress, then its result.
 	run *runCard

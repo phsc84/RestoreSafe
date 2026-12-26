@@ -24,10 +24,11 @@
 | SF-68 | The editor of `config.yaml` shows unsaved changes and marks changed lines; **Save** keeps it open; **Close** asks whether to save; **Open in Editor** is gone: nothing needed it. **Find** highlights all places until it is cleared and has buttons; the message has a fixed room (GUI spec ST-11 to ST-16; safekit 0.5.0) | Developer | done 2026-12-26 |
 | SF-69 | A list of the third-party code, `THIRD_PARTY_LICENSES`, and the licence texts in the ZIP, as in DeskSafe and TidySafe: the BSD, MIT and Apache licences ask for them (GUIDE-development section 10) | Developer | done 2026-12-26 |
 | SF-70 | The bar of the backup directory has no gap between its segments: it looked like free space between backups and other data (GUI spec OV-4; safekit 0.5.1) | Developer | done 2026-12-26 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-68 and SF-70 | Owner | open |
+| SF-71 | While a verification runs, the Status column says which folders are verified and which wait (GUI spec BK-8), and "Show log" on the progress card no longer flickers: each report placed the folder filter again, which painted what lies below it anew | Developer | done 2026-12-26 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-71 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-71, RF-215.
+Next free IDs: SF-72, RF-215.
 
 # Part A: Fixes and gaps
 

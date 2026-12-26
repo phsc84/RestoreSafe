@@ -383,7 +383,6 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 		Size:       Size(info.SizeBytes),
 		Chain:      string(e.ChainID),
 		Usable:     true,
-		Status:     Status{Text: statusComplete, Tone: ToneSuccess},
 	}
 	for _, f := range s.Folders {
 		if f.BackupName == e.DirectoryName {
@@ -404,7 +403,6 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 			row.BasedOn = basedOnNone
 		}
 	}
-	verified, hasVerify := s.Verified[set]
 	switch {
 	case !info.Complete():
 		row.Status = Status{Text: statusIncomplete, Tone: ToneError}
@@ -412,17 +410,8 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 	case !baseFound:
 		row.Status = Status{Text: statusBaseMissing, Tone: ToneError}
 		row.Usable, row.Reason = false, reasonBaseMissing
-	case hasVerify && verified.Result == logging.ResultFailed:
-		row.Status = Status{Text: statusDamaged, Tone: ToneError}
-	case s.SetFacts[set].Unread() == 1:
-		row.Status = Status{Text: statusSkippedOne, Tone: ToneWarning}
-	case s.SetFacts[set].Unread() > 1:
-		row.Status = Status{Text: fmt.Sprintf(statusSkipped, Count(s.SetFacts[set].Unread())), Tone: ToneWarning}
-	case hasVerify:
-		row.Status = Status{Text: fmt.Sprintf(statusVerified, When(verified.Time, now)), Tone: ToneSuccess}
-	}
-	if st, ok := verifying(r, e); ok {
-		row.Status = st
+	default:
+		row.Status = contentStatus(s, e, r, now)
 	}
 	tip := []string{set}
 	if row.Path != "" {
@@ -437,25 +426,6 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 	tip = append(tip, ExactSize(info.SizeBytes))
 	row.Tip = strings.Join(tip, "\n")
 	return row
-}
-
-// verifying returns the status of e while the verification r reads it.
-func verifying(r *flow.Run, e naming.BackupEntry) (Status, bool) {
-	if r == nil || r.Op != flow.OpVerify || r.Verify == nil || r.Stage != flow.StageRunning {
-		return Status{}, false
-	}
-	p := r.Progress
-	if p.Phase != interact.PhaseVerifying || p.Index < 1 || p.Index > len(r.Verify.Sets) {
-		return Status{}, false
-	}
-	if r.Verify.Sets[p.Index-1].Set != e {
-		return Status{}, false
-	}
-	text := statusVerifying
-	if f := p.Fraction(); f >= 0 {
-		text = fmt.Sprintf(statusVerifyingPct, int(f*100))
-	}
-	return Status{Text: text, Tone: ToneNeutral}, true
 }
 
 // RunLogLink is the link in a run's header that opens its log (GUI spec
