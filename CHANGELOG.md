@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window has line numbers and colors, can search and undo, marks the lines you changed, and asks before it closes with unsaved changes.
 
 ### Changed
+- While a backup is verified, the Status column of Restore backup says which folders are already verified and which are still waiting; before, only the folder being read was marked.
 - On the Create backup page, the sizes below the bar of the backup directory have a square in the color of their part of the bar, and a small part stays visible.
 - When you create new keys, RestoreSafe refuses a password that is easy to guess: digits only (fewer than 20), few different characters, or mostly common words, names, years, repetitions and rows of keys, such as `Password2026!`. The dialog names safe choices: a password your password manager creates, or six random words. Your existing passwords keep working. A refused new password no longer ends the backup after three tries.
 - The Create backup window counts the space each file needs beside its contents when it estimates the number of backup files, so a folder with very many small files is refused, or warned about, before the backup starts. It no longer counts files that `exclude` leaves out, and it reads each folder only once, which shortens the wait on large folders and network drives.

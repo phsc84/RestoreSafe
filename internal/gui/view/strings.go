@@ -407,7 +407,7 @@ const (
 	statusDamaged       = "Damaged"
 	statusSkippedOne    = "1 skipped file"
 	statusSkipped       = "%s skipped files"
-	statusVerified      = "Verified %s"
+	statusVerified      = "Verified"
 	statusVerifying     = "Verifying"
 	statusVerifyingPct  = "Verifying, %d%%"
 	basedOnFullShort    = "FULL of %s"
