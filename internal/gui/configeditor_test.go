@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/gui/view"
+
 	"github.com/phsc84/safekit/widget"
 	"github.com/phsc84/safekit/win32"
 )
@@ -50,6 +52,11 @@ func (e *configEditor) replace(t *testing.T, old, with string) {
 func (e *configEditor) saved(t *testing.T) {
 	t.Helper()
 	e.command(idEditorSave)
+	e.waitSaved(t)
+}
+
+func (e *configEditor) waitSaved(t *testing.T) {
+	t.Helper()
 	for end := time.Now().Add(10 * time.Second); e.saving; time.Sleep(5 * time.Millisecond) {
 		if e.a.worked(); time.Now().After(end) {
 			t.Fatal("the file is still being saved")
@@ -58,7 +65,7 @@ func (e *configEditor) saved(t *testing.T) {
 }
 
 // ST-12, ST-13: a text that doesn't load isn't saved, and its line is selected; a
-// right one is written and closes the window.
+// right one is written, and the window stays open.
 func TestConfigEditorSaves(t *testing.T) {
 	e, path := testConfigEditor(t)
 	if e.message != nil {
@@ -81,9 +88,26 @@ func TestConfigEditorSaves(t *testing.T) {
 	}
 	e.replace(t, "loud", "debug")
 	e.saved(t)
-	if data, err := os.ReadFile(path); err != nil || string(data) != strings.Replace(editedConfig, "info", "debug", 1) || !e.ended || e.thenOpen {
-		t.Errorf("a right value: ended %t, the file holds %q, %v", e.ended, data, err)
+	holds := func(what, want string) {
+		t.Helper()
+		if data, err := os.ReadFile(path); err != nil || string(data) != want || e.ended || e.edit.Changed() {
+			t.Errorf("%s: ended %t, unsaved %t, the file holds %q, %v", what, e.ended, e.edit.Changed(), data, err)
+		}
 	}
+	holds("a right value", strings.Replace(editedConfig, "info", "debug", 1))
+	if !strings.HasPrefix(e.message.Text, "Saved.") {
+		t.Errorf("message %q", e.message.Text)
+	}
+	e.saved(t)
+	if !strings.Contains(e.message.Text, "nothing to save") {
+		t.Errorf("saved without a change: %q", e.message.Text)
+	}
+	e.replace(t, "debug", "info")
+	if e.message != nil {
+		t.Errorf("the message stays when the text changes: %q", e.message.Text)
+	}
+	e.saved(t) // a second time, over what it has saved itself
+	holds("saved again", editedConfig)
 }
 
 // ST-13: what another program saved meanwhile is not overwritten.
@@ -104,20 +128,54 @@ func TestConfigEditorKeepsTheChangesOfOthers(t *testing.T) {
 }
 
 func TestConfigEditorCloses(t *testing.T) {
-	for id, open := range map[uint16]bool{idEditorCancel: false, win32.IDCANCEL: false, idEditorOpen: true} {
+	for name, closeIt := range map[string]func(e *configEditor){
+		"Close":            func(e *configEditor) { e.command(idEditorClose) },
+		"the close button": func(e *configEditor) { e.command(win32.IDCANCEL) },
+		"Esc":              func(e *configEditor) { e.key(win32.VK_ESCAPE) },
+		"the main window":  func(e *configEditor) { e.a.onClose() }, // Close window on its taskbar button
+	} {
 		e, _ := testConfigEditor(t)
-		if e.command(id); !e.ended || e.thenOpen != open {
-			t.Errorf("command %d: ended %t, opens another program %t", id, e.ended, e.thenOpen)
+		e.ask = func(view.Unsaved) unsavedAnswer { t.Errorf("%s asks without a change", name); return keepEditing }
+		if closeIt(e); !e.ended {
+			t.Errorf("%s doesn't close the window", name)
 		}
 	}
-	e, _ := testConfigEditor(t)
-	if !e.key(win32.VK_ESCAPE) || !e.ended {
-		t.Error("Esc doesn't close the window")
+}
+
+// ST-14: with changes, the window asks whether to save them.
+func TestConfigEditorAsksBeforeItCloses(t *testing.T) {
+	right := strings.Replace(editedConfig, "info", "debug", 1)
+	for _, c := range []struct {
+		name, value string
+		answer      unsavedAnswer
+		ended       bool
+		file        string
+	}{
+		{"cancel", "debug", keepEditing, false, editedConfig},
+		{"don't save", "debug", dontSave, true, editedConfig},
+		{"save", "debug", saveFirst, true, right},
+		{"save a wrong value", "loud", saveFirst, false, editedConfig},
+	} {
+		e, path := testConfigEditor(t)
+		asked := 0
+		e.ask = func(view.Unsaved) unsavedAnswer { asked++; return c.answer }
+		e.replace(t, "info", c.value)
+		e.command(idEditorClose)
+		e.waitSaved(t)
+		data, err := os.ReadFile(path)
+		if asked != 1 || e.ended != c.ended || string(data) != c.file || err != nil {
+			t.Errorf("%s: asked %d times, ended %t, the file holds %q, %v", c.name, asked, e.ended, data, err)
+		}
 	}
-	e, _ = testConfigEditor(t)
-	e.a.onClose() // Close window on the taskbar button of the main window
-	if !e.ended {
-		t.Error("closing the main window doesn't close the editor first")
+	// Save after a refused close keeps the window open again.
+	e, _ := testConfigEditor(t)
+	e.ask = func(view.Unsaved) unsavedAnswer { return saveFirst }
+	e.replace(t, "info", "loud")
+	e.command(idEditorClose)
+	e.waitSaved(t)
+	e.replace(t, "loud", "debug")
+	if e.saved(t); e.ended {
+		t.Error("Save closes the window")
 	}
 }
 
@@ -138,11 +196,11 @@ func TestConfigEditorLayout(t *testing.T) {
 			}
 			text, message := win32.WindowRect(e.edit.HWND()), win32.WindowRect(e.msgPanel.HWND())
 			row := win32.WindowRect(e.save)
-			if text.Bottom > message.Top || message.Bottom > row.Top || row.Bottom > area.Bottom || (message.Height() > 0) != broken {
+			if text.Bottom > message.Top || message.Bottom > row.Top || row.Bottom > area.Bottom || message.Height() != e.win.theme.Scale.Px(configEditorMessage) {
 				t.Errorf("%d px, message %t: text %v, message %v, buttons %v", width, broken, text, message, row)
 			}
 			left := area.Left
-			for _, h := range []win32.HWND{e.other, e.check, e.save, e.cancel} {
+			for _, h := range []win32.HWND{e.check, e.save, e.close} {
 				r := win32.WindowRect(h)
 				if r.Left < left || r.Right > area.Right || r.Width() < buttonWidth(e.win.theme, h) {
 					t.Errorf("%d px: the button %q is at %v", width, win32.Text(h), r)
@@ -152,6 +210,46 @@ func TestConfigEditorLayout(t *testing.T) {
 			if h := win32.ClientRect(e.edit.Field()).Height(); h < widget.EditHeight {
 				t.Errorf("%d px: the text is %d px high", width, h)
 			}
+		}
+	}
+}
+
+// Nothing moves when a message comes, changes or goes; one that is longer than
+// its room can be scrolled to its end.
+func TestConfigEditorKeepsItsPlaces(t *testing.T) {
+	e, _ := testConfigEditor(t)
+	const scrolls = 0x00200000 // WS_VSCROLL
+	places := func() (all [3]win32.Rect) {
+		for i, h := range []win32.HWND{e.edit.Field(), e.msgPanel.HWND(), e.save} {
+			all[i] = win32.WindowRect(h)
+		}
+		return all
+	}
+	want := places()
+	text := strings.Repeat("A message that is much longer than its room. ", 20)
+	for _, c := range []struct {
+		message *view.EditorMessage
+		long    bool
+	}{
+		{&view.EditorMessage{Text: "One line."}, false},
+		{&view.EditorMessage{Text: text, Tone: view.ToneError, Glyph: view.GlyphError}, true},
+		{nil, false},
+	} {
+		e.message = c.message
+		e.showMessage()
+		if got := places(); got != want {
+			t.Errorf("%+v: the text, the message and Save are at %v, before at %v", c.message, got, want)
+		}
+		if got := win32.Style(e.msgPanel.HWND())&scrolls != 0; got != c.long {
+			t.Errorf("%+v: scrolls %t", c.message, got)
+		}
+		if !c.long {
+			continue
+		}
+		e.msgPanel.ScrollTo(1 << 20)
+		room := win32.ClientRect(e.msgPanel.HWND()).Height()
+		if end := e.msgStack.height() - e.msgPanel.ScrollOffset(); end != room || e.msgStack.width != win32.ClientRect(e.msgPanel.HWND()).Width() {
+			t.Errorf("at the end of the message, it ends at %d of %d", end, room)
 		}
 	}
 }

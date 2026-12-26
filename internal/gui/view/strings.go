@@ -376,7 +376,6 @@ const (
 // Restore backup page (GUI spec 7).
 const (
 	columnFolder        = "Folder"
-	columnType          = "Type"
 	columnBasedOn       = "Based on"
 	columnSize          = "Size"
 	columnChain         = "Chain"
@@ -527,14 +526,14 @@ const (
 	editorAbove            = "Lines that begin with # are comments; those of config-SAMPLE.yaml explain every setting. Indent with spaces."
 	editorCorrect          = "The file is correct. It isn't saved yet."
 	editorNothingSaved     = "Nothing was saved."
-	editorNotFound         = "“%s” isn't in the text."
 	buttonCheckConfig      = "C&heck"
 	buttonSaveConfig       = "&Save"
-	buttonCancelEdit       = "Cancel"
-	discardInstruction     = "Discard your changes?"
-	discardContent         = "What you changed isn't saved."
-	buttonDiscard          = "&Discard changes"
-	buttonKeepEditing      = "&Keep editing"
+	editorSaved            = "Saved. RestoreSafe uses the new values from now on."
+	editorSavedLater       = "Saved. RestoreSafe uses the new values once the current operation has ended."
+	editorNoChange         = "Nothing has changed, so there is nothing to save."
+	unsavedInstruction     = "Save your changes to %s?"
+	unsavedContent         = "What you changed isn't saved yet."
+	buttonDontSave         = "Do&n't save"
 	notEditableInstruction = "%s can't be edited here"
 )
 

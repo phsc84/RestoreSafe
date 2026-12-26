@@ -11,9 +11,8 @@ type ConfigEditor struct {
 	Title string
 	// Above stands over the text, Name is what screen readers say for it.
 	Above, Name string
-	// Open opens the file in another program; Check, Save and Cancel are
-	// the other buttons.
-	Open, Check, Save, Cancel string
+	// The buttons.
+	Check, Save, Close string
 }
 
 // ConfigEditorOf returns the texts of the window for the file at configPath.
@@ -23,8 +22,7 @@ func ConfigEditorOf(configPath string) ConfigEditor {
 		Title: fmt.Sprintf(editorTitle, name),
 		Above: editorAbove,
 		Name:  name,
-		Open:  buttonOpenLog,
-		Check: buttonCheckConfig, Save: buttonSaveConfig, Cancel: buttonCancelEdit,
+		Check: buttonCheckConfig, Save: buttonSaveConfig, Close: buttonClose,
 	}
 }
 
@@ -40,19 +38,34 @@ func ConfigCorrect() EditorMessage {
 	return EditorMessage{Text: editorCorrect, Tone: ToneSuccess, Glyph: GlyphCheck}
 }
 
+// ConfigSaved says that the file was saved, or that there was no change to
+// save. While an operation is running, the new values wait for its end.
+func ConfigSaved(changed, running bool) EditorMessage {
+	switch {
+	case !changed:
+		return EditorMessage{Text: editorNoChange, Tone: ToneNeutral, Glyph: GlyphInfo}
+	case running:
+		return EditorMessage{Text: editorSavedLater, Tone: ToneSuccess, Glyph: GlyphCheck}
+	}
+	return EditorMessage{Text: editorSaved, Tone: ToneSuccess, Glyph: GlyphCheck}
+}
+
 // ConfigNotSaved says what is wrong with the text, or why it wasn't saved.
 func ConfigNotSaved(err error) EditorMessage {
 	return EditorMessage{Text: errorText(err) + " " + editorNothingSaved, Tone: ToneError, Glyph: GlyphError}
 }
 
-// NotInText says that Find found nothing.
-func NotInText(what string) EditorMessage {
-	return EditorMessage{Text: fmt.Sprintf(editorNotFound, what), Tone: ToneNeutral, Glyph: GlyphInfo}
-}
+// Unsaved is the question before the editor closes with changes. Cancel, the
+// third answer, goes back to the text.
+type Unsaved struct{ Instruction, Content, Save, DontSave, Cancel string }
 
-// DiscardChanges asks before the editor closes with changes.
-func DiscardChanges() Confirm {
-	return Confirm{Instruction: discardInstruction, Content: discardContent, Yes: buttonDiscard, No: buttonKeepEditing}
+// UnsavedChanges asks what to do with the changes to the file at configPath.
+func UnsavedChanges(configPath string) Unsaved {
+	return Unsaved{
+		Instruction: fmt.Sprintf(unsavedInstruction, filepath.Base(configPath)),
+		Content:     unsavedContent,
+		Save:        buttonSaveConfig, DontSave: buttonDontSave, Cancel: buttonCancel,
+	}
 }
 
 // ConfigNotEditable says why the file at configPath can't be edited in the
@@ -62,6 +75,6 @@ func ConfigNotEditable(configPath string, err error) Confirm {
 		Instruction: fmt.Sprintf(notEditableInstruction, filepath.Base(configPath)),
 		Content:     errorText(err),
 		Yes:         buttonOpenLog,
-		No:          buttonCancelEdit,
+		No:          buttonCancel,
 	}
 }
