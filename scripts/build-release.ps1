@@ -50,6 +50,7 @@ function Invoke-Build {
     New-Item -ItemType Directory -Force $DistDir | Out-Null
 
     Invoke-GoBuild $version "$DistDir\RestoreSafe.exe"
+    New-Licenses "$DistDir\licenses"
 
     $zipName = "RestoreSafe-$version.zip"
     $zipPath = Join-Path (Get-Location) "$DistDir\$zipName"
@@ -58,7 +59,7 @@ function Invoke-Build {
     Remove-OldFiles "$DistDir\RestoreSafe-*.zip"
 
     Write-Step BUILD "Create $zipName..."
-    Compress-Archive -Path "$DistDir\RestoreSafe.exe", 'config-SAMPLE.yaml' -DestinationPath $zipPath -Force
+    Compress-Archive -Path "$DistDir\RestoreSafe.exe", 'config-SAMPLE.yaml', "$DistDir\licenses" -DestinationPath $zipPath -Force
 
     Write-Step BUILD 'Write SHA256SUMS.txt...'
     # The format of sha256sum: "<hash>  <file>", one line, LF.
