@@ -62,7 +62,7 @@ Before pushing, run what CI runs, with the same runner (the tools are pinned in 
 go tool ci fast
 ```
 
-`fast` is the `static` and `test` jobs; `all` adds `race` and `fuzz`. What each job checks, how to read a result, and how to fix a failure, job by job, is in [GUIDE-ci.md](GUIDE-ci.md).
+`fast` is the `static` and `test` jobs; `all` adds `race` and `fuzz`. What each job checks is in [GUIDE-ci.md](GUIDE-ci.md); how to read a result and fix a failure, job by job, in the general guide it links to.
 
 ## 5. CHANGELOG.md
 
