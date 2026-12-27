@@ -13,6 +13,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window has line numbers and colors, can search and undo, marks the lines you changed, and asks before it closes with unsaved changes.
 
 ### Changed
+- **Delete…** on Restore backup now follows the folder filter, as **Restore…** and **Verify…** do: with one folder chosen, it deletes only that folder's backup, with the differentials that need it, and the other folders of the run stay. Before, it always deleted the whole run. With **All folders**, it still does.
 - After **Update config.yaml**, RestoreSafe says what changed: which settings it removed and what that means for you, which it added with which default and what they do, and when `argon2.memory_mb` still has the value recommended before 2.2. **Edit config.yaml** in that dialog opens the file right away.
 - While a backup is verified, the Status column of Restore backup says which folders are already verified and which are still waiting; before, only the folder being read was marked.
 - On the Create backup page, the sizes below the bar of the backup directory have a square in the color of their part of the bar, a small part stays visible, and there is no gap between the parts.

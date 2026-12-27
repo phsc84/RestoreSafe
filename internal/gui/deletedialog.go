@@ -100,8 +100,7 @@ func (d *deleteDialog) build() {
 	st.para(v.Total, widget.TextStrong, pal.Text, view.GlyphNone)
 	if v.Hidden != "" {
 		st.gap(8)
-		color := toneColor(pal, view.ToneWarning)
-		st.para(v.Hidden, widget.TextSmall, color, view.GlyphWarning)
+		st.para(v.Hidden, widget.TextSmall, pal.TextSecondary, view.GlyphInfo)
 	}
 	st.gap(10)
 	st.para(v.Note, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
