@@ -119,6 +119,8 @@ type folderSize struct {
 	files                     int
 	leftOut, badNames, online int
 	onlineBytes               int64
+	// kept is archive.SourceMeasure.Kept.
+	kept map[string]int64
 }
 
 // toRead returns the bytes a backup of the folder is expected to read:
@@ -179,7 +181,7 @@ func (s sourceSizes) estimate(plans map[string]*plan.Folder) spaceEstimate {
 	est := spaceEstimate{folders: make(map[string]folderSize), warnings: s.warnings}
 	for _, name := range s.names {
 		m := s.measures[name]
-		size := folderSize{full: m.Total, likely: m.Total, files: m.Files, leftOut: m.LeftOut, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes}
+		size := folderSize{full: m.Total, likely: m.Total, files: m.Files, leftOut: m.LeftOut, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes, kept: m.Kept}
 		if plans[name].IsDiff() && s.diffs[name] {
 			size.likely = m.Changed
 			est.anyDiff = true
