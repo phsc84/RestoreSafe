@@ -9,7 +9,8 @@ import (
 // The one way a window procedure finds its Go object (refactoring 2.0
 // RF-34): every top-level window RestoreSafe creates (the main window, the
 // dialog windows, the details viewer) is in handlers from right after
-// CreateWindow until it is destroyed. Window procedures run on the UI
+// CreateWindow until it is destroyed; so is a ring icon, the one child window
+// of RestoreSafe's own. Window procedures run on the UI
 // thread only, so the map needs no lock. Messages that arrive while a
 // window is created, before it is in the map, get the default handling.
 

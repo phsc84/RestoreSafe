@@ -25,6 +25,7 @@ const (
 	GlyphFolder
 	GlyphDrive
 	GlyphKey
+	GlyphUp
 )
 
 // Action is what a button or link does; the page maps it to a handler.
