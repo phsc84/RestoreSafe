@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/format/archive"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -185,7 +186,32 @@ type stepProgress struct {
 	estimated []bool
 }
 
-func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+// countNewFolders adds to the expected size of each differential the files in
+// folders that were moved or renamed since its full backup. The plan can't
+// know them: the full backup's list of files is encrypted. A full backup that
+// can't be read is left to run, which reports it (2.4.0 SF-92).
+func (o *operation) countNewFolders(ctx context.Context, sources []plan.Source, plans map[string]*plan.Folder) {
+	for _, source := range sources {
+		name := source.BackupName
+		size := o.sizes[name]
+		folder := plans[name]
+		if source.Skip || !folder.IsDiff() || len(size.kept) == 0 || ctx.Err() != nil {
+			continue
+		}
+		base, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
+		if err != nil {
+			continue
+		}
+		if added := archive.NewFolders(size.kept, base.Manifest); added > 0 {
+			o.log.Info("[%s] Folders moved or renamed since the full backup: %s more to store than planned", name, fsx.FormatBytesBinary(uint64(added)))
+			size.likely += added
+			o.sizes[name] = size
+		}
+	}
+}
+
+func (o *operation) newStepProgress(ctx context.Context, sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+	o.countNewFolders(ctx, sources, plans)
 	var s stepProgress
 	for _, source := range sources {
 		if source.Skip {
@@ -230,7 +256,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Back up each source directory.
 	index := 0
-	step := o.newStepProgress(sources, plans)
+	step := o.newStepProgress(ctx, sources, plans)
 	for _, source := range sources {
 		if source.Warning != "" {
 			o.log.Warn("Source directory warning: %s → %s", source.Resolved, source.Warning)

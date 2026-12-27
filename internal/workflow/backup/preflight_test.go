@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -465,7 +466,7 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 	// The user chose a full backup: the measurement is reused, counting all
 	// files.
 	sizes := measureSources(&config.Config{}, root, sources, base(time.Now().Add(time.Hour)))
-	if est := sizes.estimate(map[string]*plan.Folder{"Docs": {}}); est.anyDiff || est.likely != 10 || est.folders["Docs"] != (folderSize{full: 10, likely: 10, files: 1}) {
+	if est := sizes.estimate(map[string]*plan.Folder{"Docs": {}}); est.anyDiff || est.likely != 10 || !reflect.DeepEqual(est.folders["Docs"], folderSize{full: 10, likely: 10, files: 1, kept: map[string]int64{}}) {
 		t.Fatalf("full backup instead of the differential: %+v", est)
 	}
 }

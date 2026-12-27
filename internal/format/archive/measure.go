@@ -24,6 +24,10 @@ type SourceMeasure struct {
 	// exFAT, which have no change time, also files that were moved or renamed
 	// themselves or got old times.
 	Changed int64
+	// Kept holds, for each folder below the source with files that Changed
+	// leaves out, their size, by its manifest path; nil with a zero since.
+	// NewFolders tells from it what Changed misses.
+	Kept map[string]int64
 	// LeftOut counts the links and other entries the backup leaves out
 	// (core spec 6.4.1), BadNames the files and folders whose names Windows
 	// can't restore (5.2.1).
@@ -57,6 +61,9 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 		}
 	}
 	list(srcDir)
+	if !since.IsZero() {
+		m.Kept = make(map[string]int64)
+	}
 	_ = walk(srcDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == srcDir {
 			return nil
@@ -95,10 +102,31 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 		m.Total += info.Size()
 		if since.IsZero() || newestTime(info) >= sinceNano || changed[path] {
 			m.Changed += info.Size()
+		} else if dir := filepath.Dir(rel); dir != "." {
+			m.Kept[filepath.ToSlash(dir)] += info.Size()
 		}
 		return nil
 	})
 	return m, nil
+}
+
+// NewFolders returns the size of the files in kept (SourceMeasure.Kept) whose
+// folder is not in base, the manifest of the full backup: it was moved or
+// renamed since, so the differential stores its files again.
+func NewFolders(kept map[string]int64, base *manifest.Manifest) int64 {
+	known := make(map[string]bool)
+	for i := range base.Entries {
+		if e := &base.Entries[i]; e.Type == manifest.TypeDir {
+			known[e.Path] = true
+		}
+	}
+	var size int64
+	for dir, bytes := range kept {
+		if !known[dir] {
+			size += bytes
+		}
+	}
+	return size
 }
 
 // newestTime returns the later of a file's last-write and creation time, in
