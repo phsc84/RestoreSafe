@@ -8,98 +8,92 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 )
 
-// ConfigNotice is the dialog at start and after Reload that names the
-// settings the configuration file lacks and the ones it has that
-// RestoreSafe no longer uses (GUI spec ST-10).
+// ConfigNotice is about the settings the configuration file lacks and the
+// ones it has that RestoreSafe no longer uses (GUI spec ST-10): a dialog at
+// start and after each reading of the file, and the explanations beside the
+// text in the configuration editor.
 type ConfigNotice struct {
+	// Hints explain each setting; Content is the same as one text, with what
+	// the buttons do.
+	Hints                []HintSection
 	Instruction, Content string
-	// Update brings the file up to date; Later, the default for nothing,
-	// keeps it as it is until the next start.
-	Update, Later string
+	// Warning is set when the file has a setting that is no longer used:
+	// that can need an action.
+	Warning bool
+	// Update brings the file up to date; Edit opens it in the editor and
+	// changes nothing; Later keeps it as it is until the next start.
+	Update, Edit, Later string
 }
 
-// ConfigNoticeOf returns the dialog for the configuration loaded from
+// HintSection are the settings of one kind, under a heading.
+type HintSection struct {
+	Heading string
+	Hints   []Hint
+}
+
+// Hint names a setting, with its line or its default, and explains it.
+type Hint struct{ Setting, Text string }
+
+// ConfigNoticeOf returns the notice for the configuration loaded from
 // configPath, nil when the file has every setting and no retired one.
 func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 	if len(cfg.MissingKeys) == 0 && len(cfg.RetiredKeys) == 0 {
 		return nil
 	}
-	name := filepath.Base(configPath)
-	var paras []string
-	if len(cfg.RetiredKeys) > 0 {
-		keys := make([]string, len(cfg.RetiredKeys))
-		for i, r := range cfg.RetiredKeys {
-			keys[i] = r.String()
-		}
-		paras = append(paras, bulletList(retiredHeading, keys))
-	}
-	if len(cfg.MissingKeys) > 0 {
-		paras = append(paras, bulletList(missingHeading, cfg.MissingKeys))
-	}
-	paras = append(paras, updateDoes)
-	return &ConfigNotice{
-		Instruction: fmt.Sprintf(updateInstruction, name),
-		Content:     strings.Join(paras, "\n\n"),
-		Update:      fmt.Sprintf(buttonUpdateConfig, name),
+	n := &ConfigNotice{
+		Instruction: fmt.Sprintf(updateInstruction, filepath.Base(configPath)),
+		Hints:       configHints(cfg),
+		Warning:     len(cfg.RetiredKeys) > 0,
+		Update:      buttonUpdate,
+		Edit:        buttonEdit,
 		Later:       buttonNotNow,
 	}
-}
-
-// bulletList is a heading with one bullet per line.
-func bulletList(heading string, lines []string) string {
-	return heading + "\n" + bullet + strings.Join(lines, "\n"+bullet)
-}
-
-// UpdateResult is the message after the file was brought up to date: what
-// changed, what the user may have to do, and where the copy of the previous
-// file is (GUI spec ST-10).
-type UpdateResult struct {
-	Instruction, Content string
-	// Warning is set when a setting was removed: that can need an action.
-	Warning bool
-	// Edit opens the file in the editor; OK is the default.
-	Edit, OK string
-}
-
-// ConfigUpdated returns the message about done, the update of the file at
-// configPath that is now loaded as cfg.
-func ConfigUpdated(configPath string, done config.Updated, cfg *config.Config) UpdateResult {
-	name := filepath.Base(configPath)
 	var paras []string
-	section := func(heading string, lines []string) {
-		if len(lines) > 0 {
-			paras = append(paras, bulletList(heading, lines))
+	for _, s := range n.Hints {
+		lines := []string{s.Heading}
+		for _, h := range s.Hints {
+			lines = append(lines, bullet+h.Setting+": "+h.Text)
 		}
+		paras = append(paras, strings.Join(lines, "\n"))
 	}
-	var removed, added, raised []string
-	for _, r := range done.Retired {
-		removed = append(removed, r.Key+": "+retiredTexts[r.Key])
+	n.Content = strings.Join(append(paras, updateDoes), "\n\n")
+	return n
+}
+
+// configHints explains the retired settings of the file, the missing ones,
+// and those whose recommended value was raised, in this order.
+func configHints(cfg *config.Config) []HintSection {
+	var retired, missing, raised []Hint
+	for _, r := range cfg.RetiredKeys {
+		retired = append(retired, Hint{Setting: r.String(), Text: retiredTexts[r.Key]})
 	}
-	for _, key := range done.Missing {
-		line := key
+	for _, key := range cfg.MissingKeys {
+		name := key
 		switch value := strings.Trim(config.DefaultOf(key), `"`); value {
 		case "": // a block: each of its settings has a default
 		case "[]":
-			line += fmt.Sprintf(addedDefault, addedNone)
+			name += fmt.Sprintf(missingDefault, missingNone)
 		default:
-			line += fmt.Sprintf(addedDefault, value)
+			name += fmt.Sprintf(missingDefault, value)
 		}
-		added = append(added, line+": "+settingTexts[key])
+		missing = append(missing, Hint{Setting: name, Text: settingTexts[key]})
 	}
 	for _, r := range cfg.RaisedDefaults() {
-		raised = append(raised, fmt.Sprintf(raisedLine, r.Key, r.Now, r.Used, raisedTexts[r.Key]))
+		raised = append(raised, Hint{Setting: r.Key, Text: fmt.Sprintf(raisedLine, r.Now, r.Used) + " " + raisedTexts[r.Key]})
 	}
-	section(removedHeading, removed)
-	section(addedHeading, added)
-	section(raisedHeading, raised)
-	paras = append(paras, fmt.Sprintf(updatedCopy, filepath.Base(done.Copy)))
-	return UpdateResult{
-		Instruction: fmt.Sprintf(updatedInstruction, name),
-		Content:     strings.Join(paras, "\n\n"),
-		Warning:     len(removed) > 0,
-		Edit:        fmt.Sprintf(buttonEditNamed, name),
-		OK:          buttonOK,
+	var out []HintSection
+	for _, s := range []HintSection{{retiredHeading, retired}, {missingHeading, missing}, {raisedHeading, raised}} {
+		if len(s.Hints) > 0 {
+			out = append(out, s)
+		}
 	}
+	return out
+}
+
+// ConfigUpdated is the line on the Settings page after an update of the
+// configuration file: where the copy of the previous file is.
+func ConfigUpdated(copyPath string) string {
+	return fmt.Sprintf(updatedCopy, filepath.Base(copyPath))
 }
 
 // ConfigNotUpdated is the message when the file couldn't be brought up to

@@ -13,6 +13,9 @@ type ConfigEditor struct {
 	Above, Name string
 	// The buttons.
 	Check, Save, Close string
+	// HintsTitle stands over the explanations beside the text of a file that
+	// is out of date; HintsNone replaces them once it no longer is.
+	HintsTitle, HintsNone string
 }
 
 // ConfigEditorOf returns the texts of the window for the file at configPath.
@@ -23,6 +26,7 @@ func ConfigEditorOf(configPath string) ConfigEditor {
 		Above: editorAbove,
 		Name:  name,
 		Check: buttonCheckConfig, Save: buttonSaveConfig, Close: buttonClose,
+		HintsTitle: hintsTitle, HintsNone: hintsNone,
 	}
 }
 

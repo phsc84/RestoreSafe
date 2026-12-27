@@ -11,13 +11,13 @@ import (
 )
 
 // reloaded is the result of reading the configuration file again. updating
-// is set when the file was brought up to date first, and updated says
-// what that changed.
+// is set when the file was brought up to date first; copyPath is the copy
+// of the previous file that it saved, "" when there was nothing to do.
 type reloaded struct {
 	cfg      *config.Config
 	err      error
 	updating bool
-	updated  config.Updated
+	copyPath string
 	// stamp is the file as it was read; nil when an update failed before.
 	stamp *config.Stamp
 }
@@ -40,7 +40,7 @@ func (a *app) reloadWith(update bool) {
 	go func() {
 		r := &reloaded{updating: update}
 		if update {
-			r.updated, r.err = config.Update(path, time.Now())
+			r.copyPath, r.err = config.Update(path, time.Now())
 		}
 		if r.err == nil {
 			stamp := config.StampOf(path)
@@ -87,10 +87,10 @@ func (a *app) reloadDone() {
 		a.refreshShell()
 		return
 	}
-	a.useConfig(r.cfg)
-	if r.updated.Copy != "" {
-		a.tellUpdated(view.ConfigUpdated(a.opts.ConfigPath, r.updated, r.cfg))
+	if r.copyPath != "" {
+		a.configCopy = r.copyPath
 	}
+	a.useConfig(r.cfg)
 }
 
 // statConfig calls then with whether the configuration file has changed
@@ -159,6 +159,9 @@ func (a *app) useConfig(cfg *config.Config) {
 		a.diagnoseYubiKey()
 	}
 	a.refreshShell()
+	if a.editor != nil {
+		a.editor.showHints()
+	}
 	a.offerConfigUpdate()
 }
 
@@ -182,7 +185,7 @@ func (a *app) offerPostponedUpdate() {
 }
 
 // askConfigUpdate shows the dialog of offerConfigUpdate and updates the
-// file when the user chooses to. It never covers an open plan: an operation
+// file, or opens it in the editor, when the user chooses to. It never covers an open plan: an operation
 // that is being started comes first.
 func (a *app) askConfigUpdate() {
 	n := view.ConfigNoticeOf(a.opts.Config, a.opts.ConfigPath)
@@ -193,36 +196,24 @@ func (a *app) askConfigUpdate() {
 		a.askLater = true
 		return
 	}
+	icon := uintptr(win32.TD_INFORMATION_ICON)
+	if n.Warning {
+		icon = win32.TD_WARNING_ICON
+	}
+	const edit = 101
 	a.askingUpdate = true
 	button, _ := a.taskDialog(a.dialogOwner(), win32.TaskDialog{
 		Instruction: n.Instruction,
 		Content:     n.Content,
-		Icon:        win32.TD_INFORMATION_ICON,
-		Buttons:     []win32.TaskButton{{ID: win32.IDOK, Text: n.Update}, {ID: win32.IDCANCEL, Text: n.Later}},
+		Icon:        icon,
+		Buttons:     []win32.TaskButton{{ID: win32.IDOK, Text: n.Update}, {ID: edit, Text: n.Edit}, {ID: win32.IDCANCEL, Text: n.Later}},
 		Default:     win32.IDOK,
 	})
 	a.askingUpdate = false
-	if button == win32.IDOK {
+	switch button {
+	case win32.IDOK:
 		a.updateConfig()
-	}
-}
-
-// tellUpdated shows what an update changed (GUI spec ST-10) and opens the
-// editor when the user chooses to.
-func (a *app) tellUpdated(m view.UpdateResult) {
-	icon := uintptr(win32.TD_INFORMATION_ICON)
-	if m.Warning {
-		icon = win32.TD_WARNING_ICON
-	}
-	const edit = 101
-	button, _ := a.taskDialog(a.dialogOwner(), win32.TaskDialog{
-		Instruction: m.Instruction,
-		Content:     m.Content,
-		Icon:        icon,
-		Buttons:     []win32.TaskButton{{ID: edit, Text: m.Edit}, {ID: win32.IDOK, Text: m.OK}},
-		Default:     win32.IDOK,
-	})
-	if button == edit {
+	case edit:
 		a.editConfig()
 	}
 }

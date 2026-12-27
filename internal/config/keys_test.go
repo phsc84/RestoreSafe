@@ -198,8 +198,7 @@ func TestUpdateAddsMissing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			done, err := Update(path, now)
-			backup := done.Copy
+			backup, err := Update(path, now)
 			if err != nil {
 				t.Fatalf("Update: %v", err)
 			}
@@ -230,11 +229,8 @@ func TestUpdateAddsMissing(t *testing.T) {
 			if !strings.Contains(text, "# Settings added by RestoreSafe on 2026-10-04") || !strings.Contains(text, "# Default: 7  |  Minimum: 0  |  Maximum: 365") {
 				t.Fatalf("explanations missing:\n%s", text)
 			}
-			if !slices.Equal(done.Missing, before.MissingKeys) || !slices.Equal(done.Retired, before.RetiredKeys) {
-				t.Fatalf("reported %+v; before: missing %v, retired %v", done, before.MissingKeys, before.RetiredKeys)
-			}
-			if again, err := Update(path, now); again.Copy != "" || len(again.Missing)+len(again.Retired) > 0 || err != nil {
-				t.Fatalf("second run: %+v, %v", again, err)
+			if again, err := Update(path, now); again != "" || err != nil {
+				t.Fatalf("second run: %q, %v", again, err)
 			}
 		})
 	}
