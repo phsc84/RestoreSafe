@@ -894,7 +894,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `FOLDER_NOT_BACKED_UP` | Warning | <folder> has no backup yet | Action: Back up now. |
 | `BASE_MISSING`, `SET_INCOMPLETE` | Error (preflight) | This backup can't be used | Its full backup is missing, or the set is incomplete. |
 | `SPACE_INSUFFICIENT` | Error (preflight) | There isn't enough space | Free up space, or choose another place. |
-| `SPACE_ESTIMATE_ONLY` | Warning (preflight) | The differential fits only by its estimate | If everything is stored again, the space runs out and the backup stops. |
+| `SPACE_ESTIMATE_ONLY` | Warning (preflight) | The differential fits only by its estimate | If everything is backed up again, the space runs out and the backup stops. |
 | `PART_LIMIT` | Error (preflight) | A folder is too large for the split size | Increase `split_size_mb`. |
 | `FREE_SPACE_UNKNOWN` | Error (preflight) | The free space at the destination is unknown | Check the destination. |
 | `RESTORE_TARGET_EXISTS`, `RESTORE_TARGET_INVALID` | Error (preflight) | The folder to restore into exists already, or its name isn't valid | Choose another place, or rename or move that folder. |

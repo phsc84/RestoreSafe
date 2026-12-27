@@ -459,7 +459,7 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 	if est.full != 10 || est.likely != 10 {
 		t.Fatalf("written after the full backup: %+v", est)
 	}
-	if got := est.neededText(); got != "about 10 B (files changed since the full backup); up to 10 B if everything is stored again" {
+	if got := est.neededText(); got != "about 10 B (files changed since the full backup); up to 10 B if everything is backed up again" {
 		t.Fatalf("unexpected text %q", got)
 	}
 

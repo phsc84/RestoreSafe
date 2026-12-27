@@ -203,7 +203,7 @@ func (o *operation) countNewFolders(ctx context.Context, sources []plan.Source, 
 			continue
 		}
 		if added := archive.NewFolders(size.kept, base.Manifest); added > 0 {
-			o.log.Info("[%s] Folders moved or renamed since the full backup: %s more to store than planned", name, fsx.FormatBytesBinary(uint64(added)))
+			o.log.Info("[%s] Folders moved or renamed since the full backup: %s more to back up than planned", name, fsx.FormatBytesBinary(uint64(added)))
 			size.likely += added
 			o.sizes[name] = size
 		}
