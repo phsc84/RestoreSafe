@@ -184,13 +184,14 @@ func TestRestorePageSelection(t *testing.T) {
 		t.Fatalf("set selection %+v", bar)
 	}
 	// The folder filter narrows the run to its folder: Restore checks only
-	// that folder, and Verify does not claim the whole backup.
+	// that folder, Verify does not claim the whole backup, and Delete
+	// deletes only that folder's backup.
 	sc := scenario.Build(t, scenario.Protected)
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
 	pics := RestorePageOf(&s, sc.Config, nil, "Pics", sc.Now)
 	g = pics.Groups[0]
 	bar = SelectionOf(pics, g.RunID, "")
-	if g.Hidden != 1 || bar.Hidden != 1 || len(bar.Sets) != 1 || bar.Whole || !bar.Verify.Enabled {
+	if g.Hidden != 1 || bar.Hidden != 1 || len(bar.Sets) != 1 || bar.Whole || !bar.Verify.Enabled || bar.DeleteFolder != "Pics" {
 		t.Fatalf("filtered run selection %+v", bar)
 	}
 	choices := RestoreFoldersOf(&s, g.RunID)

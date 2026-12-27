@@ -1,6 +1,6 @@
 // Package deletion deletes a backup by hand (core spec 9.1): the sets of
-// one backup run, or one incomplete set, and with a full backup the rest of
-// its chain.
+// one backup run or of one of its folders, or one incomplete set, and with
+// a full backup the rest of its chain.
 package deletion
 
 import (
@@ -20,8 +20,8 @@ import (
 
 // Request is what the user chose to delete.
 type Request struct {
-	// Sets are the selected sets: those of one backup run, or one
-	// incomplete set.
+	// Sets are the selected sets: those of one backup run or of one of its
+	// folders, or one incomplete set.
 	Sets []naming.BackupEntry
 	// Confirmed is the list the user confirmed, plan.Deletion of the
 	// inventory the window showed; the workflow deletes only that list.

@@ -110,6 +110,36 @@ func TestRunDeletesAFullBackupWithItsChain(t *testing.T) {
 	}
 }
 
+// TestRunDeletesOneFolderOfARun: the other folder of the same run, whose
+// chain has the same ID, stays complete, and the run stays in the list with
+// its log (core spec 9.1, SF-86).
+func TestRunDeletesOneFolderOfARun(t *testing.T) {
+	t.Parallel()
+	c := newChainFixture(t)
+	sibling := naming.BackupEntry{DirectoryName: "Music", ChainID: c.Entry.ChainID, Date: c.Entry.Date}
+	c.CreateBackupInDir(t, sibling)
+	if err := Run(context.Background(), &interacttest.Script{}, c.Config(), "", confirmed(t, c.BackupDir, c.Entry)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{sibling.String(), c.other.String()}
+	slices.Sort(want)
+	if got := left(t, c.BackupDir); !slices.Equal(got, want) {
+		t.Fatalf("left %v, want %v", got, want)
+	}
+	infos, err := catalog.Inventory(c.BackupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, info := range infos {
+		if !info.Complete() {
+			t.Errorf("%s is no longer complete", info.Entry.String())
+		}
+	}
+	if _, err := os.Stat(naming.LogFileName(c.BackupDir, c.Entry.Date, c.Entry.ChainID)); err != nil {
+		t.Errorf("the log of the run: %v", err)
+	}
+}
+
 // TestRunDeletesADifferentialAlone: the other differential and the full
 // backup stay.
 func TestRunDeletesADifferentialAlone(t *testing.T) {

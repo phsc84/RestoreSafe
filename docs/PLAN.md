@@ -33,12 +33,13 @@
 | SF-77 | A click on the header of a run on Restore backup always selects the run (GUI spec BK-4): the list doesn't report such a click, and RestoreSafe relied on the keyboard focus, which doesn't always follow. The log and details windows scroll with the wheel and stop with it (BK-5; safekit 0.7.1) | Developer | done 2026-12-26 |
 | SF-78 | The last differences between RestoreSafe, TidySafe and DeskSafe that had no reason: one tool for the licences (safekit since 0.7.0) instead of three copies, the same strict staticcheck, the same comments in `.gitignore` and `.gitattributes`; and a SECURITY.md, with private reports turned on at GitHub | Developer | done 2026-12-26 |
 | SF-79 | The dialog after **Update config.yaml** explains each setting removed or added, names a recommended value that was raised, and has a button to edit the file (GUI spec ST-10) | Developer | done 2026-12-27 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 | Owner | open |
+| SF-86 | **Delete…** follows the folder filter as Restore and Verify do: with one folder chosen, only its backup is deleted (GUI spec BK-10, core spec 9.1) | Developer | done 2026-12-27 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85, see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-86, RF-215.
+Next free IDs: SF-87, RF-215.
 
 # Part A: Fixes and gaps
 
