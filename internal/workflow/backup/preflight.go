@@ -75,7 +75,7 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 
 	settings := []interact.Row{interact.Field("Needed space", p.est.neededText())}
 	if p.est.anyDiff {
-		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files moved or renamed since the full backup; a differential stores them again."))
+		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files in folders moved or renamed since the full backup; a differential stores them again."))
 	}
 	if p.free.Err != nil {
 		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", p.free.Err)))

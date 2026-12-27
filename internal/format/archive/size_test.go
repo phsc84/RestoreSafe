@@ -59,6 +59,7 @@ func TestMeasureSourceCountsFilesChangedSince(t *testing.T) {
 			t.Fatal(err)
 		}
 		setFileTimes(t, p, times[0], times[1])
+		setChangeTime(t, p, before) // setting the times counts as a change
 	}
 	exclude, err := config.NewExcludeMatcher([]string{"*.tmp"})
 	if err != nil {

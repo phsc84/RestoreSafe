@@ -17,11 +17,12 @@ type SourceMeasure struct {
 	Total int64
 	// Files is their number.
 	Files int
-	// Changed counts those whose last-write or creation time is at or after
-	// the time given to MeasureSource: an estimate of what a differential
-	// stores. It misses files that were moved or renamed (they keep their
-	// times but have a new path) and files whose times a tool set back; the
-	// differential itself also compares the path and the NTFS change time.
+	// Changed counts those whose last-write, creation or change time is at
+	// or after the time given to MeasureSource: an estimate of what a
+	// differential stores. It misses files in a folder that was moved or
+	// renamed (they keep their times but have a new path), and on FAT and
+	// exFAT, which have no change time, also files that were moved or renamed
+	// themselves or got old times.
 	Changed int64
 	// LeftOut counts the links and other entries the backup leaves out
 	// (core spec 6.4.1), BadNames the files and folders whose names Windows
@@ -47,6 +48,15 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 	}
 	excludes := normalizeExcludes(srcDir, opts.ExcludeDirs)
 	sinceNano := since.UnixNano()
+	// Copies on some network drives keep the old creation time too: only the
+	// change time tells that they are new (2.4.0 SF-91).
+	changed := make(map[string]bool)
+	list := func(dir string) {
+		if !since.IsZero() {
+			addChangedIn(dir, since, changed)
+		}
+	}
+	list(srcDir)
 	_ = walk(srcDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == srcDir {
 			return nil
@@ -68,7 +78,10 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 		}
 		kind, err := kindAt(path, d, info)
 		switch {
-		case err != nil || kind == kindDir:
+		case err != nil:
+			return nil
+		case kind == kindDir:
+			list(path)
 			return nil
 		case kind != kindFile:
 			m.LeftOut++
@@ -80,7 +93,7 @@ func MeasureSource(opts BuildOptions, since time.Time) (SourceMeasure, error) {
 		}
 		m.Files++
 		m.Total += info.Size()
-		if since.IsZero() || newestTime(info) >= sinceNano {
+		if since.IsZero() || newestTime(info) >= sinceNano || changed[path] {
 			m.Changed += info.Size()
 		}
 		return nil

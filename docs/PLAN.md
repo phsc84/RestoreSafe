@@ -38,12 +38,13 @@
 | SF-88 | The log window has the checkbox **Only warnings and errors** instead of two buttons that looked like actions (GUI spec BK-5) | Developer | done 2026-12-27 |
 | SF-89 | The question about an out-of-date `config.yaml` is a window of RestoreSafe with headings in bold and three large buttons that say what they do, instead of a Windows dialog, which can't format its text; the explanations beside the editor have the same headings (GUI spec ST-10, ST-17) | Developer | done 2026-12-27 |
 | SF-90 | "Recommended value raised" has an icon of its own, an amber arrow in a ring: it needs a decision, unlike a missing setting (GUI spec ST-10) | Developer | done 2026-12-27 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-90 | Owner | open |
+| SF-91 | The size of a differential in the plan also counts files of which only the change time is new. On some network drives a copy keeps the old creation time, and the plan showed "0 B" for it; the backup itself stored it (core spec 6.2) | Developer | done 2026-12-27 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-91 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85, see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-91, RF-215.
+Next free IDs: SF-92, RF-215.
 
 # Part A: Fixes and gaps
 
