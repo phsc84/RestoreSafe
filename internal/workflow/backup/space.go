@@ -101,7 +101,7 @@ type spaceEstimate struct {
 	// differential stored every file again.
 	full int64
 	// likely counts all files of full backups and, for differentials, the
-	// files written or created since their full backup (see
+	// files written, created or changed since their full backup (see
 	// archive.MeasureSource).
 	likely int64
 	// anyDiff is set when a directory gets a differential.

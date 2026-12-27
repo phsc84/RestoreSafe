@@ -25,6 +25,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The icon of RestoreSafe is sharp in the title bar and in lists at a display scaling of 125% and 150%, too.
 
 ### Fixed
+- The Create backup window could show **0 B** for a differential although there was a new file: on some network drives, a copied file keeps all its old dates. Such files now count, and so do files that were renamed or moved. Only the size shown was wrong; the backup itself did contain them.
 - A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.
 - A restore to a network drive could report files as complete that the server never got in full, when it ran out of space or the connection broke just after a file was closed. The restore now waits until the server has each file, and fails when it doesn't take one, also when the destination is a symbolic link to a network folder.
 - A backup directory inside a folder to back up was not left out when one of the two was reached by another path, such as a junction or a mapped network drive, although the Create backup window said so. The backup then failed or held all older backups.
