@@ -32,10 +32,13 @@
 | SF-76 | The same guides in RestoreSafe, TidySafe and DeskSafe: GUIDE-development, GUIDE-ci and GUIDE-test. The general part of GUIDE-ci is in safekit, once instead of three times | Developer | done 2026-12-26 |
 | SF-77 | A click on the header of a run on Restore backup always selects the run (GUI spec BK-4): the list doesn't report such a click, and RestoreSafe relied on the keyboard focus, which doesn't always follow. The log and details windows scroll with the wheel and stop with it (BK-5; safekit 0.7.1) | Developer | done 2026-12-26 |
 | SF-78 | The last differences between RestoreSafe, TidySafe and DeskSafe that had no reason: one tool for the licences (safekit since 0.7.0) instead of three copies, the same strict staticcheck, the same comments in `.gitignore` and `.gitattributes`; and a SECURITY.md, with private reports turned on at GitHub | Developer | done 2026-12-26 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-77 | Owner | open |
+| SF-79 | The dialog after **Update config.yaml** explains each setting removed or added, names a recommended value that was raised, and has a button to edit the file (GUI spec ST-10) | Developer | done 2026-12-27 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 | Owner | open |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Next free IDs: SF-79, RF-215.
+Planned for 2.5.0, after this release: SF-80 to SF-85, see [Next release: 2.5.0](#next-release-250).
+
+Next free IDs: SF-86, RF-215.
 
 # Part A: Fixes and gaps
 
@@ -418,6 +421,25 @@ Acceptance: as RF-205.
 **RF-212 (P1) Eighth full review.** Done 2026-12-25: no serious defect, one small one (SF-64). Every check whose answer something later relies on, and every number, size and length that is written, was followed to where it is used. Evidence: RF-211 found two serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-62 and SF-63 right themselves; what can change between a check and what relies on it; and which number, size or length has no limit?
 Acceptance: as RF-205.
+
+# Next release: 2.5.0
+
+Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3).
+
+**Goal:** every `config.yaml` is up to date with the version that uses it, comments included, without the user doing anything and without RestoreSafe behaving differently.
+
+**Decided by the owner, 2026-12-27:** RestoreSafe updates the file automatically. This replaces the part of GUI spec decisions 9 and 13 by which it writes the file only on request; both change with SF-81. Their reason was that a written default hides a better one of a later version; SF-83 answers it.
+
+| ID | What | Acceptance |
+|---|---|---|
+| SF-80 | **Build the file from the template.** `config-SAMPLE.yaml`, embedded in the program, gives the comments and the order. Values come from the user's file, copied as they are written there; a missing setting gets the default of `config`, **never the sample's value**: the sample has `retention_keep: 3`, a missing line means 0 (keep all), and writing 3 would delete old backups. A comment that no released `config-SAMPLE.yaml` contained is the user's own and stays with its setting. So does a list entry the user commented out | Tests with the samples of 2.0.0 to 2.4.0, changed and unchanged, LF and CRLF: the same effective configuration before and after; no user comment lost; a second run changes nothing. A fuzz test of the same |
+| SF-81 | **Update automatically,** at start and when a file is read again, if a setting is missing or retired, or a comment is one of an earlier sample. A file the user only rearranged is left alone. A copy is saved first, and the file is written only when the effective configuration stays the same (as `config.Update` does now). When the file can't be updated or written, RestoreSafe goes on with it as it is and says why. The question "Update config.yaml?" goes away | GUI spec ST-10, 11.6 and decisions 9 and 13 updated first; tests for a read-only file, a file in flow style, and a file changed by another program meanwhile |
+| SF-82 | **Say what happened.** The dialog of SF-79 opens once after an automatic update. When only comments changed there is no dialog, only a line on the Settings page | Tests of both cases |
+| SF-83 | **Changed defaults.** A list of the former values of `config-SAMPLE.yaml` replaces the single case of `config.RaisedDefaults`: a file that still has a former value gets a notice, never a new value | A test fails when a value in the sample differs from the one of the last release and has no entry and no text |
+| SF-84 | **Renamed settings.** A list of old name, new name and conversion, so that the value is carried over instead of dropped | Tested with an invented setting, as there is none yet |
+| SF-85 | **A file with a mistake at start.** RestoreSafe shows the message and ends, so the editor can't be reached when it is needed most. The message gets **Edit config.yaml**, which opens the editor at the line; once the file loads, RestoreSafe starts | Tests with an unknown setting, broken YAML and an invalid value |
+
+SF-80 comes first; SF-81 needs it and SF-83. SF-82, SF-84 and SF-85 are independent of each other.
 
 # Done when
 

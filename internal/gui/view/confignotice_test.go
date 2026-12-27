@@ -2,6 +2,10 @@ package view
 
 import (
 	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,13 +57,84 @@ func TestConfigNotice(t *testing.T) {
 
 func TestConfigUpdated(t *testing.T) {
 	t.Parallel()
-	done := ConfigUpdated(`C:\RestoreSafe\config.yaml`, `C:\RestoreSafe\config.yaml.2026-10-17_090000.bak`)
-	if done.Instruction != "config.yaml is up to date" || done.Content != "The previous file is saved as config.yaml.2026-10-17_090000.bak." {
-		t.Fatalf("updated: %+v", done)
+	const saved = "The previous file is saved as work.yaml.2026-10-17_090000.bak. Use it if you go back to an older version of RestoreSafe."
+	cfg := &config.Config{Argon2: config.Argon2{MemoryMB: 4096}}
+	old := &config.Config{Argon2: config.Argon2{MemoryMB: 512}}
+	retired := []config.Retired{{Key: "io_diagnostics", Line: 4}}
+	const (
+		removed = "Removed, because RestoreSafe no longer uses them:\n• io_diagnostics: Set log_level to \"debug\" if you want the I/O diagnostics."
+		added   = "Added with their defaults, which already applied:\n" +
+			"• exclude (none): Files and folders to leave out of every backup.\n" +
+			"• log_level (info): How much the log says: \"info\" or \"debug\".\n" +
+			"• argon2: How much each guess of a password costs an attacker, for new keys only."
+		raised = "Recommended value raised:\n• argon2.memory_mb: 4096 is recommended now, your file has 512. " +
+			"It makes guessing your password harder. Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."
+	)
+	missing := []string{"exclude", "log_level", "argon2"}
+	for _, tc := range []struct {
+		name    string
+		done    config.Updated
+		cfg     *config.Config
+		want    string
+		warning bool
+	}{
+		{"added", config.Updated{Missing: missing}, cfg, added + "\n\n" + saved, false},
+		{"removed", config.Updated{Retired: retired}, cfg, removed + "\n\n" + saved, true},
+		{"all", config.Updated{Missing: missing, Retired: retired}, old, removed + "\n\n" + added + "\n\n" + raised + "\n\n" + saved, true},
+	} {
+		tc.done.Copy = `C:\RestoreSafe\work.yaml.2026-10-17_090000.bak`
+		m := ConfigUpdated(`C:\RestoreSafe\work.yaml`, tc.done, tc.cfg)
+		if m.Instruction != "work.yaml is up to date" || m.Edit != "&Edit work.yaml" || m.OK != "OK" || m.Warning != tc.warning {
+			t.Errorf("%s: %+v", tc.name, m)
+		}
+		if m.Content != tc.want {
+			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, m.Content, tc.want)
+		}
+		checkWriting(t, m)
 	}
 	failed := ConfigNotUpdated(`C:\RestoreSafe\config.yaml`, errors.New("the file is read-only"))
 	if failed.Instruction != "config.yaml wasn't changed" || !strings.Contains(failed.Content, "read-only") || !strings.HasSuffix(failed.Content, "RestoreSafe uses the settings as they are.") {
 		t.Fatalf("failed: %+v", failed)
 	}
-	checkWriting(t, []Confirm{done, failed})
+	checkWriting(t, failed)
+}
+
+// A setting that is added, retired or gets a higher recommended value needs
+// its explanation in the dialog after an update.
+func TestEverySettingIsExplained(t *testing.T) {
+	t.Parallel()
+	check := func(kind string, texts map[string]string, keys []string) {
+		for _, key := range keys {
+			if texts[key] == "" {
+				t.Errorf("%s %s has no explanation", kind, key)
+			}
+			checkWriting(t, texts[key])
+		}
+		if len(texts) != len(keys) {
+			t.Errorf("%d explanations for %d %s settings", len(texts), len(keys), kind)
+		}
+	}
+	// A file without any block lacks each by its name, one with a key of each
+	// block lacks the others by their paths.
+	known := map[string]bool{"differential.enabled": true, "argon2.time": true}
+	for _, blocks := range []string{"", "differential:\n  enabled: true\nargon2:\n  time: 2\n"} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte("source_directories: [\"C:/Docs\"]\nbackup_directory: \"C:/Backup\"\n"+blocks), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := config.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range cfg.MissingKeys {
+			known[key] = true
+		}
+	}
+	check("known", settingTexts, slices.Collect(maps.Keys(known)))
+	check("retired", retiredTexts, config.RetiredKeys)
+	var raised []string
+	for _, r := range (&config.Config{Argon2: config.Argon2{MemoryMB: 512}}).RaisedDefaults() {
+		raised = append(raised, r.Key)
+	}
+	check("raised", raisedTexts, raised)
 }

@@ -26,23 +26,15 @@ func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 	}
 	name := filepath.Base(configPath)
 	var paras []string
-	// list is a heading with one bullet per setting.
-	list := func(heading string, keys []string) string {
-		lines := []string{heading}
-		for _, k := range keys {
-			lines = append(lines, bullet+k)
-		}
-		return strings.Join(lines, "\n")
-	}
 	if len(cfg.RetiredKeys) > 0 {
 		keys := make([]string, len(cfg.RetiredKeys))
 		for i, r := range cfg.RetiredKeys {
 			keys[i] = r.String()
 		}
-		paras = append(paras, list(retiredHeading, keys))
+		paras = append(paras, bulletList(retiredHeading, keys))
 	}
 	if len(cfg.MissingKeys) > 0 {
-		paras = append(paras, list(missingHeading, cfg.MissingKeys))
+		paras = append(paras, bulletList(missingHeading, cfg.MissingKeys))
 	}
 	paras = append(paras, updateDoes)
 	return &ConfigNotice{
@@ -53,13 +45,60 @@ func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 	}
 }
 
-// ConfigUpdated is the message after the file was brought up to date:
-// where the copy of the previous file is. Yes is its only button.
-func ConfigUpdated(configPath, copyPath string) Confirm {
-	return Confirm{
-		Instruction: fmt.Sprintf(updatedInstruction, filepath.Base(configPath)),
-		Content:     fmt.Sprintf(updatedCopy, filepath.Base(copyPath)),
-		Yes:         buttonOK,
+// bulletList is a heading with one bullet per line.
+func bulletList(heading string, lines []string) string {
+	return heading + "\n" + bullet + strings.Join(lines, "\n"+bullet)
+}
+
+// UpdateResult is the message after the file was brought up to date: what
+// changed, what the user may have to do, and where the copy of the previous
+// file is (GUI spec ST-10).
+type UpdateResult struct {
+	Instruction, Content string
+	// Warning is set when a setting was removed: that can need an action.
+	Warning bool
+	// Edit opens the file in the editor; OK is the default.
+	Edit, OK string
+}
+
+// ConfigUpdated returns the message about done, the update of the file at
+// configPath that is now loaded as cfg.
+func ConfigUpdated(configPath string, done config.Updated, cfg *config.Config) UpdateResult {
+	name := filepath.Base(configPath)
+	var paras []string
+	section := func(heading string, lines []string) {
+		if len(lines) > 0 {
+			paras = append(paras, bulletList(heading, lines))
+		}
+	}
+	var removed, added, raised []string
+	for _, r := range done.Retired {
+		removed = append(removed, r.Key+": "+retiredTexts[r.Key])
+	}
+	for _, key := range done.Missing {
+		line := key
+		switch value := strings.Trim(config.DefaultOf(key), `"`); value {
+		case "": // a block: each of its settings has a default
+		case "[]":
+			line += fmt.Sprintf(addedDefault, addedNone)
+		default:
+			line += fmt.Sprintf(addedDefault, value)
+		}
+		added = append(added, line+": "+settingTexts[key])
+	}
+	for _, r := range cfg.RaisedDefaults() {
+		raised = append(raised, fmt.Sprintf(raisedLine, r.Key, r.Now, r.Used, raisedTexts[r.Key]))
+	}
+	section(removedHeading, removed)
+	section(addedHeading, added)
+	section(raisedHeading, raised)
+	paras = append(paras, fmt.Sprintf(updatedCopy, filepath.Base(done.Copy)))
+	return UpdateResult{
+		Instruction: fmt.Sprintf(updatedInstruction, name),
+		Content:     strings.Join(paras, "\n\n"),
+		Warning:     len(removed) > 0,
+		Edit:        fmt.Sprintf(buttonEditNamed, name),
+		OK:          buttonOK,
 	}
 }
 

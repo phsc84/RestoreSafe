@@ -15,28 +15,35 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// Updated is what Update changed in a configuration file; the zero Updated
+// when there was nothing to do.
+type Updated struct {
+	Copy    string    // the path of the copy of the previous file
+	Retired []Retired // the settings removed
+	Missing []string  // the settings added, as in Config.MissingKeys
+}
+
 // Update brings the configuration file at path up to date (GUI spec
 // ST-10): it removes the retired settings and adds the missing ones with
 // their default values and their explanation from config-SAMPLE.yaml. It
-// first saves a copy of the file next to it and returns the copy's path; ""
-// when there was nothing to do. The new file is written only when it loads,
+// first saves a copy of the file next to it. The new file is written only when it loads,
 // lacks nothing, has no retired settings and gives the same configuration as
 // before.
-func Update(path string, now time.Time) (string, error) {
+func Update(path string, now time.Time) (Updated, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", problem.Errorf("config.yaml can't be read: %w.", err)
+		return Updated{}, problem.Errorf("config.yaml can't be read: %w.", err)
 	}
 	before, err := parse(data)
 	if err != nil {
-		return "", err
+		return Updated{}, err
 	}
 	if len(before.MissingKeys) == 0 && len(before.RetiredKeys) == 0 {
-		return "", nil
+		return Updated{}, nil
 	}
 	text, err := updated(data, now)
 	if err != nil {
-		return "", err
+		return Updated{}, err
 	}
 	after, err := parse(text)
 	switch {
@@ -49,17 +56,17 @@ func Update(path string, now time.Time) (string, error) {
 		err = errors.New("the values would change")
 	}
 	if err != nil {
-		return "", problem.Errorf("RestoreSafe couldn't update %s: %v.", problem.Path(path), err).WithRemedyOnOwnLine(byHand)
+		return Updated{}, problem.Errorf("RestoreSafe couldn't update %s: %v.", problem.Path(path), err).WithRemedyOnOwnLine(byHand)
 	}
 
 	backup := path + "." + now.Format("2006-01-02_150405") + ".bak"
 	if err := os.WriteFile(backup, data, fileMode(path)); err != nil {
-		return "", problem.Errorf("The copy of config.yaml can't be saved: %w.", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
+		return Updated{}, problem.Errorf("The copy of config.yaml can't be saved: %w.", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
 	}
 	if err := writeFile(path, text); err != nil {
-		return "", problem.Errorf("config.yaml can't be written: %w.", err).WithRemedyOnOwnLine("Check that the file isn't read-only, or add the settings by hand.")
+		return Updated{}, problem.Errorf("config.yaml can't be written: %w.", err).WithRemedyOnOwnLine("Check that the file isn't read-only, or add the settings by hand.")
 	}
-	return backup, nil
+	return Updated{Copy: backup, Retired: before.RetiredKeys, Missing: before.MissingKeys}, nil
 }
 
 // testHookReplace lets a test fail or watch replaceFile before a step, "write" or
@@ -288,7 +295,7 @@ func (l configLines) commentStart(n, col int) int {
 // its indentation, and one blank line when it stood between two.
 func retiredLines(root *yaml.Node, lines configLines) (map[int]bool, error) {
 	drop := make(map[int]bool)
-	for _, key := range retiredKeys {
+	for _, key := range RetiredKeys {
 		m, name := root, key
 		if block, child, nested := strings.Cut(key, "."); nested {
 			_, m = lookup(root, block)
