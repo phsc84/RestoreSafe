@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/gui/view"
 
 	"github.com/phsc84/safekit/widget"
@@ -19,6 +20,12 @@ const editedConfig = "source_directories:\n  - \"C:/Data\"\nbackup_directory: \"
 // loop.
 func testConfigEditor(t *testing.T) (e *configEditor, path string) {
 	t.Helper()
+	return testConfigEditorOf(t, &config.Config{})
+}
+
+// testConfigEditorOf is testConfigEditor for a file that was read as cfg.
+func testConfigEditorOf(t *testing.T, cfg *config.Config) (e *configEditor, path string) {
+	t.Helper()
 	theme, win := testTheme(t)
 	if err := win32.LoadRichEdit(); err != nil {
 		t.Fatal(err)
@@ -27,7 +34,7 @@ func testConfigEditor(t *testing.T) (e *configEditor, path string) {
 	if err := os.WriteFile(path, []byte(editedConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a := &app{hwnd: win, theme: theme, opts: Options{ConfigPath: path}}
+	a := &app{hwnd: win, theme: theme, opts: Options{Config: cfg, ConfigPath: path}}
 	e, err := a.newConfigEditor(editedConfig)
 	if err != nil {
 		t.Fatal(err)
@@ -251,5 +258,34 @@ func TestConfigEditorKeepsItsPlaces(t *testing.T) {
 		if end := e.msgStack.height() - e.msgPanel.ScrollOffset(); end != room || e.msgStack.width != win32.ClientRect(e.msgPanel.HWND()).Width() {
 			t.Errorf("at the end of the message, it ends at %d of %d", end, room)
 		}
+	}
+}
+
+// ST-17: a file that is out of date has its explanations beside the text, in
+// a room that stays when they are gone; other files have none.
+func TestConfigEditorHints(t *testing.T) {
+	if e, _ := testConfigEditor(t); e.hintPanel != nil {
+		t.Error("explanations for a file that is up to date")
+	}
+	cfg := &config.Config{RetiredKeys: []config.Retired{{Key: "io_diagnostics", Line: 4}}, MissingKeys: []string{
+		"split_size_mb", "retention_keep", "differential", "exclude", "on_unreadable_file", "log_level", "reminder_days", "argon2"}}
+	e, _ := testConfigEditorOf(t, cfg)
+	for _, width := range []int32{configEditorMinWidth + configEditorHints, 1200} {
+		e.win.resize(width, configEditorMinHeight, false)
+		area, text, hints := win32.WindowRect(e.win.panel.HWND()), win32.WindowRect(e.edit.HWND()), win32.WindowRect(e.hintPanel.HWND())
+		if text.Right > hints.Left || hints.Right > area.Right || hints.Bottom > win32.WindowRect(e.msgPanel.HWND()).Top || text.Width() < hints.Width() {
+			t.Errorf("%d px: text %v, explanations %v in %v", width, text, hints, area)
+		}
+	}
+	e.hintPanel.ScrollTo(1 << 20)
+	room := win32.ClientRect(e.hintPanel.HWND())
+	if end := e.hintStack.height() - e.hintPanel.ScrollOffset(); end != room.Height() || e.hintStack.width > room.Width() {
+		t.Errorf("at the end, the explanations end at %d, %d wide; the room is %v", end, e.hintStack.width, room)
+	}
+	before, long := win32.WindowRect(e.edit.HWND()), e.hintStack.height()
+	e.a.opts.Config = &config.Config{}
+	e.showHints()
+	if win32.WindowRect(e.edit.HWND()) != before || e.hintStack.height() >= long || e.hintPanel.ScrollOffset() != 0 {
+		t.Errorf("up to date: the text moved, or %d px of explanations at %d", e.hintStack.height(), e.hintPanel.ScrollOffset())
 	}
 }

@@ -91,6 +91,9 @@ type app struct {
 	// configStamp is the file as it was last read; afterReload waits for the
 	// reload under way (withCurrentConfig).
 	configStamp config.Stamp
+	// configCopy is the copy of the configuration file that the last update
+	// since the start saved, "" without one.
+	configCopy  string
 	afterReload []func(ok bool)
 	// replan is set when a backup ends because the file changed while its
 	// plan was open: it is planned again in the same window. starting is set

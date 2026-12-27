@@ -14,42 +14,48 @@ import (
 
 func TestConfigNotice(t *testing.T) {
 	t.Parallel()
-	cfg := &config.Config{SourceDirectories: []string{`C:\Docs`}}
-	if n := ConfigNoticeOf(cfg, `C:\RestoreSafe\config.yaml`); n != nil {
-		t.Fatalf("up to date: %+v", n)
-	}
-
+	const (
+		retired = "No longer used (ignored):\n• io_diagnostics (line 4): Set log_level to \"debug\" if you want the I/O diagnostics."
+		missing = "Missing (defaults apply):\n" +
+			"• exclude (none): Files and folders to leave out of every backup.\n" +
+			"• log_level (info): How much the log says: \"info\" or \"debug\".\n" +
+			"• argon2: How much each guess of a password costs an attacker, for new keys only."
+		raised = "Recommended value raised:\n• argon2.memory_mb: 4096 is recommended now, your file has 512. " +
+			"It makes guessing your password harder. Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."
+		does = "Update removes the settings no longer used, adds the missing ones with their defaults, and keeps a copy of the old file. " +
+			"Edit opens the file with this explanation beside it. Not now asks again at the next start."
+	)
+	keys := []string{"exclude", "log_level", "argon2"}
+	old := []config.Retired{{Key: "io_diagnostics", Line: 4}}
 	for _, tc := range []struct {
 		name    string
 		missing []string
 		retired []config.Retired
-		want    []string
-		not     []string
+		memory  int
+		want    []string // nil: no notice
 	}{
-		{"missing", []string{"reminder_days", "recovery_code", "differential"}, nil,
-			[]string{"Missing (defaults apply):\n• reminder_days\n• recovery_code\n• differential\n\nUpdate fixes"},
-			[]string{"No longer used"}},
-		{"retired", nil, []config.Retired{{Key: "yubikey_spare", Line: 101}},
-			[]string{"No longer used (ignored):\n• yubikey_spare (line 101)\n\nUpdate fixes"},
-			[]string{"Missing"}},
-		{"both", []string{"argon2"}, []config.Retired{{Key: "io_diagnostics", Line: 4}, {Key: "yubikey_spare", Line: 9}},
-			[]string{"No longer used (ignored):\n• io_diagnostics (line 4)\n• yubikey_spare (line 9)\n\nMissing (defaults apply):\n• argon2\n\n" +
-				"Update fixes the file and keeps a copy of the old one. Not now asks again at the next start."}, nil},
+		{"up to date", nil, nil, 4096, nil},
+		{"only raised", nil, nil, 512, nil}, // the health check names it
+		{"missing", keys, nil, 4096, []string{missing, does}},
+		{"retired", nil, old, 4096, []string{retired, does}},
+		{"all", keys, old, 512, []string{retired, missing, raised, does}},
 	} {
-		cfg.MissingKeys, cfg.RetiredKeys = tc.missing, tc.retired
+		cfg := &config.Config{MissingKeys: tc.missing, RetiredKeys: tc.retired, Argon2: config.Argon2{MemoryMB: tc.memory}}
 		n := ConfigNoticeOf(cfg, `C:\RestoreSafe\work.yaml`)
-		if n == nil || n.Instruction != "Update work.yaml?" || n.Update != "&Update work.yaml" || n.Later != "&Not now" {
+		if tc.want == nil {
+			if n != nil {
+				t.Errorf("%s: %+v", tc.name, n)
+			}
+			continue
+		}
+		if n == nil || n.Instruction != "Update work.yaml?" || n.Update != "&Update" || n.Edit != "&Edit" || n.Later != "&Not now" || n.Warning != (tc.retired != nil) {
 			t.Fatalf("%s: %+v", tc.name, n)
 		}
-		for _, w := range tc.want {
-			if !strings.Contains(n.Content, w) {
-				t.Errorf("%s: %q lacks %q", tc.name, n.Content, w)
-			}
+		if want := strings.Join(tc.want, "\n\n"); n.Content != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, n.Content, want)
 		}
-		for _, w := range tc.not {
-			if strings.Contains(n.Content, w) {
-				t.Errorf("%s: %q has %q", tc.name, n.Content, w)
-			}
+		if len(n.Hints) != len(tc.want)-1 {
+			t.Errorf("%s: %d sections beside the editor, want %d", tc.name, len(n.Hints), len(tc.want)-1)
 		}
 		checkWriting(t, n)
 	}
@@ -57,50 +63,19 @@ func TestConfigNotice(t *testing.T) {
 
 func TestConfigUpdated(t *testing.T) {
 	t.Parallel()
-	const saved = "The previous file is saved as work.yaml.2026-10-17_090000.bak. Use it if you go back to an older version of RestoreSafe."
-	cfg := &config.Config{Argon2: config.Argon2{MemoryMB: 4096}}
-	old := &config.Config{Argon2: config.Argon2{MemoryMB: 512}}
-	retired := []config.Retired{{Key: "io_diagnostics", Line: 4}}
-	const (
-		removed = "Removed, because RestoreSafe no longer uses them:\n• io_diagnostics: Set log_level to \"debug\" if you want the I/O diagnostics."
-		added   = "Added with their defaults, which already applied:\n" +
-			"• exclude (none): Files and folders to leave out of every backup.\n" +
-			"• log_level (info): How much the log says: \"info\" or \"debug\".\n" +
-			"• argon2: How much each guess of a password costs an attacker, for new keys only."
-		raised = "Recommended value raised:\n• argon2.memory_mb: 4096 is recommended now, your file has 512. " +
-			"It makes guessing your password harder. Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."
-	)
-	missing := []string{"exclude", "log_level", "argon2"}
-	for _, tc := range []struct {
-		name    string
-		done    config.Updated
-		cfg     *config.Config
-		want    string
-		warning bool
-	}{
-		{"added", config.Updated{Missing: missing}, cfg, added + "\n\n" + saved, false},
-		{"removed", config.Updated{Retired: retired}, cfg, removed + "\n\n" + saved, true},
-		{"all", config.Updated{Missing: missing, Retired: retired}, old, removed + "\n\n" + added + "\n\n" + raised + "\n\n" + saved, true},
-	} {
-		tc.done.Copy = `C:\RestoreSafe\work.yaml.2026-10-17_090000.bak`
-		m := ConfigUpdated(`C:\RestoreSafe\work.yaml`, tc.done, tc.cfg)
-		if m.Instruction != "work.yaml is up to date" || m.Edit != "&Edit work.yaml" || m.OK != "OK" || m.Warning != tc.warning {
-			t.Errorf("%s: %+v", tc.name, m)
-		}
-		if m.Content != tc.want {
-			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, m.Content, tc.want)
-		}
-		checkWriting(t, m)
+	done := ConfigUpdated(`C:\RestoreSafe\config.yaml.2026-10-17_090000.bak`)
+	if done != "Updated. The previous file is saved as config.yaml.2026-10-17_090000.bak. Use it if you go back to an older version of RestoreSafe." {
+		t.Errorf("updated: %q", done)
 	}
 	failed := ConfigNotUpdated(`C:\RestoreSafe\config.yaml`, errors.New("the file is read-only"))
 	if failed.Instruction != "config.yaml wasn't changed" || !strings.Contains(failed.Content, "read-only") || !strings.HasSuffix(failed.Content, "RestoreSafe uses the settings as they are.") {
-		t.Fatalf("failed: %+v", failed)
+		t.Errorf("failed: %+v", failed)
 	}
 	checkWriting(t, failed)
 }
 
 // A setting that is added, retired or gets a higher recommended value needs
-// its explanation in the dialog after an update.
+// its explanation in the notice.
 func TestEverySettingIsExplained(t *testing.T) {
 	t.Parallel()
 	check := func(kind string, texts map[string]string, keys []string) {

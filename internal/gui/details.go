@@ -19,10 +19,11 @@ import (
 type detailsDialog struct {
 	hwnd, report, close win32.HWND
 	open                bool
-	// filters are All and Warnings and errors of a log; refilter shows the
-	// log with a filter. Both are nil for a report.
-	filters  []win32.HWND
-	refilter func(re win32.HWND, f view.LogFilter)
+	// onlyWarnings is the checkbox that filters a log, checkWidth its width;
+	// refilter shows the log with a filter. All are unset for a report.
+	onlyWarnings win32.HWND
+	checkWidth   int32
+	refilter     func(re win32.HWND, f view.LogFilter)
 	// openButton opens the log file in an editor with openFile; both are
 	// nil for a report.
 	openButton win32.HWND
@@ -33,8 +34,7 @@ type detailsDialog struct {
 
 // Control IDs of the log filter and Open in Editor.
 const (
-	idViewerAll = 101 + iota
-	idViewerWarnings
+	idViewerWarnings = 101 + iota
 	idViewerOpen
 )
 
@@ -46,6 +46,8 @@ const (
 	detailsHeight = 520
 	detailsMargin = 12
 	closeWidth    = 96
+	// checkBoxSpace is the room of a checkbox's box and the gap to its text.
+	checkBoxSpace = 24
 )
 
 // showDetails shows the report r modal to owner until the user closes it.
@@ -211,16 +213,13 @@ func (a *app) openViewer(owner win32.HWND, title string, fill func(re win32.HWND
 	d.close, _ = win32.CreateWindow(0, "BUTTON", view.ButtonClose, win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP|win32.BS_DEFPUSHBUTTON, 0, 0, 0, 0, hwnd, win32.IDOK)
 	win32.SetFont(d.close, a.font)
 	if refilter != nil {
-		lp := view.LogViewerOf()
-		all, _ := win32.CreateWindow(0, "BUTTON", lp.All, win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP|win32.WS_GROUP|win32.BS_AUTORADIOBUTTON|win32.BS_PUSHLIKE, 0, 0, 0, 0, hwnd, idViewerAll)
-		warn, _ := win32.CreateWindow(0, "BUTTON", lp.Warnings, win32.WS_CHILD|win32.WS_VISIBLE|win32.BS_AUTORADIOBUTTON|win32.BS_PUSHLIKE, 0, 0, 0, 0, hwnd, idViewerWarnings)
-		for _, b := range []win32.HWND{all, warn} {
-			win32.SetFont(b, a.font)
-		}
-		win32.SetChecked(all, true)
-		d.filters = []win32.HWND{all, warn}
+		label := view.LogViewerOf().OnlyWarnings
+		d.onlyWarnings, _ = win32.CreateWindow(0, "BUTTON", label, win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP|win32.BS_AUTOCHECKBOX, 0, 0, 0, 0, hwnd, idViewerWarnings)
+		win32.SetFont(d.onlyWarnings, a.font)
+		text, _ := a.theme.Fonts.Measure(label, widget.TextBody)
+		d.checkWidth = text + s.Px(checkBoxSpace)
 	}
-	buttons := append([]win32.HWND{d.close}, d.filters...)
+	buttons := []win32.HWND{d.close}
 	if open != nil {
 		d.openButton, _ = win32.CreateWindow(0, "BUTTON", view.LogViewerOf().Open, win32.WS_CHILD|win32.WS_VISIBLE|win32.WS_TABSTOP, 0, 0, 0, 0, hwnd, idViewerOpen)
 		win32.SetFont(d.openButton, a.font)
@@ -272,14 +271,10 @@ func (d *detailsDialog) layout(s widget.Scale) {
 		buttons.Right(6)
 		win32.SetWindowPos(d.openButton, buttons.Right(int32(1.5*closeWidth)))
 	}
-	for i, b := range d.filters {
-		w := int32(closeWidth)
-		if i == 1 {
-			w = 2 * closeWidth
-		}
-		r := buttons.Left(w)
-		win32.SetWindowPos(b, r)
-		buttons.Left(6)
+	if d.onlyWarnings != 0 {
+		r := buttons.Rest()
+		r.Right = min(r.Right, r.Left+d.checkWidth)
+		win32.SetWindowPos(d.onlyWarnings, r)
 	}
 	area.Bottom(detailsMargin)
 	win32.SetWindowPos(d.report, area.Rest())
@@ -294,15 +289,21 @@ func (d *detailsDialog) message(hwnd win32.HWND, msg uint32, wparam, lparam uint
 			return 0
 		}
 		switch win32.LoWord(wparam) {
-		case idViewerAll:
-			d.refilter(d.report, view.LogAll)
-			return 0
 		case idViewerWarnings:
-			d.refilter(d.report, view.LogWarnings)
+			filter := view.LogAll
+			if win32.IsChecked(d.onlyWarnings) {
+				filter = view.LogWarnings
+			}
+			d.refilter(d.report, filter)
 			return 0
 		case idViewerOpen:
 			d.openFile()
 			return 0
+		}
+	case win32.WM_CTLCOLORSTATIC:
+		if win32.HWND(lparam) == d.onlyWarnings { // else it is gray on the white window
+			win32.SetBkModeTransparent(wparam)
+			return uintptr(win32.SysColorBrush(win32.COLOR_WINDOW))
 		}
 	case win32.WM_TIMER:
 		if wparam == followTimerID && d.follow != nil && !d.follow.tick(hwnd, d.report) {

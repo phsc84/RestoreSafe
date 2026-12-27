@@ -1,26 +1,26 @@
 package view
 
-// The dialogs before and after an update of the configuration file (GUI spec ST-10).
+// The dialog about an out-of-date configuration file, and the same
+// explanations in the configuration editor (GUI spec ST-10, ST-17).
 const (
 	updateInstruction     = "Update %s?"
 	retiredHeading        = "No longer used (ignored):"
 	missingHeading        = "Missing (defaults apply):"
-	bullet                = "• "
-	updateDoes            = "Update fixes the file and keeps a copy of the old one. Not now asks again at the next start."
-	buttonUpdateConfig    = "&Update %s"
-	buttonNotNow          = "&Not now"
-	updatedInstruction    = "%s is up to date"
-	removedHeading        = "Removed, because RestoreSafe no longer uses them:"
-	addedHeading          = "Added with their defaults, which already applied:"
-	addedDefault          = " (%s)"
-	addedNone             = "none"
+	missingDefault        = " (%s)"
+	missingNone           = "none"
 	raisedHeading         = "Recommended value raised:"
-	raisedLine            = "%s: %d is recommended now, your file has %d. %s"
-	updatedCopy           = "The previous file is saved as %s. Use it if you go back to an older version of RestoreSafe."
-	buttonEditNamed       = "&Edit %s"
+	raisedLine            = "%d is recommended now, your file has %d."
+	bullet                = "• "
+	updateDoes            = "Update removes the settings no longer used, adds the missing ones with their defaults, and keeps a copy of the old file. Edit opens the file with this explanation beside it. Not now asks again at the next start."
+	buttonUpdate          = "&Update"
+	buttonEdit            = "&Edit"
+	buttonNotNow          = "&Not now"
+	updatedCopy           = "Updated. The previous file is saved as %s. Use it if you go back to an older version of RestoreSafe."
 	notUpdatedInstruction = "%s wasn't changed"
 	notUpdatedLine        = "RestoreSafe uses the settings as they are."
 	buttonOK              = "OK"
+	hintsTitle            = "What to update"
+	hintsNone             = "Every setting is up to date."
 )
 
 // retiredTexts say what the end of a setting means for the user and what to

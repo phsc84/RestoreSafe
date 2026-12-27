@@ -438,8 +438,7 @@ const (
 	logTitleOf          = "Log of %s (%s)"
 	logTitleRunning     = "%s · running for %s"
 	linkRunLog          = "Show log"
-	logFilterAll        = "&All"
-	logFilterWarnings   = "&Warnings and errors"
+	logOnlyWarnings     = "Only &warnings and errors"
 	buttonOpenLog       = "Open in &Editor"
 	logNoWarnings       = "No warnings or errors in this log."
 )

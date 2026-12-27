@@ -20,6 +20,9 @@ const (
 	// configEditorMessage is the room for the message: two lines. It is
 	// always there, so nothing moves; a longer message scrolls.
 	configEditorMessage = 2 * stackLineHeight
+	// configEditorHints is the room beside the text for the explanations of a
+	// file that is out of date, with the margin at its right.
+	configEditorHints = 340
 )
 
 // Control IDs of the configuration editor.
@@ -41,6 +44,10 @@ type configEditor struct {
 	message  *view.EditorMessage
 	msgPanel *widget.Panel
 	msgStack *stack
+	// hintPanel and hintStack show what is out of date in the file, beside
+	// its text; nil when nothing was when the window opened.
+	hintPanel *widget.Panel
+	hintStack *stack
 
 	save, close, check win32.HWND
 	// saving is set while a worker writes the file, thenClose when the
@@ -149,9 +156,15 @@ func (a *app) newConfigEditor(text string) (*configEditor, error) {
 	if err == nil {
 		e.msgPanel, err = widget.NewPanel(t, win.panel.HWND(), 0, widget.PanelStyle{Back: back})
 	}
+	if err == nil && e.notice() != nil {
+		e.hintPanel, err = widget.NewPanel(t, win.panel.HWND(), 0, widget.PanelStyle{Back: back})
+	}
 	if err != nil {
 		win.destroy()
 		return nil, err
+	}
+	if e.hintPanel != nil {
+		e.hintPanel.OnScroll = e.placeHints
 	}
 	e.edit.SetText(text)
 	e.msgPanel.OnScroll = e.placeMessage
@@ -169,12 +182,81 @@ func (a *app) newConfigEditor(text string) (*configEditor, error) {
 	win.onMessage = e.windowMessage
 	win.onDpi = func(widget.Scale) {
 		e.edit.Restyle()
+		e.showHints()
 		e.showMessage()
 	}
-	s := t.Scale
-	win.resize(s.Px(configEditorWidth), s.Px(configEditorHeight), true)
+	e.showHints()
+	e.open()
 	e.showMessage()
 	return e, nil
+}
+
+// open gives the window its first size and place, within the work area of
+// the main window's monitor.
+func (e *configEditor) open() {
+	s := e.win.theme.Scale
+	width := s.Px(configEditorWidth) + e.hintsWidth()
+	work, _, ok := win32.MonitorOf(win32.WindowRect(e.win.owner))
+	if ok {
+		width = max(min(width, work.Width()-s.Px(2*configEditorMargin)), s.Px(configEditorMinWidth)+e.hintsWidth())
+	}
+	e.win.resize(width, s.Px(configEditorHeight), true)
+	if r := win32.WindowRect(e.win.hwnd); ok {
+		x := max(min(r.Left, work.Right-r.Width()), work.Left)
+		win32.SetWindowPos(e.win.hwnd, win32.Rect{Left: x, Top: r.Top, Right: x + r.Width(), Bottom: r.Bottom})
+	}
+}
+
+// notice says what is out of date in the file as it was read last, nil when
+// nothing is.
+func (e *configEditor) notice() *view.ConfigNotice {
+	return view.ConfigNoticeOf(e.a.opts.Config, e.a.opts.ConfigPath)
+}
+
+// hintsWidth is the room of the explanations in pixels, 0 without them.
+func (e *configEditor) hintsWidth() int32 {
+	if e.hintPanel == nil {
+		return 0
+	}
+	return e.win.theme.Scale.Px(configEditorHints)
+}
+
+// showHints explains beside the text what is out of date in the file (GUI
+// spec ST-17). The room stays when nothing is any more, so nothing moves.
+func (e *configEditor) showHints() {
+	if e.hintPanel == nil {
+		return
+	}
+	t := e.win.theme
+	pal := t.Palette
+	v := view.ConfigEditorOf(e.a.opts.ConfigPath)
+	e.hintPanel.Clear()
+	width := e.hintsWidth() - t.Scale.Px(configEditorMargin) - win32.SystemMetric(win32.SM_CXVSCROLL, uint32(t.Scale))
+	st := newStack(t, e.hintPanel, width)
+	st.para(v.HintsTitle, widget.TextStrong, pal.Text, view.GlyphNone)
+	if n := e.notice(); n != nil {
+		for _, section := range n.Hints {
+			st.gap(12)
+			st.para(section.Heading, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
+			for _, h := range section.Hints {
+				st.gap(6)
+				st.para(h.Setting, widget.TextBody, pal.Text, view.GlyphNone)
+				st.para(h.Text, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
+			}
+		}
+	} else {
+		st.gap(12)
+		st.para(v.HintsNone, widget.TextBody, pal.Success, view.GlyphCheck)
+	}
+	e.hintStack = st
+	e.placeHints()
+}
+
+// placeHints places the explanations in their panel, which scrolls when they
+// are longer.
+func (e *configEditor) placeHints() {
+	e.hintPanel.SetScroll(e.hintStack.height())
+	e.hintStack.place(0, -e.hintPanel.ScrollOffset(), e.hintStack.width)
 }
 
 // say shows m under the text.
@@ -227,6 +309,12 @@ func (e *configEditor) layout() {
 	msg.Right -= s.Px(configEditorMargin)
 	win32.SetWindowPos(e.msgPanel.HWND(), msg)
 	e.placeMessage()
+	if e.hintPanel != nil {
+		side := widget.NewArea(s, area.RightPx(e.hintsWidth()))
+		side.Inset(0, configEditorMargin, configEditorMargin, 0)
+		win32.SetWindowPos(e.hintPanel.HWND(), side.Rest())
+		e.placeHints()
+	}
 	area.Top(configEditorMargin - 4) // the editor has 4 of its own
 	e.edit.Place(area.Rest(), s.Px(configEditorMargin))
 }
@@ -242,7 +330,7 @@ func (e *configEditor) windowMessage(msg uint32, _, lparam uintptr) (uintptr, bo
 		return 0, true
 	case win32.WM_GETMINMAXINFO:
 		s := widget.Scale(win32.DpiForWindow(e.win.hwnd))
-		r := win32.WindowRectForClient(win32.Rect{Right: s.Px(configEditorMinWidth), Bottom: s.Px(configEditorMinHeight)}, win32.Style(e.win.hwnd), dialogExStyle, uint32(s))
+		r := win32.WindowRectForClient(win32.Rect{Right: s.Px(configEditorMinWidth) + e.hintsWidth(), Bottom: s.Px(configEditorMinHeight)}, win32.Style(e.win.hwnd), dialogExStyle, uint32(s))
 		win32.MinMaxInfoParam(lparam).MinTrackSize = win32.Point{X: r.Width(), Y: r.Height()}
 		return 0, true
 	}
