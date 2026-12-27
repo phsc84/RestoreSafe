@@ -210,7 +210,8 @@ func (o *operation) countNewFolders(ctx context.Context, sources []plan.Source, 
 	}
 }
 
-func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+func (o *operation) newStepProgress(ctx context.Context, sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+	o.countNewFolders(ctx, sources, plans)
 	var s stepProgress
 	for _, source := range sources {
 		if source.Skip {
@@ -255,8 +256,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Back up each source directory.
 	index := 0
-	o.countNewFolders(ctx, sources, plans)
-	step := o.newStepProgress(sources, plans)
+	step := o.newStepProgress(ctx, sources, plans)
 	for _, source := range sources {
 		if source.Warning != "" {
 			o.log.Warn("Source directory warning: %s → %s", source.Resolved, source.Warning)
