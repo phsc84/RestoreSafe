@@ -185,8 +185,8 @@ func (a *app) offerPostponedUpdate() {
 }
 
 // askConfigUpdate shows the dialog of offerConfigUpdate and updates the
-// file, or opens it in the editor, when the user chooses to. It never covers an open plan: an operation
-// that is being started comes first.
+// file, or opens it in the editor, when the user chooses to. It never covers
+// an open plan: an operation that is being started comes first.
 func (a *app) askConfigUpdate() {
 	n := view.ConfigNoticeOf(a.opts.Config, a.opts.ConfigPath)
 	if n == nil || a.askingUpdate {
@@ -196,24 +196,13 @@ func (a *app) askConfigUpdate() {
 		a.askLater = true
 		return
 	}
-	icon := uintptr(win32.TD_INFORMATION_ICON)
-	if n.Warning {
-		icon = win32.TD_WARNING_ICON
-	}
-	const edit = 101
 	a.askingUpdate = true
-	button, _ := a.taskDialog(a.dialogOwner(), win32.TaskDialog{
-		Instruction: n.Instruction,
-		Content:     n.Content,
-		Icon:        icon,
-		Buttons:     []win32.TaskButton{{ID: win32.IDOK, Text: n.Update}, {ID: edit, Text: n.Edit}, {ID: win32.IDCANCEL, Text: n.Later}},
-		Default:     win32.IDOK,
-	})
+	choice := a.askConfigNotice(n)
 	a.askingUpdate = false
-	switch button {
-	case win32.IDOK:
+	switch choice {
+	case idNoticeUpdate:
 		a.updateConfig()
-	case edit:
+	case idNoticeEdit:
 		a.editConfig()
 	}
 }

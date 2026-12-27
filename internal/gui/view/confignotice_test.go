@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,17 +15,18 @@ import (
 
 func TestConfigNotice(t *testing.T) {
 	t.Parallel()
-	const (
-		retired = "No longer used (ignored):\n• io_diagnostics (line 4): Set log_level to \"debug\" if you want the I/O diagnostics."
-		missing = "Missing (defaults apply):\n" +
-			"• exclude (none): Files and folders to leave out of every backup.\n" +
-			"• log_level (info): How much the log says: \"info\" or \"debug\".\n" +
-			"• argon2: How much each guess of a password costs an attacker, for new keys only."
-		raised = "Recommended value raised:\n• argon2.memory_mb: 4096 is recommended now, your file has 512. " +
-			"It makes guessing your password harder. Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."
-		does = "Update removes the settings no longer used, adds the missing ones with their defaults, and keeps a copy of the old file. " +
-			"Edit opens the file with this explanation beside it. Not now asks again at the next start."
-	)
+	retired := HintSection{"No longer used", ToneWarning, GlyphWarning, []Hint{
+		{"io_diagnostics (line 4)", "Set log_level to \"debug\" if you want the I/O diagnostics."},
+	}}
+	missing := HintSection{"Missing, so the default applies", ToneInfo, GlyphInfo, []Hint{
+		{"exclude: none", "Files and folders to leave out of every backup."},
+		{"log_level: info", "How much the log says: \"info\" or \"debug\"."},
+		{"argon2", "How much each guess of a password costs an attacker, for new keys only."},
+	}}
+	raised := HintSection{"Recommended value raised", ToneInfo, GlyphInfo, []Hint{
+		{"argon2.memory_mb", "4096 is recommended now, your file has 512. It makes guessing your password harder. " +
+			"Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."},
+	}}
 	keys := []string{"exclude", "log_level", "argon2"}
 	old := []config.Retired{{Key: "io_diagnostics", Line: 4}}
 	for _, tc := range []struct {
@@ -32,13 +34,13 @@ func TestConfigNotice(t *testing.T) {
 		missing []string
 		retired []config.Retired
 		memory  int
-		want    []string // nil: no notice
+		want    []HintSection // nil: no notice
 	}{
 		{"up to date", nil, nil, 4096, nil},
 		{"only raised", nil, nil, 512, nil}, // the health check names it
-		{"missing", keys, nil, 4096, []string{missing, does}},
-		{"retired", nil, old, 4096, []string{retired, does}},
-		{"all", keys, old, 512, []string{retired, missing, raised, does}},
+		{"missing", keys, nil, 4096, []HintSection{missing}},
+		{"retired", nil, old, 4096, []HintSection{retired}},
+		{"all", keys, old, 512, []HintSection{retired, missing, raised}},
 	} {
 		cfg := &config.Config{MissingKeys: tc.missing, RetiredKeys: tc.retired, Argon2: config.Argon2{MemoryMB: tc.memory}}
 		n := ConfigNoticeOf(cfg, `C:\RestoreSafe\work.yaml`)
@@ -48,14 +50,16 @@ func TestConfigNotice(t *testing.T) {
 			}
 			continue
 		}
-		if n == nil || n.Instruction != "Update work.yaml?" || n.Update != "&Update" || n.Edit != "&Edit" || n.Later != "&Not now" || n.Warning != (tc.retired != nil) {
+		if n == nil || n.Title != "work.yaml is out of date" || n.Question == "" {
 			t.Fatalf("%s: %+v", tc.name, n)
 		}
-		if want := strings.Join(tc.want, "\n\n"); n.Content != want {
-			t.Errorf("%s:\n%s\nwant:\n%s", tc.name, n.Content, want)
+		if !reflect.DeepEqual(n.Hints, tc.want) {
+			t.Errorf("%s:\n%+v\nwant:\n%+v", tc.name, n.Hints, tc.want)
 		}
-		if len(n.Hints) != len(tc.want)-1 {
-			t.Errorf("%s: %d sections beside the editor, want %d", tc.name, len(n.Hints), len(tc.want)-1)
+		for i, name := range []string{"Update", "Edit", "Not now"} {
+			if c := n.Choices[i]; c.Name != name || c.Text == "" {
+				t.Errorf("%s: choice %d is %+v, want %s", tc.name, i, c, name)
+			}
 		}
 		checkWriting(t, n)
 	}

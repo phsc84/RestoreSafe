@@ -105,6 +105,9 @@ $Ids = [ordered]@{
   EditorSave       = 820
   EditorClose      = 821
   EditorCheck      = 822
+  NoticeUpdate     = 831
+  NoticeEdit       = 832
+  NoticeLater      = 833
 }
 
 # Wait-Until runs $cond until it returns something truthy, and returns it.

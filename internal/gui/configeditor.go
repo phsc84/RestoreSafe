@@ -196,15 +196,11 @@ func (a *app) newConfigEditor(text string) (*configEditor, error) {
 func (e *configEditor) open() {
 	s := e.win.theme.Scale
 	width := s.Px(configEditorWidth) + e.hintsWidth()
-	work, _, ok := win32.MonitorOf(win32.WindowRect(e.win.owner))
-	if ok {
+	if work, _, ok := win32.MonitorOf(win32.WindowRect(e.win.owner)); ok {
 		width = max(min(width, work.Width()-s.Px(2*configEditorMargin)), s.Px(configEditorMinWidth)+e.hintsWidth())
 	}
 	e.win.resize(width, s.Px(configEditorHeight), true)
-	if r := win32.WindowRect(e.win.hwnd); ok {
-		x := max(min(r.Left, work.Right-r.Width()), work.Left)
-		win32.SetWindowPos(e.win.hwnd, win32.Rect{Left: x, Top: r.Top, Right: x + r.Width(), Bottom: r.Bottom})
-	}
+	e.win.keepOnScreen()
 }
 
 // notice says what is out of date in the file as it was read last, nil when
@@ -233,17 +229,9 @@ func (e *configEditor) showHints() {
 	e.hintPanel.Clear()
 	width := e.hintsWidth() - t.Scale.Px(configEditorMargin) - win32.SystemMetric(win32.SM_CXVSCROLL, uint32(t.Scale))
 	st := newStack(t, e.hintPanel, width)
-	st.para(v.HintsTitle, widget.TextStrong, pal.Text, view.GlyphNone)
+	st.para(v.HintsTitle, widget.TextTitle, pal.Text, view.GlyphNone)
 	if n := e.notice(); n != nil {
-		for _, section := range n.Hints {
-			st.gap(12)
-			st.para(section.Heading, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
-			for _, h := range section.Hints {
-				st.gap(6)
-				st.para(h.Setting, widget.TextBody, pal.Text, view.GlyphNone)
-				st.para(h.Text, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
-			}
-		}
+		addHints(st, n.Hints)
 	} else {
 		st.gap(12)
 		st.para(v.HintsNone, widget.TextBody, pal.Success, view.GlyphCheck)
@@ -255,8 +243,7 @@ func (e *configEditor) showHints() {
 // placeHints places the explanations in their panel, which scrolls when they
 // are longer.
 func (e *configEditor) placeHints() {
-	e.hintPanel.SetScroll(e.hintStack.height())
-	e.hintStack.place(0, -e.hintPanel.ScrollOffset(), e.hintStack.width)
+	placeScrolled(e.hintPanel, e.hintStack)
 }
 
 // say shows m under the text.
@@ -286,8 +273,7 @@ func (e *configEditor) showMessage() {
 // placeMessage places the message in its panel, which scrolls when the
 // message is longer.
 func (e *configEditor) placeMessage() {
-	e.msgPanel.SetScroll(e.msgStack.height())
-	e.msgStack.place(0, -e.msgPanel.ScrollOffset(), e.msgStack.width)
+	placeScrolled(e.msgPanel, e.msgStack)
 }
 
 // layout places the controls: the text gets what the others leave.
