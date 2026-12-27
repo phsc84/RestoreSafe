@@ -23,7 +23,7 @@ func TestConfigNotice(t *testing.T) {
 		{"log_level: info", "How much the log says: \"info\" or \"debug\"."},
 		{"argon2", "How much each guess of a password costs an attacker, for new keys only."},
 	}}
-	raised := HintSection{"Recommended value raised", ToneInfo, GlyphInfo, []Hint{
+	raised := HintSection{"Recommended value raised", ToneWarning, GlyphUp, []Hint{
 		{"argon2.memory_mb", "4096 is recommended now, your file has 512. It makes guessing your password harder. " +
 			"Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."},
 	}}

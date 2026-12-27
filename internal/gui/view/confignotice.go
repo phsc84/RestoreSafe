@@ -52,7 +52,9 @@ func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 }
 
 // configHints explains the retired settings of the file, the missing ones,
-// and those whose recommended value was raised, in this order.
+// and those whose recommended value was raised, in this order. Those that can
+// need an action of the user are in the warning tone: an update doesn't change
+// a value.
 func configHints(cfg *config.Config) []HintSection {
 	var retired, missing, raised []Hint
 	for _, r := range cfg.RetiredKeys {
@@ -76,7 +78,7 @@ func configHints(cfg *config.Config) []HintSection {
 	for _, s := range []HintSection{
 		{retiredHeading, ToneWarning, GlyphWarning, retired},
 		{missingHeading, ToneInfo, GlyphInfo, missing},
-		{raisedHeading, ToneInfo, GlyphInfo, raised},
+		{raisedHeading, ToneWarning, GlyphUp, raised},
 	} {
 		if len(s.Hints) > 0 {
 			out = append(out, s)

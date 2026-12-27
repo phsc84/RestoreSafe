@@ -77,6 +77,8 @@ func glyphOf(g view.Glyph) widget.Glyph {
 		return widget.GlyphDrive
 	case view.GlyphKey:
 		return widget.GlyphKey
+	case view.GlyphUp:
+		return glyphUp
 	}
 	return widget.GlyphShield
 }

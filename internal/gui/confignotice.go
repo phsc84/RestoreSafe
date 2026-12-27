@@ -29,8 +29,9 @@ const (
 	noticeHintsMin = 120
 )
 
-// glyphs of the choices.
+// glyphs of the choices, and of a recommended value that was raised.
 var (
+	glyphUp    = widget.Glyph{Code: 0xE74A, Fallback: "↑"}
 	glyphEdit  = widget.Glyph{Code: 0xE70F, Fallback: "✎"}
 	glyphLater = widget.Glyph{Code: 0xE823, Fallback: "◷"}
 )
