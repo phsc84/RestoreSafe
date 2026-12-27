@@ -125,6 +125,28 @@ func TestEveryKeyIsKnown(t *testing.T) {
 	}
 }
 
+func TestDefaultOf(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]string{"reminder_days": "7", "argon2.time": "2", "argon2": "", "foo": ""} {
+		if got := DefaultOf(key); got != want {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestRaisedDefaults(t *testing.T) {
+	t.Parallel()
+	for memory, want := range map[int][]Raised{
+		511: nil, 513: nil, 4096: nil, // chosen, or the default
+		512: {{Key: "argon2.memory_mb", Used: 512, Now: 4096}},
+	} {
+		c := &Config{Argon2: Argon2{MemoryMB: memory}}
+		if got := c.RaisedDefaults(); !slices.Equal(got, want) {
+			t.Errorf("%d: %+v, want %+v", memory, got, want)
+		}
+	}
+}
+
 func TestMissingKeys(t *testing.T) {
 	t.Parallel()
 
@@ -176,7 +198,8 @@ func TestUpdateAddsMissing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			backup, err := Update(path, now)
+			done, err := Update(path, now)
+			backup := done.Copy
 			if err != nil {
 				t.Fatalf("Update: %v", err)
 			}
@@ -207,8 +230,11 @@ func TestUpdateAddsMissing(t *testing.T) {
 			if !strings.Contains(text, "# Settings added by RestoreSafe on 2026-10-04") || !strings.Contains(text, "# Default: 7  |  Minimum: 0  |  Maximum: 365") {
 				t.Fatalf("explanations missing:\n%s", text)
 			}
-			if again, err := Update(path, now); again != "" || err != nil {
-				t.Fatalf("second run: %q, %v", again, err)
+			if !slices.Equal(done.Missing, before.MissingKeys) || !slices.Equal(done.Retired, before.RetiredKeys) {
+				t.Fatalf("reported %+v; before: missing %v, retired %v", done, before.MissingKeys, before.RetiredKeys)
+			}
+			if again, err := Update(path, now); again.Copy != "" || len(again.Missing)+len(again.Retired) > 0 || err != nil {
+				t.Fatalf("second run: %+v, %v", again, err)
 			}
 		})
 	}

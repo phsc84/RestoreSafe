@@ -503,23 +503,6 @@ const (
 	restoringDiff        = "differential %d, with its full backup of %s"
 )
 
-// The dialog about settings missing from the configuration file or no
-// longer used (GUI spec ST-10).
-const (
-	updateInstruction     = "Update %s?"
-	retiredHeading        = "No longer used (ignored):"
-	missingHeading        = "Missing (defaults apply):"
-	bullet                = "• "
-	updateDoes            = "Update fixes the file and keeps a copy of the old one. Not now asks again at the next start."
-	buttonUpdateConfig    = "&Update %s"
-	buttonNotNow          = "&Not now"
-	updatedInstruction    = "%s is up to date"
-	updatedCopy           = "The previous file is saved as %s."
-	notUpdatedInstruction = "%s wasn't changed"
-	notUpdatedLine        = "RestoreSafe uses the settings as they are."
-	buttonOK              = "OK"
-)
-
 // The window that edits the configuration file (GUI spec 10.3).
 const (
 	editorTitle            = "Edit %s"

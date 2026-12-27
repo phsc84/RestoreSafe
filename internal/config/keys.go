@@ -44,6 +44,36 @@ var settings = []setting{
 // requiredKeys have no default; validate rejects a file without them.
 var requiredKeys = []string{"source_directories", "backup_directory"}
 
+// DefaultOf returns the default of a setting as YAML, "" for a block or an
+// unknown key.
+func DefaultOf(key string) string {
+	for _, s := range settings {
+		if s.key == key {
+			return s.value
+		}
+	}
+	return ""
+}
+
+// Raised is a setting whose recommended value a later version raised, while
+// the file still has the one config-SAMPLE.yaml had before: probably copied
+// from there, not chosen.
+type Raised struct {
+	Key       string
+	Used, Now int
+}
+
+// RaisedDefaults returns the settings of c that still have the former value
+// of config-SAMPLE.yaml (KDF spec 5.1).
+func (c *Config) RaisedDefaults() []Raised {
+	const formerMemoryMB = 512 // the sample of 2.0 and 2.1
+	now := int(cryptox.DefaultArgon2Params.MemoryKB / 1024)
+	if c.Argon2.MemoryMB != formerMemoryMB {
+		return nil
+	}
+	return []Raised{{Key: "argon2.memory_mb", Used: formerMemoryMB, Now: now}}
+}
+
 // blockKeys returns the keys of a block ("differential") in settings, without
 // the block's name.
 func blockKeys(block string) []string {
@@ -113,12 +143,12 @@ func missingKeys(root *yaml.Node) []string {
 	return out
 }
 
-// retiredKeys are settings that earlier versions had. A file that still has
+// RetiredKeys are settings that earlier versions had. A file that still has
 // one loads; the setting is ignored and listed in RetiredKeys (GUI spec
 // 11.6). A key belongs here only when ignoring its value is harmless: a
 // setting that is renamed, or whose meaning moves to another, needs its
 // value carried over instead.
-var retiredKeys = []string{"io_diagnostics", "yubikey_spare"}
+var RetiredKeys = []string{"io_diagnostics", "yubikey_spare"}
 
 // Retired is a setting of an earlier version that a file still has: its
 // path and the line it is on.
@@ -150,7 +180,7 @@ func unknownKeys(root *yaml.Node) (retired []Retired, unknownErr error) {
 	check := func(k *yaml.Node, key string) {
 		switch {
 		case known[key]:
-		case slices.Contains(retiredKeys, key):
+		case slices.Contains(RetiredKeys, key):
 			retired = append(retired, Retired{Key: key, Line: k.Line})
 		default:
 			unknown = append(unknown, fmt.Sprintf("'%s' (line %d)", key, k.Line))
