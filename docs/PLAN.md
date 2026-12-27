@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests open (A.4) |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4); open: README screenshots, release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
@@ -40,12 +40,13 @@
 | SF-90 | "Recommended value raised" has an icon of its own, an amber arrow in a ring: it needs a decision, unlike a missing setting (GUI spec ST-10) | Developer | done 2026-12-27 |
 | SF-91 | The size of a differential in the plan also counts files of which only the change time is new. On some network drives a copy keeps the old creation time, and the plan showed "0 B" for it; the backup itself stored it (core spec 6.2) | Developer | done 2026-12-27 |
 | SF-92 | The progress of a differential counts the files in folders that were moved or renamed since the full backup from the start; the plan can't know them before the keys are unlocked (GUI spec BR-3) | Developer | done 2026-12-27 |
-| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | open |
+| SF-93 | The plan and the log say that files are "backed up again" instead of "stored again" (owner, 2026-12-27) | Developer | done 2026-12-27 |
+| A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85, see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-93, RF-215.
+Next free IDs: SF-94, RF-215.
 
 # Part A: Fixes and gaps
 
@@ -111,6 +112,8 @@ Next free IDs: SF-93, RF-215.
 - **SF-32:** the Windows user name and the computer name count as common words, so the same password can be accepted on one PC and refused on another. This concerns new keys only.
 
 ## A.4 Owner tests
+
+All passed, 2026-12-27.
 
 Once, over everything, on Windows 11:
 

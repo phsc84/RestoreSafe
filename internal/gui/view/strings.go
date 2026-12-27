@@ -154,7 +154,7 @@ const (
 	planLeftOut            = "%s links aren't backed up"
 	planBadNameOne         = "%s file or folder isn't backed up: Windows can't restore its name. Rename it to back it up"
 	planBadNames           = "%s files or folders aren't backed up: Windows can't restore their names. Rename them to back them up"
-	planEstimateNote       = "Differential sizes are estimates; files in moved or renamed folders are stored again."
+	planEstimateNote       = "Differential sizes are estimates; files in moved or renamed folders are backed up again."
 	planSpace              = "Space"
 	planUnlock             = "Unlock"
 	planAfterwards         = "Afterwards"
