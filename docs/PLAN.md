@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4); open: README screenshots, release |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: the release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
