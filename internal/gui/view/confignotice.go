@@ -13,21 +13,24 @@ import (
 // start and after each reading of the file, and the explanations beside the
 // text in the configuration editor.
 type ConfigNotice struct {
-	// Hints explain each setting; Content is the same as one text, with what
-	// the buttons do.
-	Hints                []HintSection
-	Instruction, Content string
-	// Warning is set when the file has a setting that is no longer used:
-	// that can need an action.
-	Warning bool
-	// Update brings the file up to date; Edit opens it in the editor and
-	// changes nothing; Later keeps it as it is until the next start.
-	Update, Edit, Later string
+	Title string
+	// Hints explain each setting that is out of date.
+	Hints []HintSection
+	// Question stands over Choices: Update brings the file up to date; Edit
+	// opens it in the editor and changes nothing; Not now keeps it as it is
+	// until the next start.
+	Question string
+	Choices  [3]Choice
 }
 
-// HintSection are the settings of one kind, under a heading.
+// Choice is an answer, with what it does.
+type Choice struct{ Name, Text string }
+
+// HintSection are the settings of one kind, under a heading with an icon.
 type HintSection struct {
 	Heading string
+	Tone    Tone
+	Glyph   Glyph
 	Hints   []Hint
 }
 
@@ -40,24 +43,12 @@ func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 	if len(cfg.MissingKeys) == 0 && len(cfg.RetiredKeys) == 0 {
 		return nil
 	}
-	n := &ConfigNotice{
-		Instruction: fmt.Sprintf(updateInstruction, filepath.Base(configPath)),
-		Hints:       configHints(cfg),
-		Warning:     len(cfg.RetiredKeys) > 0,
-		Update:      buttonUpdate,
-		Edit:        buttonEdit,
-		Later:       buttonNotNow,
+	return &ConfigNotice{
+		Title:    fmt.Sprintf(noticeTitle, filepath.Base(configPath)),
+		Hints:    configHints(cfg),
+		Question: noticeQuestion,
+		Choices:  [3]Choice{{choiceUpdate, choiceUpdateDoes}, {choiceEdit, choiceEditDoes}, {choiceLater, choiceLaterDoes}},
 	}
-	var paras []string
-	for _, s := range n.Hints {
-		lines := []string{s.Heading}
-		for _, h := range s.Hints {
-			lines = append(lines, bullet+h.Setting+": "+h.Text)
-		}
-		paras = append(paras, strings.Join(lines, "\n"))
-	}
-	n.Content = strings.Join(append(paras, updateDoes), "\n\n")
-	return n
 }
 
 // configHints explains the retired settings of the file, the missing ones,
@@ -82,7 +73,11 @@ func configHints(cfg *config.Config) []HintSection {
 		raised = append(raised, Hint{Setting: r.Key, Text: fmt.Sprintf(raisedLine, r.Now, r.Used) + " " + raisedTexts[r.Key]})
 	}
 	var out []HintSection
-	for _, s := range []HintSection{{retiredHeading, retired}, {missingHeading, missing}, {raisedHeading, raised}} {
+	for _, s := range []HintSection{
+		{retiredHeading, ToneWarning, GlyphWarning, retired},
+		{missingHeading, ToneInfo, GlyphInfo, missing},
+		{raisedHeading, ToneInfo, GlyphInfo, raised},
+	} {
 		if len(s.Hints) > 0 {
 			out = append(out, s)
 		}

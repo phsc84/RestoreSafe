@@ -2,7 +2,7 @@
 
 PowerShell tools that drive the RestoreSafe window like a user: they click buttons, fill dialogs, read control texts, and take screenshots (section 5 of [docs/SPEC-test.md](../../docs/SPEC-test.md)). They support the manual checklist in [docs/GUIDE-test.md](../../docs/GUIDE-test.md); they are not part of `go test`.
 
-Controls are found by their control ID, which is also their UI Automation `AutomationId` (table `$Ids` in `GuiDriver.ps1`; a Go test in `internal/gui` keeps it equal to the code). Windows are found by class: `RestoreSafeMainWindow`, `RestoreSafePlan`, `RestoreSafeVerify`, `RestoreSafeRestore`, `RestoreSafeInputDialog`, `RestoreSafeDetails`, `RestoreSafeConfigEditor`, and `#32770` for task dialogs.
+Controls are found by their control ID, which is also their UI Automation `AutomationId` (table `$Ids` in `GuiDriver.ps1`; a Go test in `internal/gui` keeps it equal to the code). Windows are found by class: `RestoreSafeMainWindow`, `RestoreSafePlan`, `RestoreSafeVerify`, `RestoreSafeRestore`, `RestoreSafeInputDialog`, `RestoreSafeDetails`, `RestoreSafeConfigEditor`, `RestoreSafeConfigNotice`, and `#32770` for task dialogs.
 
 | Script | Use |
 |---|---|
