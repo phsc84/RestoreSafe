@@ -155,7 +155,7 @@ The hero renders one state. Priority: Running, then Error, then Warning, then Pr
 |---|---|
 | **Running** | A backup, restore or verify is active (including its plan and credential dialogs). |
 | **Error** (red) | The backup directory can't be reached, read or written. A source folder is missing or can't be read. A differential's full backup is missing or incomplete. A backup set can't be used (missing parts, renamed files, unreadable, damaged). The last backup in this session failed. The last verification in this session found damage. |
-| **Warning** (amber) | The newest backup, or the newest one of a folder, is older than the reminder limit (decision 2). The newest backup of a folder has skipped files, so retention is holding older backups back. An incomplete set is newer than the newest complete set of its folder. Free space is below the size of a new full backup of all folders. An argon2 setting should not or can not be used for new keys (11.8). |
+| **Warning** (amber) | The newest backup, or the newest one of a folder, is older than the reminder limit (decision 2). The newest backup of a folder has skipped files, so retention is holding older backups back. A folder has an incomplete set, newer or older than its newest complete one. Free space is below the size of a new full backup of all folders. An argon2 setting should not or can not be used for new keys (11.8). |
 | **Protected** (green) | None of the above, and every configured folder has a complete backup. |
 | **Empty** (neutral) | No complete backup set exists in the backup directory. |
 
@@ -163,7 +163,7 @@ The hero renders one state. Priority: Running, then Error, then Warning, then Pr
 
 If several Error or Warning triggers apply, the hero shows the most urgent one (order as listed) with its fix action. The sub line ends with "and N more problems"; the next one takes the hero once the first is fixed. Problems of existing backups are listed on Restore backup (BK-6), the state of each folder and of the backup directory on Settings (ST-3, ST-4).
 
-The hero on Create backup leaves out the problems of existing backups: a missing or incomplete full backup, an incomplete set, and an incomplete set newer than the newest complete one. They don't keep a backup from running, and the Restore backup page lists them (BK-6). Without other problems, the hero is neutral: "Ready to back up" with the facts of Protected and **Back up now…**. It isn't Protected, since a backup can't be restored.
+The hero on Create backup leaves out the problems of existing backups: a missing or incomplete full backup, a set that can't be used, and an incomplete set, newer or older than the newest complete one. They don't keep a backup from running, and the Restore backup page lists them (BK-6). Without other problems, the hero is neutral: "Ready to back up" with the facts of Protected and **Back up now…**. It isn't Protected, since a backup can't be restored.
 
 ### 3.6 Writing
 
@@ -877,6 +877,7 @@ Every health check finding and every preflight issue gets a stable code. The UI 
 | `OVERDUE` | Warning | Your last backup is N days old; when others are newer: The last backup of <folder> is N days old | The oldest of several folders. Action: Back up now. (Decision 2.) |
 | `SKIPPED_FILES` | Warning | N files in <folder> weren't backed up | Older backups are kept until a backup without skipped files succeeds. Action: Back up now. |
 | `INCOMPLETE_NEWEST` | Warning | An unfinished backup of <folder> is newer than its last complete one | Probably a crash. Look at the log of that run. Action: Show backups. |
+| `INCOMPLETE_OLDER` | Warning | Some files of an older backup of <folder> are missing | If you are moving it back, wait until all its files are there. Otherwise select it and click Delete…: the cleanup doesn't delete an unfinished backup (core spec 9). Not shown for a full backup that a `BASE_MISSING` line names. Action: Show backups. |
 | `SET_FUTURE_DATE` | Warning | A backup of <folder> is dated in the future | Names the set and its date. Check the clock of the PC that made it; the set isn't used for new keys or differentials, and retention keeps it (core spec 6.1.1). Action: Show backups. |
 | `SPACE_LOW` | Warning | The backup directory is running out of space | A full backup of all folders needs about N GB. |
 | `ARGON2_BELOW_RECOMMENDED` | Warning | A key setting in config.yaml should be changed | Outside the enrollment limits (SPEC-kdf 4.2, 5.1), below or above. Names the key, its value and the limit, e.g. "argon2.memory_mb is 2048; new keys should use at least 4096. It matters only when new keys are created." New keys are still created with it; the plan of a backup that creates new keys repeats the warning. While it is shown, the Keys card and the plan don't point out weak current keys: new ones would be just as weak. Actions: Back up now, Edit config. |

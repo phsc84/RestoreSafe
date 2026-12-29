@@ -68,6 +68,8 @@ const (
 	heroSkippedLine        = "They couldn't be read. Older backups of %s are kept until a backup without skipped files succeeds."
 	heroIncomplete         = "An unfinished backup of %s is newer than its last complete one"
 	heroIncompleteLine     = "Probably a crash. The log of that run tells what happened."
+	heroIncompleteOlder    = "Some files of an older backup of %s are missing"
+	heroIncompleteOldLine  = "If you are moving it back, wait until all its files are there. Otherwise select it and click Delete…: the cleanup doesn't delete an unfinished backup."
 	heroSpaceLow           = "The backup directory is running out of space"
 	heroSpaceLowLine       = "A full backup of all folders needs about %s; %s are free."
 	heroArgon2             = "A key setting in config.yaml should be changed"
