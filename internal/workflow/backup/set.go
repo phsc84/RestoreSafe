@@ -156,6 +156,28 @@ type setStats struct {
 	Nonce string
 }
 
+// warnings counts the kinds of warnings the set has. Only files that couldn't
+// be read hold back retention: what is left out by its name or because it
+// holds no data is left out by the next backup too.
+func (s setStats) warnings() int {
+	n := 0
+	for _, count := range []int{s.Skipped + s.Stale, s.BadNames, s.Other} {
+		if count > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// fact is the fact of the set entry for the run's log.
+func (s setStats) fact(entry naming.BackupEntry) logging.Fact {
+	result := logging.ResultOK
+	if s.warnings() > 0 {
+		result = logging.ResultWarnings
+	}
+	return logging.Fact{Kind: logging.FactSet, Result: result, Set: entry.String(), Nonce: s.Nonce, Skipped: s.Skipped, Stale: s.Stale, LeftOut: s.LeftOut, Other: s.Other, BadNames: s.BadNames, Bytes: s.Bytes}
+}
+
 // partsSize returns the total size of the part files; a part that cannot be
 // read counts as 0, as the size only feeds the run's facts.
 func partsSize(paths []string) int64 {

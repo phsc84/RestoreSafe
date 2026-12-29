@@ -302,23 +302,11 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}
 		step.set(index-1, stats.Read)
-		setResult := logging.ResultOK
+		warningCount += stats.warnings()
 		if stats.Skipped+stats.Stale > 0 {
-			warningCount++
 			retentionHold[directoryName] = true
-			setResult = logging.ResultWarnings
 		}
-		// Left out by name, not unreadable: the next backup leaves them out
-		// again, so retention isn't held for them.
-		if stats.BadNames > 0 {
-			warningCount++
-			setResult = logging.ResultWarnings
-		}
-		if stats.Other > 0 {
-			warningCount++
-			setResult = logging.ResultWarnings
-		}
-		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Nonce: stats.Nonce, Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, Other: stats.Other, BadNames: stats.BadNames, Bytes: stats.Bytes})
+		o.log.Fact(stats.fact(entry))
 		written = append(written, entry)
 	}
 
