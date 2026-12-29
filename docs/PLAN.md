@@ -41,12 +41,14 @@
 | SF-91 | The size of a differential in the plan also counts files of which only the change time is new. On some network drives a copy keeps the old creation time, and the plan showed "0 B" for it; the backup itself stored it (core spec 6.2) | Developer | done 2026-12-27 |
 | SF-92 | The progress of a differential counts the files in folders that were moved or renamed since the full backup from the start; the plan can't know them before the keys are unlocked (GUI spec BR-3) | Developer | done 2026-12-27 |
 | SF-93 | The plan and the log say that files are "backed up again" instead of "stored again" (owner, 2026-12-27) | Developer | done 2026-12-27 |
+| SF-98 | High, data loss, rare: a cleanup deleted the files of an older backup that was being moved back into the backup directory, after a move the only copy (owner, 2026-12-29). Retention deletes no incomplete set by itself any more, and nothing of a chain that got files during the run; the health check names older incomplete sets (`INCOMPLETE_OLDER`; core spec 9, GUI spec 11.8). In return, what a crash leaves of a deletion (SF-37) is deleted by hand | Developer | done 2026-12-29 |
+| SF-99 | Socket files, and the pipes and devices of WSL, are left out with a warning instead of ending the backup (owner, 2026-12-29); app aliases of Windows, which can't be opened either, are left out like links (core spec 6.4.1) | Developer | done 2026-12-29 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-98, RF-215.
+Next free IDs: SF-100, RF-215.
 
 # Part A: Fixes and gaps
 
@@ -108,7 +110,7 @@ Next free IDs: SF-98, RF-215.
 
 - **SF-23, SF-24:** the files left out count as names Windows can't restore, so the run ends with warnings, as for `name.` or `CON`. The preflight counts the names of SF-23, not those of SF-24.
 - **SF-25:** affected folders change their backup name, so each gets a full backup next. Backups made under the old name stay, and retention no longer touches them.
-- **SF-29:** such a full backup stays until it is complete again or its chain is deleted by hand. An incomplete full backup without complete differentials is still deleted.
+- **SF-29:** such a full backup stays until it is complete again or its chain is deleted by hand. Since SF-98, this goes for every incomplete backup.
 - **SF-32:** the Windows user name and the computer name count as common words, so the same password can be accepted on one PC and refused on another. This concerns new keys only.
 
 ## A.4 Owner tests
