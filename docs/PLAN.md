@@ -42,6 +42,7 @@
 | SF-92 | The progress of a differential counts the files in folders that were moved or renamed since the full backup from the start; the plan can't know them before the keys are unlocked (GUI spec BR-3) | Developer | done 2026-12-27 |
 | SF-93 | The plan and the log say that files are "backed up again" instead of "stored again" (owner, 2026-12-27) | Developer | done 2026-12-27 |
 | SF-98 | High, data loss, rare: a cleanup deleted the files of an older backup that was being moved back into the backup directory, after a move the only copy (owner, 2026-12-29). Retention deletes no incomplete set by itself any more, and nothing of a chain that got files during the run; the health check names older incomplete sets (`INCOMPLETE_OLDER`; core spec 9, GUI spec 11.8). In return, what a crash leaves of a deletion (SF-37) is deleted by hand | Developer | done 2026-12-29 |
+| SF-99 | Socket files, and the pipes and devices of WSL, are left out with a warning instead of ending the backup (owner, 2026-12-29); app aliases of Windows, which can't be opened either, are left out like links (core spec 6.4.1) | Developer | done 2026-12-29 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 

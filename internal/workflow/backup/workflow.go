@@ -314,7 +314,11 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			warningCount++
 			setResult = logging.ResultWarnings
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Nonce: stats.Nonce, Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, BadNames: stats.BadNames, Bytes: stats.Bytes})
+		if stats.Other > 0 {
+			warningCount++
+			setResult = logging.ResultWarnings
+		}
+		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Nonce: stats.Nonce, Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, Other: stats.Other, BadNames: stats.BadNames, Bytes: stats.Bytes})
 		written = append(written, entry)
 	}
 
