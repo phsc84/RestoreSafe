@@ -44,9 +44,9 @@
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Planned for 2.5.0, after this release: SF-80 to SF-85, see [Next release: 2.5.0](#next-release-250).
+Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-94, RF-215.
+Next free IDs: SF-98, RF-215.
 
 # Part A: Fixes and gaps
 
@@ -434,7 +434,9 @@ Acceptance: as RF-205.
 
 # Next release: 2.5.0
 
-Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3).
+Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3). It has two parts, which don't depend on each other.
+
+## `config.yaml` updates itself
 
 **Goal:** every `config.yaml` is up to date with the version that uses it, comments included, without the user doing anything and without RestoreSafe behaving differently.
 
@@ -450,6 +452,23 @@ Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3).
 | SF-85 | **A file with a mistake at start.** RestoreSafe shows the message and ends, so the editor can't be reached when it is needed most. The message gets **Edit config.yaml**, which opens the editor at the line; once the file loads, RestoreSafe starts | Tests with an unknown setting, broken YAML and an invalid value |
 
 SF-80 comes first; SF-81 needs it and SF-83. SF-82, SF-84 and SF-85 are independent of each other.
+
+## Open a backup as a drive
+
+**Goal:** a user opens a backup as a read-only drive in Windows Explorer and looks at or copies out single files, without restoring the backup. This covers what core spec 13.5 describes.
+
+**Decided by the owner, 2026-12-29:** [MountSafe](https://github.com/phsc84/MountSafe), so far a program of its own, becomes part of RestoreSafe with 2.5.0. It isn't a 3.0: nothing becomes incompatible, and the backup format stays as it is. Without the driver WinFsp, RestoreSafe only explains that it is needed and where to get it. Until then RestoreSafe doesn't depend on MountSafe in any way. MountSafe 1.0 is released before, so that its code is tried in daily use; what that shows is fixed before SF-94.
+
+**Proposed, to be confirmed when the work starts:** a button on Restore backup instead of a page of its own, because the backup is chosen there already; and a second process for the drive, so that a crash in the connection to the driver can't end a running backup.
+
+| ID | What | Acceptance |
+|---|---|---|
+| SF-94 | **Take over the code of MountSafe:** reading single blocks, the view of a backup, opening it, and the connection to WinFsp, with their tests. They use RestoreSafe's own packages; MountSafe's copy of those isn't taken over. The code stays read-only | MountSafe's tests pass here, among them the comparison with a restore; a test shows that the code of the drive reaches nothing that writes; CI installs WinFsp in a pinned version; the new packages count as critical and reach level 3 |
+| SF-95 | **"Open as drive…" on Restore backup,** beside Restore… and Verify…. It starts `RestoreSafe.exe` a second time, with a small window that unlocks the backup as a restore does, shows the progress, names the drive, and closes it. Folders can be left out. No password or key is handed from one process to the other. The drive stays when the main window is closed | Core spec 1.2 and 13.5 and GUI spec 7, "Not offered" and decision 6 updated first; tests that a backup, a restore and a verification run while a drive is open, and that ending the second process by force removes the drive and leaves a running backup alone |
+| SF-96 | **WinFsp is missing or too old:** the button still works, but the window says what WinFsp is for and has a button for its download page, before a password is asked for. RestoreSafe installs and downloads nothing. It looks again when the user comes back. Nothing else in RestoreSafe needs WinFsp. About, README and the licences name it, as its licence asks | Tests without WinFsp, with one that is too old, and with one installed while the window is open; all other tests pass on a PC without WinFsp |
+| SF-97 | **Say why a backup can't be deleted:** when cleanup or **Delete…** meets a backup that is open as a drive, the message says so and what to do, instead of a general error. The backup stays whole, and the next cleanup catches up | Tests of both, also with the drive opened on another PC, where RestoreSafe can only say that the files are in use |
+
+SF-94 comes first, then SF-95 with SF-96; SF-97 is last. The owner tests get the ones of MountSafe: Explorer, Office, a large copy, the NAS and its loss, sleep, YubiKey.
 
 # Done when
 
