@@ -69,7 +69,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 0.7.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 1.0.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 
