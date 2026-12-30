@@ -224,13 +224,13 @@ type groupAt struct {
 
 // groupsOf builds one group per run, newest first: the runs that wrote
 // sets, the runs whose log tells they failed or were cancelled without a
-// set, and the incomplete sets by day.
+// set, and the incomplete sets.
 func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []RunGroup {
 	all := writtenRuns(s, r, folder, now)
 	if folder == AllFolders {
 		all = append(all, loggedRuns(s, now)...)
 	}
-	all = append(all, incompleteDays(s, r, folder, now)...)
+	all = append(all, incompleteSets(s, r, folder, now)...)
 
 	slices.SortStableFunc(all, func(a, b groupAt) int { return b.at.Compare(a.at) })
 	groups := make([]RunGroup, len(all))
@@ -324,24 +324,17 @@ func loggedRuns(s *health.Snapshot, now time.Time) []groupAt {
 	return out
 }
 
-// incompleteDays are the incomplete sets of folder, by day.
-func incompleteDays(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
-	byDay := map[string]*RunGroup{}
+// incompleteSets are the incomplete sets of folder. Each is a group of its
+// own, as it is selected and deleted alone (BK-4, SF-102).
+func incompleteSets(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
+	var out []groupAt
 	for _, info := range s.Sets {
-		if info.Complete() || (folder != AllFolders && info.Entry.DirectoryName != folder) {
+		e := info.Entry
+		if info.Complete() || (folder != AllFolders && e.DirectoryName != folder) {
 			continue
 		}
-		g := byDay[info.Entry.Date]
-		if g == nil {
-			g = &RunGroup{Header: fmt.Sprintf(runIncomplete, info.Entry.Date)}
-			byDay[info.Entry.Date] = g
-		}
-		g.Rows = append(g.Rows, rowOf(s, info, r, now))
-	}
-	var out []groupAt
-	for day, g := range byDay {
-		at, _ := time.ParseInLocation("2006-01-02", day, time.Local)
-		out = append(out, groupAt{at, *g})
+		at, _ := time.ParseInLocation("2006-01-02", e.Date, time.Local)
+		out = append(out, groupAt{at, RunGroup{Header: fmt.Sprintf(runIncomplete, e.DirectoryName, e.Date), Rows: []BackupRow{rowOf(s, info, r, now)}}})
 	}
 	return out
 }

@@ -1,9 +1,9 @@
 package gui
 
 import (
-	"slices"
 	"strings"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/view"
 
 	"github.com/phsc84/safekit/widget"
@@ -32,16 +32,13 @@ func (b *restorePage) fillList() {
 	win32.SendMessage(lv, win32.WM_SETREDRAW, 0, 0)
 	win32.ListClear(lv)
 	b.rows, b.lastGroups, b.shownCollapsed = nil, nil, nil
-	selected := -1
+	selected := false
 	for gi, g := range b.view.Groups {
-		if i := b.insertGroup(gi, g); i >= 0 {
-			selected = i
-		}
+		b.insertGroup(gi, g)
+		selected = selected || b.groupSelected(gi)
 	}
 	win32.SendMessage(lv, win32.WM_SETREDRAW, 1, 0)
-	if selected >= 0 {
-		win32.ListSelect(lv, selected)
-	} else if b.selSet != "" {
+	if !selected {
 		b.selSet = ""
 	}
 	win32.Invalidate(lv)
@@ -77,10 +74,9 @@ func (b *restorePage) keepCollapsed() {
 	}
 }
 
-// insertGroup adds the run g with its rows as group gi and returns the item
-// of the selected set, -1 when it isn't in this run.
-func (b *restorePage) insertGroup(gi int, g view.RunGroup) int {
-	lv, selected := b.list, -1
+// insertGroup adds the run g with its rows as group gi.
+func (b *restorePage) insertGroup(gi int, g view.RunGroup) {
+	lv := b.list
 	collapsed, known := b.collapsed[g.RunID]
 	if !known || g.RunID == "" {
 		collapsed = !g.Expanded
@@ -102,11 +98,7 @@ func (b *restorePage) insertGroup(gi int, g view.RunGroup) int {
 		for col, text := range []string{r.Badge.Text, r.BasedOn, r.Size, r.Chain, r.Status.Text} {
 			win32.ListSetText(lv, i, col+1, text)
 		}
-		if r.Set == b.selSet && b.selSet != "" {
-			selected = i
-		}
 	}
-	return selected
 }
 
 // itemOf returns the list index of the item with param index i+1.
@@ -132,59 +124,44 @@ func (b *restorePage) rowAt(item int) (rowRef, bool) {
 	return b.rows[p-1], true
 }
 
-// runSelected reports whether the header of group gi shows the selection: of
-// the selected run, or of a collapsed group of incomplete sets, whose
-// selected row doesn't show.
-func (b *restorePage) runSelected(gi int) bool {
+// groupSelected reports whether group gi is the selection: its header is
+// painted selected.
+func (b *restorePage) groupSelected(gi int) bool {
 	if gi < 0 || gi >= len(b.view.Groups) {
 		return false
 	}
-	g := b.view.Groups[gi]
-	if g.RunID == "" {
-		return b.setSelectedIn(g) && win32.ListGroupCollapsed(b.list, int32(gi))
+	runID, set := selectionIn(b.view.Groups[gi])
+	return (runID != "" || set != "") && b.selRun == runID && b.selSet == set
+}
+
+// selectionIn is what selecting the group g selects: its run or, as an
+// incomplete set belongs to no run, that set.
+func selectionIn(g view.RunGroup) (runID naming.BackupID, set string) {
+	if g.RunID == "" && len(g.Rows) > 0 {
+		return "", g.Rows[0].Set
 	}
-	return b.selSet == "" && g.RunID == b.selRun
+	return g.RunID, ""
 }
 
-// setSelectedIn reports whether the selection is a set of g.
-func (b *restorePage) setSelectedIn(g view.RunGroup) bool {
-	return b.selSet != "" && slices.ContainsFunc(g.Rows, func(r view.BackupRow) bool { return r.Set == b.selSet })
-}
-
-// selectItem makes the run of list item i the selection: a run is restored
-// and verified whole, so its sets aren't selected one by one. Incomplete
-// sets have no run; such a set is selected itself.
+// selectItem makes the group of list item i the selection: a run is restored
+// and verified whole, so its sets aren't selected one by one.
 func (b *restorePage) selectItem(item int) {
 	ref, ok := b.rowAt(item)
 	if !ok {
 		return
 	}
-	g := b.view.Groups[ref.group]
-	b.selRun, b.selSet = g.RunID, ""
-	if g.RunID != "" {
-		// The item keeps the focus, so the arrow keys move on from it.
-		win32.ListDeselect(b.list, item)
-	} else if ref.row >= 0 {
-		b.selSet = g.Rows[ref.row].Set
-	}
+	b.selRun, b.selSet = selectionIn(b.view.Groups[ref.group])
+	// The item keeps the focus, so the arrow keys move on from it.
+	win32.ListDeselect(b.list, item)
 	b.updateBar()
 }
 
-// selectRun makes the run of group gi the selection. A group of incomplete
-// sets is no run: its first set is selected, unless one of them is already
-// (GUI spec BK-4, SF-100).
-func (b *restorePage) selectRun(gi int) {
+// selectGroup makes group gi the selection.
+func (b *restorePage) selectGroup(gi int) {
 	if gi < 0 || gi >= len(b.view.Groups) {
 		return
 	}
-	g := b.view.Groups[gi]
-	if g.RunID == "" {
-		if !b.setSelectedIn(g) {
-			win32.ListSelect(b.list, b.itemOf(slices.Index(b.rows, rowRef{gi, 0}))) // selectItem follows
-		}
-		return
-	}
-	b.selRun, b.selSet = g.RunID, ""
+	b.selRun, b.selSet = selectionIn(b.view.Groups[gi])
 	win32.ListSelect(b.list, -1)
 	b.updateBar()
 }
@@ -246,7 +223,7 @@ func (b *restorePage) listMessage(_ win32.HWND, msg uint32, _, lparam uintptr, d
 	g := b.headerAt(int32(int16(win32.LoWord(lparam))), int32(int16(win32.HiWord(lparam))))
 	r := def()
 	if g >= 0 {
-		b.selectRun(g)
+		b.selectGroup(g)
 		win32.ListFocusGroup(b.list, int32(g))
 	}
 	return r
@@ -269,8 +246,8 @@ func (b *restorePage) focusChanged() {
 	if g < 0 || g >= len(b.view.Groups) {
 		return
 	}
-	if b.selSet != "" || b.selRun == "" || b.selRun != b.view.Groups[g].RunID {
-		b.selectRun(g)
+	if !b.groupSelected(g) {
+		b.selectGroup(g)
 	}
 }
 
@@ -326,7 +303,7 @@ func (b *restorePage) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 			// A group (ItemSpec is its ID; Rc holds its rows too): the
 			// selected run's header is filled like a selected row, and the
 			// list draws its text on top.
-			if id := int32(cd.ItemSpec); b.runSelected(int(id)) {
+			if id := int32(cd.ItemSpec); b.groupSelected(int(id)) {
 				widget.FillRect(cd.HDC, win32.ListGroupHeaderRect(b.list, id), pal.Selection)
 			}
 			return win32.CDRF_DODEFAULT
