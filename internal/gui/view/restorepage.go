@@ -83,6 +83,9 @@ type RunGroup struct {
 	Placeholder string
 	// Deleted is set for a run whose sets were deleted by hand (BK-10).
 	Deleted bool
+	// LogOnly names what Delete… deletes of a run without sets, whose log is
+	// all that is left: "cancelled backup of today, 09:12"; "" for others.
+	LogOnly string
 }
 
 // RestorePage is everything the Restore backup page shows (GUI spec 7).
@@ -307,11 +310,14 @@ func loggedRuns(s *health.Snapshot, now time.Time) []groupAt {
 		switch {
 		case deleted != nil:
 			g.Placeholder, g.Deleted = runDeletedSets, true
+			g.LogOnly = fmt.Sprintf(logOfDeleted, g.When)
 			g.Header = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now))
 		case b.Result == logging.ResultFailed:
 			g.Header = fmt.Sprintf(runFailed, capitalize(g.When))
+			g.LogOnly = fmt.Sprintf(logOfFailed, g.When)
 		default:
 			g.Header = fmt.Sprintf(runCancelled, capitalize(g.When))
+			g.LogOnly = fmt.Sprintf(logOfCancelled, g.When)
 		}
 		out = append(out, groupAt{at, g})
 	}

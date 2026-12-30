@@ -56,6 +56,8 @@ type opRequest struct {
 	// deleting is the list the Delete window showed, which a deletion
 	// deletes (core spec 9.1).
 	deleting []catalog.SetInfo
+	// deleteLog is, for a deletion without sets, the run whose log it deletes.
+	deleteLog naming.BackupID
 }
 
 // startOperation runs req in a worker goroutine. A backup opens its plan
@@ -113,7 +115,7 @@ func (a *app) startOperation(req opRequest) {
 		case flow.OpVerify:
 			err = verify.Run(ctx, u, cfg, exeDir, verify.Request{Sets: req.sets})
 		case flow.OpDelete:
-			err = deletion.Run(ctx, u, cfg, exeDir, deletion.Request{Sets: req.sets, Confirmed: req.deleting})
+			err = deletion.Run(ctx, u, cfg, exeDir, deletion.Request{Sets: req.sets, Confirmed: req.deleting, Log: req.deleteLog})
 		}
 	}()
 }
@@ -394,13 +396,26 @@ func (a *app) deleteBackup(bar view.ActionBar) {
 	if a.machine.Busy() {
 		return
 	}
+	if bar.DeleteLog != "" {
+		if !a.confirm(a.hwnd, view.DeleteLogConfirm(bar)) || a.machine.Busy() {
+			return
+		}
+		a.startDeletion(opRequest{op: flow.OpDelete, deleteLog: bar.DeleteLog}, bar.What, flow.DeletePlan{LogOnly: true})
+		return
+	}
 	d, ok := view.DeleteDialogOf(a.snapshot, bar, time.Now())
 	if !ok || !a.confirmDelete(d) || a.machine.Busy() {
 		return
 	}
-	a.startOperation(opRequest{op: flow.OpDelete, sets: d.Sets, deleting: d.List})
+	a.startDeletion(opRequest{op: flow.OpDelete, sets: d.Sets, deleting: d.List}, d.What, flow.DeletePlan{Sets: len(d.List), Bytes: d.Bytes, Alone: d.Alone})
+}
+
+// startDeletion starts the deletion req; what and p word its progress and
+// its result.
+func (a *app) startDeletion(req opRequest, what string, p flow.DeletePlan) {
+	a.startOperation(req)
 	if r := a.machine.Current(); r != nil && r.Op == flow.OpDelete {
-		r.What, r.Delete = d.What, &flow.DeletePlan{Sets: len(d.List), Bytes: d.Bytes, Alone: d.Alone}
+		r.What, r.Delete = what, &p
 		a.refreshRun()
 	}
 }
