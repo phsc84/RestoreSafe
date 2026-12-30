@@ -23,6 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The README recommends a second, offline copy of your backups, and an encrypted system drive.
 - The ZIP has a new folder `licenses` with the licence of RestoreSafe and those of the code of others it contains. RestoreSafe doesn't need the folder to run.
 - The icon of RestoreSafe is sharp in the title bar and in lists at a display scaling of 125% and 150%, too.
+- **Delete…** on Restore backup also works for a backup that was cancelled or failed before a folder was backed up, and for one whose backups you deleted: it deletes the log, which is all that is left of it.
 
 ### Fixed
 - Files of an older backup that you were moving or copying back into the backup directory could be deleted by the cleanup when a backup ran before all of them were there. After a move, that was the only copy. The cleanup no longer deletes an unfinished backup, and it leaves a backup alone that was put there while the backup was running. The Restore backup page names an unfinished backup; **Delete…** removes it when you don't need it.
