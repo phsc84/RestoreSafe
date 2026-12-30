@@ -8,6 +8,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 - A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
+- When the copied recovery code can't be taken off the clipboard, RestoreSafe now tells you and says what to do. Before, the code could stay there without a word when another program was using the clipboard at that moment. RestoreSafe also tries for a second before it gives up.
 
 ### Added
 - **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window has line numbers and colors, can search and undo, marks the lines you changed, and asks before it closes with unsaved changes.
@@ -69,7 +70,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 0.7.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 1.0.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 

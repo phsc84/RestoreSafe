@@ -360,6 +360,8 @@ const (
 	recoveryStored       = "I have stored my recovery code"
 	newPasswordNonASCII  = "Your password has a character that not every keyboard has. Make sure you can type it on the PC you'll restore on."
 	recoveryCopied       = "The code is on the clipboard until you click Continue. Paste it into your password manager first."
+	codeLeftTitle        = "Your recovery code is still on the clipboard"
+	codeLeft             = "The code can't be removed, probably because another program is using the clipboard. Copy something else, such as any word, to replace the code. Until then, every program on this computer can read it."
 	attemptsLeft         = "%d attempts left."
 	attemptLeftOne       = "1 attempt left."
 	fieldInvalidText     = "What you entered contains an incomplete character, perhaps from pasting. Type it in again."
