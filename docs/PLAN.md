@@ -43,12 +43,14 @@
 | SF-93 | The plan and the log say that files are "backed up again" instead of "stored again" (owner, 2026-12-27) | Developer | done 2026-12-27 |
 | SF-98 | High, data loss, rare: a cleanup deleted the files of an older backup that was being moved back into the backup directory, after a move the only copy (owner, 2026-12-29). Retention deletes no incomplete set by itself any more, and nothing of a chain that got files during the run; the health check names older incomplete sets (`INCOMPLETE_OLDER`; core spec 9, GUI spec 11.8). In return, what a crash leaves of a deletion (SF-37) is deleted by hand | Developer | done 2026-12-29 |
 | SF-99 | Socket files, and the pipes and devices of WSL, are left out with a warning instead of ending the backup (owner, 2026-12-29); app aliases of Windows, which can't be opened either, are left out like links (core spec 6.4.1) | Developer | done 2026-12-29 |
+| SF-100 | A click on the header "Unfinished backups of …" selects the first of them, or leaves the one selected (GUI spec BK-4; owner test of SF-98, 2026-12-30) | Developer | done 2026-12-30 |
+| SF-101 | **Delete…** for a run without sets (cancelled, failed, or deleted by hand): it deletes the log, after a question without the chain ID, since no backup is lost (core spec 9.1, GUI spec BK-10; owner, 2026-12-30) | Developer | done 2026-12-30 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-100, RF-215.
+Next free IDs: SF-102, RF-215.
 
 # Part A: Fixes and gaps
 

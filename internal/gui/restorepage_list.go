@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/gui/view"
@@ -131,9 +132,23 @@ func (b *restorePage) rowAt(item int) (rowRef, bool) {
 	return b.rows[p-1], true
 }
 
-// runSelected reports whether group gi is the selected run.
+// runSelected reports whether the header of group gi shows the selection: of
+// the selected run, or of a collapsed group of incomplete sets, whose
+// selected row doesn't show.
 func (b *restorePage) runSelected(gi int) bool {
-	return gi >= 0 && gi < len(b.view.Groups) && b.selSet == "" && b.selRun != "" && b.view.Groups[gi].RunID == b.selRun
+	if gi < 0 || gi >= len(b.view.Groups) {
+		return false
+	}
+	g := b.view.Groups[gi]
+	if g.RunID == "" {
+		return b.setSelectedIn(g) && win32.ListGroupCollapsed(b.list, int32(gi))
+	}
+	return b.selSet == "" && g.RunID == b.selRun
+}
+
+// setSelectedIn reports whether the selection is a set of g.
+func (b *restorePage) setSelectedIn(g view.RunGroup) bool {
+	return b.selSet != "" && slices.ContainsFunc(g.Rows, func(r view.BackupRow) bool { return r.Set == b.selSet })
 }
 
 // selectItem makes the run of list item i the selection: a run is restored
@@ -155,12 +170,20 @@ func (b *restorePage) selectItem(item int) {
 	b.updateBar()
 }
 
-// selectRun makes the run of group gi the selection.
+// selectRun makes the run of group gi the selection. A group of incomplete
+// sets is no run: its first set is selected, unless one of them is already
+// (GUI spec BK-4, SF-100).
 func (b *restorePage) selectRun(gi int) {
 	if gi < 0 || gi >= len(b.view.Groups) {
 		return
 	}
 	g := b.view.Groups[gi]
+	if g.RunID == "" {
+		if !b.setSelectedIn(g) {
+			win32.ListSelect(b.list, b.itemOf(slices.Index(b.rows, rowRef{gi, 0}))) // selectItem follows
+		}
+		return
+	}
 	b.selRun, b.selSet = g.RunID, ""
 	win32.ListSelect(b.list, -1)
 	b.updateBar()
@@ -246,7 +269,7 @@ func (b *restorePage) focusChanged() {
 	if g < 0 || g >= len(b.view.Groups) {
 		return
 	}
-	if b.selSet != "" || b.selRun != b.view.Groups[g].RunID {
+	if b.selSet != "" || b.selRun == "" || b.selRun != b.view.Groups[g].RunID {
 		b.selectRun(g)
 	}
 }
