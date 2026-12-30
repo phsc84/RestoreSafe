@@ -34,6 +34,8 @@ func TestClickOnRunHeaderSelectsIt(t *testing.T) {
 		b.view.Groups = append(b.view.Groups, view.RunGroup{RunID: id, Header: "Yesterday, 16:46 - 2 folders", LogPath: "run.log", Expanded: i%2 == 0,
 			Rows: []view.BackupRow{{Set: string(id) + "a", Folder: "Docs"}, {Set: string(id) + "b", Folder: "Music"}}})
 	}
+	// Unfinished backups, which belong to no run (SF-100).
+	b.view.Groups = append(b.view.Groups, view.RunGroup{Header: "Unfinished backups of 2026-12-30", Expanded: true, Rows: []view.BackupRow{{Set: "first", Folder: "Docs"}, {Set: "second", Folder: "Music"}}})
 	b.fillList()
 
 	peek := windows.NewLazySystemDLL("user32.dll").NewProc("PeekMessageW")
@@ -85,6 +87,28 @@ func TestClickOnRunHeaderSelectsIt(t *testing.T) {
 			t.Errorf("a row selected %q, want %q", b.selRun, runs[2])
 		}
 		header(g, 60)
+	}
+	unfinished := func(what, want string) {
+		t.Helper()
+		if b.selRun != "" || b.selSet != want || !b.bar.Delete.Enabled || b.bar.DeleteSet != want {
+			t.Errorf("%s: selected %q %q, bar %+v; want %q", what, b.selRun, b.selSet, b.bar, want)
+		}
+	}
+	clickUnfinished := func(x int32) {
+		r := win32.ListGroupHeaderRect(b.list, 4)
+		click(x, (r.Top+r.Bottom)/2)
+	}
+	clickUnfinished(60)
+	unfinished("the header", "first")
+	clickUnfinished(400)
+	unfinished("the header again", "first")
+	row := win32.ListSubItemRect(b.list, 9, 0)
+	click(60, (row.Top+row.Bottom)/2)
+	unfinished("the second row", "second")
+	clickUnfinished(60)
+	unfinished("the header after its second row", "second")
+	if b.runSelected(4) {
+		t.Error("the header of an expanded group is painted beside its selected row")
 	}
 	header(0, 60)
 	was, toggled := win32.ListGroupCollapsed(b.list, 1), 0
