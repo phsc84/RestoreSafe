@@ -46,12 +46,13 @@
 | SF-100 | A click on the header "Unfinished backups of …" selects the first of them, or leaves the one selected (GUI spec BK-4; owner test of SF-98, 2026-12-30) | Developer | done 2026-12-30 |
 | SF-101 | **Delete…** for a run without sets (cancelled, failed, or deleted by hand): it deletes the log, after a question without the chain ID, since no backup is lost (core spec 9.1, GUI spec BK-10; owner, 2026-12-30) | Developer | done 2026-12-30 |
 | SF-102 | An unfinished backup has a header of its own ("Unfinished backup of Docs from 2026-12-30"), which shows the selection like that of a run; no row is ever highlighted. Replaces the grouping by day and SF-100's choice of the first row (GUI spec BK-4; owner, 2026-12-30) | Developer | done 2026-12-30 |
+| SF-103 | safekit 1.0.0. When the copied recovery code can't be taken off the clipboard, a message says so and what to do (GUI spec 13.3); before, nobody learned of it | Developer | done 2026-12-30 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-103, RF-215.
+Next free IDs: SF-104, RF-215.
 
 # Part A: Fixes and gaps
 
