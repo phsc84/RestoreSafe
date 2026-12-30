@@ -159,6 +159,9 @@ func TestRestorePageOffersDelete(t *testing.T) {
 			continue
 		}
 		set := gr.Rows[0].Set
+		if len(gr.Rows) != 1 || !strings.HasPrefix(gr.Header, "Unfinished backup of Docs from 20") {
+			t.Fatalf("an incomplete set is a group of its own: %+v", gr)
+		}
 		if bar := SelectionOf(inc, "", set); !bar.Delete.Enabled || bar.DeleteSet != set || bar.DeleteRun != "" || bar.Restore.Enabled {
 			t.Fatalf("incomplete set %+v", bar)
 		}

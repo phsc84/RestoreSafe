@@ -396,7 +396,7 @@ const (
 	leftoverLine        = "Leftovers of an interrupted backup (%s files) are removed by the next backup."
 	runFailed           = "%s · Backup failed"
 	runCancelled        = "%s · Backup cancelled before a folder was backed up"
-	runIncomplete       = "Unfinished backups of %s"
+	runIncomplete       = "Unfinished backup of %s from %s"
 	runNoSets           = "No folder was backed up. The log says why."
 	runDeleted          = "%s · Deleted on %s"
 	runDeletedSets      = "Its backups were deleted. The log says which."

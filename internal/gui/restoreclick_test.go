@@ -34,8 +34,10 @@ func TestClickOnRunHeaderSelectsIt(t *testing.T) {
 		b.view.Groups = append(b.view.Groups, view.RunGroup{RunID: id, Header: "Yesterday, 16:46 - 2 folders", LogPath: "run.log", Expanded: i%2 == 0,
 			Rows: []view.BackupRow{{Set: string(id) + "a", Folder: "Docs"}, {Set: string(id) + "b", Folder: "Music"}}})
 	}
-	// Unfinished backups, which belong to no run (SF-100).
-	b.view.Groups = append(b.view.Groups, view.RunGroup{Header: "Unfinished backups of 2026-12-30", Expanded: true, Rows: []view.BackupRow{{Set: "first", Folder: "Docs"}, {Set: "second", Folder: "Music"}}})
+	// Unfinished backups, which belong to no run (SF-100, SF-102).
+	for _, set := range []string{"first", "second"} {
+		b.view.Groups = append(b.view.Groups, view.RunGroup{Header: "Unfinished backup of Docs from 2026-12-30", Expanded: true, Rows: []view.BackupRow{{Set: set, Folder: "Docs"}}})
+	}
 	b.fillList()
 
 	peek := windows.NewLazySystemDLL("user32.dll").NewProc("PeekMessageW")
@@ -88,28 +90,41 @@ func TestClickOnRunHeaderSelectsIt(t *testing.T) {
 		}
 		header(g, 60)
 	}
-	unfinished := func(what, want string) {
+	// Every selection shows on its header alone, never on a row.
+	onlyHeader := func(what string, want int) {
 		t.Helper()
-		if b.selRun != "" || b.selSet != want || !b.bar.Delete.Enabled || b.bar.DeleteSet != want {
-			t.Errorf("%s: selected %q %q, bar %+v; want %q", what, b.selRun, b.selSet, b.bar, want)
+		for g := range b.view.Groups {
+			if got := b.groupSelected(g); got != (g == want) {
+				t.Errorf("%s: header %d painted selected: %v", what, g, got)
+			}
+		}
+		for i := range win32.ListItemCount(b.list) {
+			if win32.ListIsSelected(b.list, i) {
+				t.Errorf("%s: row %d is highlighted", what, i)
+			}
 		}
 	}
-	clickUnfinished := func(x int32) {
-		r := win32.ListGroupHeaderRect(b.list, 4)
-		click(x, (r.Top+r.Bottom)/2)
+	unfinished := func(what string, g int, want string) {
+		t.Helper()
+		if b.selRun != "" || b.selSet != want || b.bar.DeleteSet != want || !b.bar.Delete.Enabled {
+			t.Errorf("%s: selected %q %q, bar %+v; want %q", what, b.selRun, b.selSet, b.bar, want)
+		}
+		onlyHeader(what, g)
 	}
-	clickUnfinished(60)
-	unfinished("the header", "first")
-	clickUnfinished(400)
-	unfinished("the header again", "first")
-	row := win32.ListSubItemRect(b.list, 9, 0)
-	click(60, (row.Top+row.Bottom)/2)
-	unfinished("the second row", "second")
-	clickUnfinished(60)
-	unfinished("the header after its second row", "second")
-	if b.runSelected(4) {
-		t.Error("the header of an expanded group is painted beside its selected row")
+	onlyHeader("a run", 3)
+	for i, set := range []string{"first", "second"} {
+		r := win32.ListGroupHeaderRect(b.list, int32(4+i))
+		click(60, (r.Top+r.Bottom)/2)
+		unfinished("the header of "+set, 4+i, set)
+		header(0, 60)
+		row := win32.ListSubItemRect(b.list, 8+i, 0)
+		click(60, (row.Top+row.Bottom)/2)
+		unfinished("the row of "+set, 4+i, set)
 	}
+	b.listSig = "" // rebuilt after the backup directory was read again
+	b.fillList()
+	settle()
+	unfinished("after a rebuild", 5, "second")
 	header(0, 60)
 	was, toggled := win32.ListGroupCollapsed(b.list, 1), 0
 	for x := int32(4); x < 870; x += 8 {
