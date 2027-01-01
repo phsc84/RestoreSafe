@@ -1,0 +1,68 @@
+package backup
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/logging"
+)
+
+// writeVerifyFact writes the result of a verification of set into the log of
+// run.
+func writeVerifyFact(t *testing.T, dir string, run naming.BackupEntry, set naming.BackupEntry, result string) string {
+	t.Helper()
+	path := naming.LogFileName(dir, run.Date, run.ChainID)
+	log, err := logging.NewLogger(path, "info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.Fact(logging.Fact{Kind: logging.FactVerify, Result: result, Set: set.String()})
+	log.Close()
+	return path
+}
+
+// A verification found the newest full backup damaged. The next backup was a
+// differential of it, which can't be restored either, and it ended without a
+// warning (SF-107). It starts a new chain instead, the older good backup
+// stays, and the plan says both.
+func TestBackupAfterAFailedVerificationStartsANewChain(t *testing.T) {
+	env := newPreviewEnv(t, 2, 0)
+	good := env.writeLargeFull(t, "AAA001", "2026-09-01")
+	bad := env.writeLargeFull(t, "BBB002", "2026-09-10")
+	env.writeDiffs(t, bad, 1)
+	log := writeVerifyFact(t, env.dir, bad, bad, logging.ResultFailed)
+
+	previewed, deleted := env.previewAndRun(t, "y")
+	assertPreviewMatches(t, previewed, deleted, 0)
+	names := env.setNames(t)
+	if len(names) != 4 || strings.Contains(strings.Join(names, " "), "DIFF002") {
+		t.Fatalf("want a new full backup beside %s and the chain of %s, got %v", good, bad, names)
+	}
+	assertExists(t, log)
+
+	// A later verification that finds nothing counts instead.
+	writeVerifyFact(t, env.dir, bad, bad, logging.ResultOK)
+	previewed, deleted = env.previewAndRun(t, "f")
+	assertPreviewMatches(t, previewed, deleted, 3)
+}
+
+// The log that says a set is damaged stays as long as the set, also when the
+// sets of its run are gone: a differential deleted by hand after its
+// verification named its full backup.
+func TestTheLogThatNamesADamagedSetStays(t *testing.T) {
+	env := newRetentionEnv(t)
+	set := env.writeFull(t, "Docs", "ABC123", "2026-03-14")
+	gone := naming.BackupEntry{DirectoryName: "Docs", ChainID: "GGG777", Date: "2026-03-20"}
+	kept := writeVerifyFact(t, env.dir, gone, set, logging.ResultFailed)
+	deleted, err := deleteOrphanLogFiles(env.dir)
+	if err != nil || len(deleted) != 0 {
+		t.Fatalf("deleted %v, %v", deleted, err)
+	}
+	writeVerifyFact(t, env.dir, gone, set, logging.ResultOK)
+	deleted, err = deleteOrphanLogFiles(env.dir)
+	if err != nil || len(deleted) != 1 || deleted[0] != filepath.Base(kept) {
+		t.Fatalf("deleted %v, %v; want the log without a set or damage", deleted, err)
+	}
+}

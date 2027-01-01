@@ -198,6 +198,8 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		}
 		refused = err != nil
 		return err
+	}, OnBaseError: func(err error) {
+		job.RecordDamage(o.log, *base, baseSet.Header, err)
 	}}
 	m, noMetadata, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
 	stopReport()
@@ -207,6 +209,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		return 0, err
 	}
 	if err != nil {
+		job.RecordDamage(o.log, entry, set.Header, err)
 		// A cancel is the user's choice, not a failure.
 		incomplete := o.log.Error
 		if ctx.Err() != nil {

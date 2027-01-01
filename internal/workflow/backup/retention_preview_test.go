@@ -16,6 +16,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
+	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
@@ -88,6 +89,7 @@ func (e *previewEnv) previewAndRun(t *testing.T, answer string) (previewed, dele
 	if err != nil {
 		t.Fatal(err)
 	}
+	job.ReadVerifications(e.dir, infos).Mark(infos)
 	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 	keys := plan.KeysFor(&cfg, infos, time.Now())
 	folders := plan.Folders(&cfg, infos, sources, keys, answer == "f", time.Now())
