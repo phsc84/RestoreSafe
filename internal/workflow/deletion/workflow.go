@@ -138,8 +138,16 @@ func deleteLog(u interact.UI, backupDir string, id naming.BackupID, infos []cata
 	if err != nil {
 		return problem.Errorf("The backup directory %s can't be read: %w.", problem.Path(backupDir), err).WithRemedy("Check that its drive is connected.")
 	}
-	if err := job.ReadVerifications(backupDir, infos).KeepResults(backupDir, infos, id); err != nil {
-		return problem.Errorf("The log wasn't deleted, because what it says about another backup can't be kept: %w.", err).WithRemedy("Check that you may write to the backup directory and that no program uses its logs, then delete again.")
+	verifications, err := job.ReadVerifications(backupDir, infos)
+	if err != nil {
+		return err
+	}
+	if err := verifications.KeepResults(backupDir, infos, id); err != nil {
+		e := problem.Errorf("The log wasn't deleted, because what it says about another backup can't be kept: %w.", err)
+		if e.Remedy == "" {
+			e = e.WithRemedy("Check that you may write to the backup directory and that no program uses its logs, then delete again.")
+		}
+		return e
 	}
 	found := false
 	for _, e := range entries {

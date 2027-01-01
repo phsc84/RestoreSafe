@@ -24,7 +24,7 @@ func newPartsReader(paths []string) (*partsReader, error) {
 	for i, p := range paths {
 		fi, err := os.Stat(p)
 		if err != nil {
-			return nil, problem.Errorf("The backup file %s can't be read: %w.", problem.Path(p), err).WithRemedy("Check that the file exists and that you may read it.")
+			return nil, problem.Errorf("The backup file %s can't be read: %w.", problem.Path(p), err).WithRemedy("Check that the file exists and that you may read it.").WithCause(partCause(err))
 		}
 		r.starts[i] = r.size
 		r.size += fi.Size()

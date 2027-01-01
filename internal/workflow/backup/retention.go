@@ -38,12 +38,10 @@ func applyRetentionPolicy(backupDir string, known knownSets, retentionKeep, keep
 		return nil
 	}
 
-	infos, err := catalog.Inventory(backupDir)
+	infos, verifications, err := readSets(backupDir)
 	if err != nil {
 		return err
 	}
-	verifications := job.ReadVerifications(backupDir, infos)
-	verifications.Mark(infos)
 	if len(verifications.Unread) > 0 {
 		err := problem.Errorf("the log %s can't be read, and it may name a damaged backup", verifications.Unread[0])
 		log.Warn("No old backups were deleted: %v.", err)
@@ -125,6 +123,21 @@ func applyRetentionPolicy(backupDir string, known knownSets, retentionKeep, keep
 	return nil
 }
 
+// readSets returns the sets in backupDir, those known to be damaged marked,
+// and the verification results it knows that from.
+func readSets(backupDir string) ([]catalog.SetInfo, *job.Verifications, error) {
+	infos, err := catalog.Inventory(backupDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	verifications, err := job.ReadVerifications(backupDir, infos)
+	if err != nil {
+		return nil, nil, err
+	}
+	verifications.Mark(infos)
+	return infos, verifications, nil
+}
+
 // knownSets is what a run knows of the sets it found in the backup directory.
 type knownSets struct {
 	// before are the sets at its start (setsByEntry): a chain with others is
@@ -197,8 +210,9 @@ func retentionSummary(retentionKeep, keepDifferentials int) string {
 // backup set, returning the base names of the log files it deleted. A log is
 // kept while any remaining set was written by its run (header run ID) or
 // carries its ID as chain ID, or while it says that a remaining set is damaged,
-// and 1.x logs next to 1.x backups are kept. A set whose header can't be read
-// doesn't name its run, so every log of its date is kept.
+// and 1.x logs next to 1.x backups are kept. So is a log that can't be read: it
+// may say that, too. A set whose header can't be read doesn't name its run, so
+// every log of its date is kept.
 func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
@@ -208,8 +222,16 @@ func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 		return nil, err
 	}
 
+	verifications, err := job.ReadVerifications(backupDir, infos)
+	if err != nil {
+		return nil, err
+	}
 	active := make(map[string]bool)
-	for _, run := range job.ReadVerifications(backupDir, infos).Mark(infos) {
+	for _, run := range verifications.Mark(infos) {
+		active[string(run)] = true
+	}
+	for _, name := range verifications.Unread {
+		_, run, _ := naming.ParseLogFileName(name)
 		active[string(run)] = true
 	}
 	unknownRun := make(map[string]bool) // by date

@@ -74,8 +74,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When a verification stopped because the network drive went away or another program had a file open, RestoreSafe called the backup damaged. It now says that the verification failed, and the backup keeps its status.
 - When a backup had been verified while the clock of the PC was ahead, or in another time zone, damage that a later verification found could be taken for the older result. Restore backup then went on to call the backup verified, and the next backup was a differential of it. The result found last now always counts.
 - When you deleted a damaged differential and then the log it left, RestoreSafe also forgot that its full backup was the damaged one, and the next backup was a differential of it again. It now keeps that result.
-- A restore that failed because the drive couldn't read a backup file, for example at a bad sector, didn't count as a sign of damage, and the next backup was a differential of that backup. It now counts like a wrong checksum.
+- A restore that failed because the drive couldn't read a backup file, for example at a bad sector, didn't count as a sign of damage, and the next backup was a differential of that backup. It now counts like a wrong checksum. The same holds for content that decrypts well but doesn't have the right form.
 - When another program has a log in the backup directory locked, a backup now warns that it can't know whether that log names a damaged backup, and deletes no old backups.
+- Deleting the log of a run is refused while that log names a backup as damaged whose files aren't complete at the moment. Before, this was forgotten, and the next backup could be a differential of it.
 - When two folders to back up had the same name and the drive of one wasn't connected, the pages showed the other one as if it had never been backed up, because it lost its longer backup name. It now keeps it.
 - A page that is longer than the window flickered while you scrolled it. It no longer does.
 

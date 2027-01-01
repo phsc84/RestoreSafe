@@ -51,9 +51,15 @@ func OpenSelection(ctx context.Context, u interact.UI, cfg *config.Config, backu
 		return nil, err
 	}
 
+	verifications, err := ReadVerifications(backupDir, infos)
+	if err != nil {
+		lock.Release()
+		return nil, err
+	}
+
 	first := selected[0].Header
 	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	s := &Selection{Inventory: infos, Selected: selected, Verifications: ReadVerifications(backupDir, infos), LogPath: logPath, lock: lock, lockIssue: lockIssue, u: u}
+	s := &Selection{Inventory: infos, Selected: selected, Verifications: verifications, LogPath: logPath, lock: lock, lockIssue: lockIssue, u: u}
 	s.Log = OpenLogger(cfg, logPath, u)
 	if s.Log.HasFile() {
 		u.LogStarted(logPath, s.Log.LivePath())
