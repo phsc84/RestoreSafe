@@ -12,7 +12,8 @@ param(
   [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Config,
   [Parameter(Mandatory)][string]$Out,
-  [string]$Only = ""  # comma-separated conditions; all when empty
+  [string]$Only = "",  # comma-separated conditions; all when empty
+  [switch]$ParkMouse  # for the comparison of two builds (Save-StableShot)
 )
 . "$PSScriptRoot\GuiDriver.ps1"
 
@@ -48,7 +49,7 @@ foreach ($condition in $expected.Keys) {
     $title = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -and $t -notlike "Checking*") { $t } } 30 "the health check"
     Start-Sleep -Milliseconds 500
     $primary = Text-Of $main HeroPrimary
-    Save-StableShot $main (Join-Path $Out "$condition.png")
+    Save-StableShot $main (Join-Path $Out "$condition.png") -ParkMouse:$ParkMouse
     $want = $expected[$condition]
     $ok = ($title -like $want[0]) -and ($primary -eq $want[1])
     if (-not $ok) { $failed++ }

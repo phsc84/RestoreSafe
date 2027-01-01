@@ -20,7 +20,8 @@ param(
   [string]$ScreenshotDir = "",
   # numbered: 01-overview.png, ... (the order of the steps); stable: the
   # step's name only, cropped to the visible frame, so that a step
-  # inserted later doesn't rename every shot after it (SPEC-test 6).
+  # inserted later doesn't rename every shot after it, and with the mouse
+  # parked (SPEC-test 6).
   [ValidateSet("numbered", "stable")][string]$ShotNames = "numbered",
   [int]$Backups = 2
 )
@@ -33,7 +34,7 @@ function Snap($hwnd, [string]$name) {
     New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
     $script:shotNo++
     if ($ShotNames -eq "stable") {
-      Save-StableShot $hwnd (Join-Path $ScreenshotDir "$name.png")
+      Save-StableShot $hwnd (Join-Path $ScreenshotDir "$name.png") -ParkMouse
     } else {
       Shot $hwnd (Join-Path $ScreenshotDir ("{0:D2}-{1}.png" -f $script:shotNo, $name))
     }
