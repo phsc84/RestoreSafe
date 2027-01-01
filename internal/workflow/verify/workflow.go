@@ -57,7 +57,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, verifications: sel.Verifications, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
 	return op.run(ctx, u, sel.Warnings)
 }
 
@@ -67,6 +67,7 @@ type operation struct {
 	// selected are the sets to verify; inventory is the backup directory's,
 	// where the full backup of a differential is found.
 	selected, inventory []catalog.SetInfo
+	verifications       *job.Verifications
 	backupDir           string
 	logPath             string
 	masters             unlock.MasterKeys
@@ -137,11 +138,11 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 		missing, err := o.verifyEntry(ctx, job.Stamp(rep, interact.PhaseVerifying, n, len(o.selected), sizes), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			if ctx.Err() == nil {
-				job.RecordVerifyFailed(o.log, info.Entry, info.Header, err)
+				o.verifications.RecordFailed(o.log, info.Entry, info.Header, err)
 			}
 			return problem.Errorf("The verification of %s stopped: %w.", info.Entry.DirectoryName, err)
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String(), Nonce: info.Header.FactNonce()})
+		o.verifications.RecordOK(o.log, info.Entry, info.Header, base)
 		skipped += missing
 		return nil
 	})
@@ -168,7 +169,7 @@ func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReport
 	stopReport := job.TrackProgress(rep, interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
 	m, err := restorepoint.Verify(ctx, set, baseSet, master, restorepoint.Output{Log: o.log, Done: &done, OnBaseError: func(err error) {
 		if ctx.Err() == nil {
-			job.RecordVerifyFailed(o.log, *base, baseSet.Header, err)
+			o.verifications.RecordFailed(o.log, *base, baseSet.Header, err)
 		}
 	}})
 	stopReport()

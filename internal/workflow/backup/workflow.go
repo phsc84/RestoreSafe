@@ -53,7 +53,8 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	if err != nil {
 		return err
 	}
-	job.ReadVerifications(backupDir, infos).Mark(infos)
+	verifications := job.ReadVerifications(backupDir, infos)
+	verifications.Mark(infos)
 
 	// Determine backup run identifiers.
 	runID, err := newRunID(infos)
@@ -113,7 +114,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer cryptox.ZeroBytes(master)
 
-	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes, before: setsByEntry(infos)}
+	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes, before: setsByEntry(infos), verifications: verifications}
 	return op.run(ctx, u, sources, plans)
 }
 
@@ -179,6 +180,8 @@ type operation struct {
 	// before are the sets in the backup directory when the run started, which
 	// the plan was made of; nil in tests that don't look at it.
 	before map[naming.BackupEntry]catalog.SetInfo
+	// verifications are the results known of these sets.
+	verifications *job.Verifications
 }
 
 // stepProgress is the progress of the whole backup step: the bytes each
@@ -282,7 +285,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			loaded, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
 			if err != nil {
 				o.log.Warn("  The full backup %s can't be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
-				job.RecordDamage(o.log, folder.Base.Entry, folder.Base.Header, err)
+				o.verifications.RecordDamage(o.log, folder.Base.Entry, folder.Base.Header, err)
 				warningCount++
 			} else {
 				base = loaded

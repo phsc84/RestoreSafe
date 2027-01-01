@@ -3,7 +3,6 @@ package backup
 import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/naming"
-	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
@@ -20,7 +19,7 @@ func (o *operation) cleanUp(sources []plan.Source, hold map[string]bool, written
 			return true
 		}
 		o.log.Warn("The full backup %s can't be read (%v). It doesn't count as one of the backups to keep, so an older one stays.", full.Entry.String(), err)
-		job.RecordDamage(o.log, full.Entry, full.Header, err)
+		o.verifications.RecordDamage(o.log, full.Entry, full.Header, err)
 		warnings++
 		return false
 	}

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // fullEncryptedChunkSize is the size of every chunk but a stream's last one.
@@ -110,9 +111,26 @@ func TestDecryptStreamRejectsTruncatedChunk(t *testing.T) {
 
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, []byte("secret payload"), key, nil)
-	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:len(ciphertext)-3]), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "can't be read: it ends too early") {
-		t.Fatalf("expected truncated-chunk error, got %v", err)
+	for _, left := range []int{1, 3, 5, len(ciphertext) - 3} {
+		err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:left]), key, nil)
+		if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "can't be read: it ends too early") {
+			t.Fatalf("expected truncated-chunk error for %d bytes, got %v", left, err)
+		}
+	}
+}
+
+// A drive that fails is no damage of the stream; the caller sees its error.
+func TestDecryptStreamPassesOnAReadError(t *testing.T) {
+	t.Parallel()
+
+	key := testKey(t)
+	ciphertext := encryptToBytes(t, []byte("secret payload"), key, nil)
+	gone := errors.New("gone")
+	for _, at := range []int{0, 1, 5} {
+		src := io.MultiReader(bytes.NewReader(ciphertext[:at]), iotest.ErrReader(gone))
+		if err := DecryptStream(io.Discard, src, key, nil); !errors.Is(err, gone) || errors.Is(err, ErrMalformed) {
+			t.Fatalf("after %d bytes: %v", at, err)
+		}
 	}
 }
 
