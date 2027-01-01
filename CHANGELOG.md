@@ -73,6 +73,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `verify_after_backup: true`, Restore backup called a differential **Verified** although its full backup had never been verified, for example because you turned the setting on later, or had been found damaged. Right after a backup, only the differential's own data is read. It now counts as verified only when its full backup is too; **Verify…** reads both.
 - When a verification stopped because the network drive went away or another program had a file open, RestoreSafe called the backup damaged. It now says that the verification failed, and the backup keeps its status.
 - When a backup had been verified while the clock of the PC was ahead, or in another time zone, damage that a later verification found could be taken for the older result. Restore backup then went on to call the backup verified, and the next backup was a differential of it. The result found last now always counts.
+- When you deleted a damaged differential and then the log it left, RestoreSafe also forgot that its full backup was the damaged one, and the next backup was a differential of it again. It now keeps that result.
 - When two folders to back up had the same name and the drive of one wasn't connected, the pages showed the other one as if it had never been backed up, because it lost its longer backup name. It now keeps it.
 - A page that is longer than the window flickered while you scrolled it. It no longer does.
 

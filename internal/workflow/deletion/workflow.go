@@ -125,7 +125,8 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 
 // deleteLog deletes the log of the run id, all that is left of a run that
 // wrote no backup or whose backups are deleted (2.4.0 SF-101). It writes no
-// log itself. A run that has a complete set again, copied back since the page
+// log itself, but keeps what that log says of the backups that are still
+// there. A run that has a complete set again, copied back since the page
 // showed it, keeps its log.
 func deleteLog(u interact.UI, backupDir string, id naming.BackupID, infos []catalog.SetInfo) error {
 	for _, info := range infos {
@@ -136,6 +137,9 @@ func deleteLog(u interact.UI, backupDir string, id naming.BackupID, infos []cata
 	entries, err := os.ReadDir(backupDir)
 	if err != nil {
 		return problem.Errorf("The backup directory %s can't be read: %w.", problem.Path(backupDir), err).WithRemedy("Check that its drive is connected.")
+	}
+	if err := job.ReadVerifications(backupDir, infos).KeepResults(backupDir, infos, id); err != nil {
+		return problem.Errorf("The log wasn't deleted, because what it says about another backup can't be kept: %w.", err).WithRemedy("Check that you may write to the backup directory and that no program uses its logs, then delete again.")
 	}
 	found := false
 	for _, e := range entries {
