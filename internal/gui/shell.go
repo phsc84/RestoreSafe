@@ -113,11 +113,27 @@ func (a *app) layoutShell(client win32.Rect) {
 	}
 }
 
+// atOnce keeps what the window shows in front of the user until the returned
+// function is called: the steps in between, in which cards are made anew and
+// move, would be seen as flicker (GUI spec OV-9). Calls may be nested.
+// Nothing that waits for the user may run meanwhile.
+func (a *app) atOnce() (done func()) {
+	if a.cover != nil {
+		return func() {}
+	}
+	a.cover = widget.NewCover(a.hwnd)
+	return func() {
+		a.cover.Lift()
+		a.cover = nil
+	}
+}
+
 // refreshShell shows the current snapshot on the pages and the status bar.
 func (a *app) refreshShell() {
 	if a.shell.create == nil || a.shellWaits() {
 		return
 	}
+	defer a.atOnce()()
 	a.shell.create.update()
 	a.shell.restore.update()
 	a.shell.settings.update()

@@ -79,9 +79,11 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Deleting the log of a run is refused while that log names a backup as damaged whose files aren't complete at the moment. Before, this was forgotten, and the next backup could be a differential of it.
 - When two folders to back up had the same name and the drive of one wasn't connected, the pages showed the other one as if it had never been backed up, because it lost its longer backup name. It now keeps it.
 - A page that is longer than the window flickered while you scrolled it. It no longer does.
+- The window flickered when you dragged the bar below a table, and before the result of a backup, restore or verification appeared. It no longer does.
+- After you had dragged the bar in the Create backup window, the text below the table could stay cut off.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 1.0.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 1.2.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 
