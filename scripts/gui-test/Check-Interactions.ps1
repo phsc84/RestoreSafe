@@ -29,14 +29,15 @@ param(
   [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Config,
   [Parameter(Mandatory)][string]$Password,
-  [string]$ScreenshotDir = ""
+  [string]$ScreenshotDir = "",
+  [switch]$ParkMouse  # for the comparison of two builds (Save-StableShot)
 )
 . "$PSScriptRoot\GuiDriver.ps1"
 
 function Snap($hwnd, [string]$name) {
   if ($ScreenshotDir) {
     New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
-    Save-StableShot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png")
+    Save-StableShot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png") -ParkMouse:$ParkMouse
   }
 }
 

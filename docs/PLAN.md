@@ -58,12 +58,13 @@
 | SF-114, SF-115 | Damage that the drive reports counts like a wrong checksum, and a log that can't be read leads to a warning and no cleanup (A.2; core spec 6.1, 8, 9). Found by RF-220 | Developer | done 2027-01-01 |
 | SF-116, SF-117 | Content of the wrong form counts as damage, and what a log says of a damaged backup doesn't get lost (A.2; core spec 6.1, 8). Found by RF-221 | Developer | done 2027-01-01 |
 | SF-118 | A backup file whose cloud program doesn't answer isn't called damaged (A.2; core spec 8). Found by RF-222 | Developer | done 2027-01-01 |
+| RF-223 | The GUI scripts leave the mouse where it is; only the comparison of two builds still parks it, since it compares pixels (SPEC-test 6) | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`), SF-94 to SF-97 (a backup as a drive) and SF-119 to SF-121 (the path of a folder), see [Next release: 2.5.0](#next-release-250).
+Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`), SF-94 to SF-97 (a backup as a drive), SF-119 to SF-121 (the path of a folder) and RF-224 to RF-228 (window tests in Go), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-122, RF-223.
+Next free IDs: SF-122, RF-229.
 
 # Part A: Fixes and gaps
 
@@ -512,7 +513,7 @@ After the last review: a complete measurement with new deliberate bugs, as in SP
 
 # Next release: 2.5.0
 
-Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3). It has three parts, which don't depend on each other.
+Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3). It has four parts, which don't depend on each other, except that RF-227 comes with SF-95.
 
 ## `config.yaml` updates itself
 
@@ -561,6 +562,22 @@ SF-94 comes first, then SF-95 with SF-96; SF-97 is last. The owner tests get the
 | SF-121 | **Warn when the folder or the PC is another one.** When the newest backup of a series came from another path or computer, the Create backup window says so before the start, names both, and says what it means: a moved folder goes on with its series; the backups of another folder replace the old ones over time, so give it another name or a backup directory of its own. The backup can start. An unknown path or computer gives no warning | GUI spec updated first; tests with a moved folder, a replaced one, two PCs taking turns, a path that differs only in case, and the same folder by another path (mapped drive and network path), which gives no warning when RestoreSafe can tell |
 
 SF-119 comes first; SF-120 and SF-121 need it and are independent of each other.
+
+## Window tests in Go
+
+**Goal:** RestoreSafe, TidySafe and DeskSafe test their windows by one rule: Go tests for how a window behaves, and one short script for the built program. Go tests wait for the window itself instead of looking at it from outside until something changes, leave the mouse alone, and name the line that fails.
+
+**Decided by the owner, 2027-01-01.** The scripts don't go away entirely: only they test the program as it is built, and the comparison of two builds (SPEC-test 6) has to run a released `RestoreSafe.exe`.
+
+| ID | What | Acceptance |
+|---|---|---|
+| RF-224 | **A test setup for the whole window:** a Go test opens the main window on a test configuration, with its pages, windows and dialogs, clicks by messages and waits for a state, as `newTest` in DeskSafe and `newTestNative` in TidySafe do. So far the tests of `internal/gui` open single pages and dialogs. What all three programs need goes into `guitest` of safekit | One backup with its password dialog runs in such a test, also with the race detector and on the CI runner; the mouse stays where it is |
+| RF-225 | **The conditions of `Check-States.ps1`** become Go tests, on the backup directories of `internal/testutil/scenario` | Every condition of the script has its test, which fails when the title or the action is another one |
+| RF-226 | **The checks of `Check-Interactions.ps1`** become Go tests: BP-4, BP-6, CR-1, ST-2, ST-13, ST-14, OV-8 | Every check of the script has its test, which names the ID |
+| RF-227 | **The window of SF-95 is tested the same way** from the start, with what `Smoke-Open.ps1` of MountSafe checks in its window: the wrong password, Cancel, leaving folders out. A short script opens a backup as a real drive, compares its files with a restore and tries to write | Every check of `Smoke-Open.ps1` that applies to the new window has its test or stays in the script |
+| RF-228 | **What is left of the scripts:** CI runs only `Smoke-BackupRestore.ps1`. The comparison of two builds keeps its own walk through the windows and conditions, for the same shots as before. SPEC-test, SPEC-ci, SPEC-quality 7, GUIDE-ci and GUIDE-test say so | The coverage of the window, from the Go tests and the script together, isn't lower than before RF-224; the comparison reports no shot added or removed |
+
+RF-224 comes first; RF-225 and RF-226 need it and are independent of each other. RF-227 comes with SF-95, RF-228 last. A check leaves CI only when its Go test is there and has been seen to fail on a deliberate bug.
 
 # Done when
 

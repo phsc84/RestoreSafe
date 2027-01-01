@@ -10,7 +10,8 @@
 # and leaves it in $Work\gui.cover, for SPEC-quality section 7.
 # -Binary runs a given binary instead of building one (the visual A/B job runs
 # build A and B through the same scripts, SPEC-test 6);
-# -ShotNames stable names the smoke test's shots by step.
+# -ShotNames stable names the smoke test's shots by step and parks the mouse in
+# the screen's corner before every shot. Otherwise the mouse stays where it is.
 #
 # Exit code 0 when all three pass; screenshots are in $Work\shots and
 # $Work\states.
@@ -104,6 +105,7 @@ function Show-Diagnostics {
 }
 
 $gui = Join-Path $repo "scripts\gui-test"
+$park = $ShotNames -eq "stable"
 & (Join-Path $gui "Smoke-BackupRestore.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
   -RestoreTo (Join-Path $Work "restored") -ScreenshotDir (Join-Path $Work "shots") -ShotNames $ShotNames
 if ($LASTEXITCODE -ne 0) {
@@ -112,9 +114,9 @@ if ($LASTEXITCODE -ne 0) {
   exit 1
 }
 & (Join-Path $gui "Check-Interactions.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
-  -ScreenshotDir (Join-Path $Work "shots")
+  -ScreenshotDir (Join-Path $Work "shots") -ParkMouse:$park
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-Interactions failed"; exit 1 }
-& (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states")
+& (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states") -ParkMouse:$park
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-States failed"; exit 1 }
 if (-not $Binary) {
   Push-Location $repo

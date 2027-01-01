@@ -325,20 +325,21 @@ function Test-Overlaps([IntPtr]$parent, [string]$where) {
 }
 
 # Save-StableShot saves a shot as Save-Shot does, once the window has
-# finished painting (SPEC-test 6): the mouse is parked in the
-# screen's corner, so no control shows its hover state; focus outlines and
-# access-key underlines are hidden and the frame is drawn inactive, as
-# both depend on timing and on keys pressed before (R2); the window and its
+# finished painting (SPEC-test 6): focus outlines and access-key underlines
+# are hidden and the frame is drawn inactive, as both depend on timing and
+# on keys pressed before (R2); the window and its
 # children are repainted; then shots are taken 100 ms apart until two in a
 # row are equal. Owner-drawn buttons can be missing from a shot taken while
 # they still paint. After five tries the shot is kept but marked unstable
 # (<name>.unstable next to it), which the comparison reports as such. The
 # file name gets the window's DPI, as the shot IDs of the comparison have
 # it (plan-1@144.png), so that masks given in DIP scale to it.
-function Save-StableShot($hwnd, [string]$path) {
+# -ParkMouse also moves the user's mouse to the screen's corner, so that no
+# control shows its hover state. Only the comparison of two builds needs that.
+function Save-StableShot($hwnd, [string]$path, [switch]$ParkMouse) {
   # The ID names the DPI the window is drawn at: plan-1@144.png.
   $path = [IO.Path]::ChangeExtension($path, $null).TrimEnd(".") + "@$([U]::GetDpiForWindow($hwnd)).png"
-  [U]::SetCursorPos(0, 0) | Out-Null
+  if ($ParkMouse) { [U]::SetCursorPos(0, 0) | Out-Null }
   # WM_NCACTIVATE: paint the title bar inactive; the window stays active.
   [U]::SendMessage($hwnd, 0x0086, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
   try {

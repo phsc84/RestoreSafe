@@ -72,7 +72,7 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 
 It takes over mouse and keyboard for about 4 minutes and isn't part of `ci.yml`. It reports FAIL whenever something visible changed; a person decides from `<out>/visual/report/report.html`, which shows A, B and the difference.
 
-**Screenshots.** A shot has a stable name with its scaling, e.g. `shots/plan-1@144`, so a step inserted later doesn't rename the others. It is a PNG in physical pixels, cropped to the visible frame. An unchanged build has to give identical pixels: `Save-StableShot` parks the mouse, draws the title bar inactive, hides focus outlines and access-key underlines, and repeats until two shots in a row are equal. Both builds run in the same directory, since its path shows in the windows.
+**Screenshots.** A shot has a stable name with its scaling, e.g. `shots/plan-1@144`, so a step inserted later doesn't rename the others. It is a PNG in physical pixels, cropped to the visible frame. An unchanged build has to give identical pixels: `Save-StableShot -ParkMouse` parks the mouse, draws the title bar inactive, hides focus outlines and access-key underlines, and repeats until two shots in a row are equal. Both builds run in the same directory, since its path shows in the windows.
 
 **Comparison** (`tools/visualdiff`):
 
