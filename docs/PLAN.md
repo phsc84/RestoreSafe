@@ -552,7 +552,7 @@ SF-94 comes first, then SF-95 with SF-96; SF-97 is last. The owner tests get the
 
 **Goal:** the user always sees which folder a backup came from, and learns before a backup starts when its series holds the backups of another folder or PC.
 
-**Decided by the owner, 2027-01-01:** RestoreSafe remembers the path, shows it and warns. For 2.4.0 the known limitation in the README is enough (RF-222). The backup format stays as it is: an unknown field in the header would keep older versions from opening the backup. RestoreSafe doesn't separate the series by itself, because a folder that was only moved should go on with its own. Whether the files of folders that share a name get a more readable name than `__from__` is a separate question, still open.
+**Decided by the owner, 2027-01-01:** RestoreSafe remembers the path, shows it and warns. For 2.4.0 the known limitation in the README is enough (RF-222). The backup format stays as it is: an unknown field in the header would keep older versions from opening the backup. RestoreSafe doesn't separate the series by itself, because a folder that was only moved should go on with its own. The `__from__` names stay, too: they tell any two paths apart by one rule. A more readable name that needs another rule in rare cases, such as a separator a folder name can contain, would confuse the users who meet it.
 
 | ID | What | Acceptance |
 |---|---|---|
