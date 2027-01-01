@@ -38,7 +38,7 @@
       "drive missing": "internal/workflow/deletion TestRunFailsWhenTheDriveIsGone",
       "cancel": "internal/workflow/deletion TestRunCancelsBetweenTwoSets"}},
     {"name": "Remove old backups (retention)", "tests": {
-      "crash": "internal/workflow/backup TestRetentionFinishesAfterACrash",
+      "crash": "internal/workflow/backup TestRetentionGoesOnAfterACrash",
       "disk full": "n/a: deleting writes nothing",
       "drive missing": "internal/workflow/backup TestRetentionFailsWhenTheDriveIsGone",
       "cancel": "internal/e2e TestCancelAtEachPhase"}},

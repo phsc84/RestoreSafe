@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: part F, then the release |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; part F done 2027-01-01, level 3 again; open: the release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
@@ -467,7 +467,7 @@ Acceptance: as RF-205.
 
 | | |
 |---|---|
-| Status | Open since 2027-01-01 |
+| Status | Done 2027-01-01: level 3 again, measured at `2c1e993` ([REPORT.md](quality/REPORT.md)): mutants 84.3 %, coverage of the program 87.5 %, no serious defect in the last of eight full reviews (RF-215 to RF-222), which found nine before |
 | Follows | [SPEC-quality.md](SPEC-quality.md) |
 | Baseline | `e66a70e`, with the dependencies of SF-104 |
 | Scope | Level 3 holds only for the code it was measured on (`843d235`). Since then SF-65 to SF-104 and safekit 1.0 came in, which changed 5 of the 18 critical packages. |

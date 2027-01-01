@@ -2,7 +2,7 @@
 
 Written by `go tool quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
 
-**Level 3 (Proven).** The goal is level 3. Measured 2026-12-25 at `843d235`.
+**Level 3 (Proven).** The goal is level 3. Measured 2027-01-01 at `2c1e993`.
 
 ## Conditions
 
@@ -18,14 +18,14 @@ Written by `go tool quality` from the files beside it; do not edit it. [SPEC-qua
 | 2 | Functions with a complexity over 20 | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Functions over 100 lines | 0 without a reason | 0, and 1 with a reason | met |
 | 2 | Files over 500 lines | 0 without a reason | 0, and 1 with a reason | met |
-| 2 | Test coverage of the program | 75 % | 87.3 % | met |
+| 2 | Test coverage of the program | 75 % | 87.5 % | met |
 | 2 | Critical packages with 90 % coverage | all | 18 of 18 | met |
-| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 82.7 % | met |
+| 3 | Deliberate bugs that the tests of the critical packages notice | 80 % | 84.3 % | met |
 | 3 | Failures with a test, for each operation that changes files | all | 20 of 20 | met |
-| 3 | Serious defects in the last full review | 0 | 0 (2026-12-25) | met |
+| 3 | Serious defects in the last full review | 0 | 0 (2027-01-01) | met |
 | 4 | Full reviews in a row without a serious defect | 2 | 1 | **open** |
 | 4 | Manual checklist passed | yes | no | **open** |
-| 4 | Days of real use without a serious defect | 90 | 76 | **open** |
+| 4 | Days of real use without a serious defect | 90 | 83 | **open** |
 
 ## Critical packages
 
@@ -33,28 +33,28 @@ Only a package's own tests count. A mutant is a deliberate bug.
 
 | Package | Coverage | Mutants noticed | Tried |
 |---|---|---|---|
-| `internal/fsx` | 94.9 % | 81 % | 150 of 206 |
-| `internal/security/cryptox` | 94.3 % | 90 % | 107 of 107 |
-| `internal/security/recovery` | 98.5 % | 88 % | 57 of 57 |
-| `internal/security/password` | 100.0 % | 100 % | 81 of 81 |
-| `internal/format/archive` | 93.6 % | 83 % | 150 of 561 |
-| `internal/format/catalog` | 94.1 % | 78 % | 105 of 105 |
-| `internal/format/container` | 96.3 % | 85 % | 150 of 361 |
+| `internal/fsx` | 94.9 % | 81 % | 150 of 207 |
+| `internal/security/cryptox` | 96.1 % | 92 % | 113 of 113 |
+| `internal/security/recovery` | 98.5 % | 89 % | 57 of 57 |
+| `internal/security/password` | 100.0 % | 100 % | 84 of 84 |
+| `internal/format/archive` | 93.0 % | 89 % | 150 of 589 |
+| `internal/format/catalog` | 94.1 % | 76 % | 105 of 105 |
+| `internal/format/container` | 96.6 % | 88 % | 150 of 364 |
 | `internal/format/manifest` | 93.1 % | 87 % | 150 of 210 |
 | `internal/format/naming` | 92.6 % | 82 % | 34 of 34 |
-| `internal/format/setwriter` | 95.7 % | 85 % | 61 of 61 |
-| `internal/workflow/backup` | 96.6 % | 81 % | 150 of 476 |
-| `internal/workflow/deletion` | 92.4 % | 75 % | 36 of 36 |
-| `internal/workflow/job` | 92.3 % | 80 % | 150 of 178 |
-| `internal/workflow/plan` | 95.6 % | 82 % | 150 of 233 |
-| `internal/workflow/restore` | 96.0 % | 79 % | 140 of 140 |
-| `internal/workflow/restorepoint` | 91.5 % | 78 % | 76 of 76 |
+| `internal/format/setwriter` | 95.7 % | 84 % | 62 of 62 |
+| `internal/workflow/backup` | 96.5 % | 78 % | 150 of 525 |
+| `internal/workflow/deletion` | 91.4 % | 76 % | 58 of 58 |
+| `internal/workflow/job` | 93.7 % | 83 % | 150 of 229 |
+| `internal/workflow/plan` | 96.0 % | 87 % | 150 of 245 |
+| `internal/workflow/restore` | 96.1 % | 80 % | 142 of 142 |
+| `internal/workflow/restorepoint` | 92.4 % | 81 % | 79 of 79 |
 | `internal/workflow/unlock` | 91.5 % | 71 % | 95 of 95 |
-| `internal/workflow/verify` | 98.7 % | 82 % | 39 of 39 |
+| `internal/workflow/verify` | 98.7 % | 84 % | 43 of 43 |
 
 ## Above a size limit, without a reason
 
-Measured: 189 files, 1392 functions.
+Measured: 199 files, 1470 functions.
 
 None.
 
@@ -65,7 +65,7 @@ None.
 | Create a backup | `internal/workflow/backup TestRemoveLeftoverTempPartsDeletesOnlyTempParts` | `internal/format/archive TestBuildTarStopsWhenTheOutputFails` | `internal/format/archive TestBuildTarStopsWhenTheSourceDriveIsGone` | `internal/e2e TestCancelAtEachPhase` |
 | Restore a backup | `internal/workflow/restore TestRunRefusesTheIncompleteFolderOfAnEarlierRestore` | `internal/format/archive TestRestoreStopsWhenTheDestinationIsFull` | `internal/e2e TestDriveGoneDuringRestore` | `internal/e2e TestCancelAtEachPhase` |
 | Delete backups | `internal/workflow/deletion TestDeletionGoesOnAfterACrash` | n/a: deleting writes nothing | `internal/workflow/deletion TestRunFailsWhenTheDriveIsGone` | `internal/workflow/deletion TestRunCancelsBetweenTwoSets` |
-| Remove old backups (retention) | `internal/workflow/backup TestRetentionFinishesAfterACrash` | n/a: deleting writes nothing | `internal/workflow/backup TestRetentionFailsWhenTheDriveIsGone` | `internal/e2e TestCancelAtEachPhase` |
+| Remove old backups (retention) | `internal/workflow/backup TestRetentionGoesOnAfterACrash` | n/a: deleting writes nothing | `internal/workflow/backup TestRetentionFailsWhenTheDriveIsGone` | `internal/e2e TestCancelAtEachPhase` |
 | Save config.yaml | `internal/config TestSaveTextSurvivesACrash` | `internal/config TestSaveTextOnAFullDisk` | `internal/config TestSaveTextWhenTheDriveIsGone` | n/a: one small file, written in a moment |
 
 ## Full reviews
@@ -81,62 +81,63 @@ None.
 | 2026-12-24 | Sixth full review of the critical packages (RF-210) | 1 | SF-58 |
 | 2026-12-24 | Seventh full review of the critical packages (RF-211) | 2 | SF-62, SF-63 |
 | 2026-12-25 | Eighth full review of the critical packages (RF-212) | 0 |  |
+| 2027-01-01 | Ninth full review of the critical packages (RF-215) | 1 | SF-105 |
+| 2027-01-01 | Tenth full review of the critical packages (RF-216) | 1 | SF-107 |
+| 2027-01-01 | Eleventh full review of the critical packages (RF-217) | 1 | SF-108 |
+| 2027-01-01 | Twelfth full review of the critical packages (RF-218) | 1 | SF-111 |
+| 2027-01-01 | Thirteenth full review of the critical packages (RF-219) | 1 | SF-113 |
+| 2027-01-01 | Fourteenth full review of the critical packages (RF-220) | 2 | SF-114, SF-115 |
+| 2027-01-01 | Fifteenth full review of the critical packages (RF-221) | 2 | SF-116, SF-117 |
+| 2027-01-01 | Sixteenth full review of the critical packages (RF-222) | 0 | SF-118 |
 
 ## Mutants no test noticed
 
 After each of these changes all tests of the package still passed. Some change nothing that matters; the others show what a test is missing.
 
-<details><summary>internal/format/archive: 25</summary>
+<details><summary>internal/format/archive: 16</summary>
 
-- `build.go:194 tarBuilder.visit: return nil for the error skipDirOrNil(d)`
-- `build.go:205 tarBuilder.visit: return nil for the error skipDirOrNil(d)`
-- `build.go:230 tarBuilder.visit: return nil for the error skipDirOrNil(d) (no test gets there)`
-- `build.go:279 tarBuilder.deleted: return nil for the error err`
+- `build.go:245 tarBuilder.sameButForCase: len(b.siblings) > depth+1 with >=`
+- `build.go:305 tarBuilder.unlisted: return nil for the error goneErr (no test gets there)`
+- `build.go:324 tarBuilder.unstatable: return nil for the error goneErr (no test gets there)`
 - `build.go:332 tarBuilder.unstatable: without b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reas...`
 - `build.go:439 fromBase: without e.Origin = manifest.OriginFull`
 - `build.go:442 fromBase: without e.Void = void`
-- `copyfile.go:145 tarBuilder.checkCopied: return nil for the error ctxErr (no test gets there)`
-- `copyfile.go:163 checkUnchangedWhileCopied: return nil for the error err (no test gets there)`
-- `copyfile.go:169 checkUnchangedWhileCopied: fi.Size() != size || after.ModTime != before.ModTime || after.Chang... with &&`
 - `copyfile.go:84 tarBuilder.writeFile: return nil for the error problem.Errorf("%s can't be written to the backup: %w.", problem.Pa...`
-- `copyfile.go:94 tarBuilder.writeFile: not (src.err != nil)`
-- `decide.go:62 DecideFromBase: err != nil || action == ActionSkip with &&`
-- `measure.go:71 MeasureSource: err != nil || kind == kindDir with &&`
-- `measure.go:79 MeasureSource: without m.OnlineBytes += info.Size() (no test gets there)`
-- `measure.go:83 MeasureSource: newestTime(info) >= sinceNano with >`
-- `restore.go:117 Restorer.CreateDirectories: return nil for the error err (no test gets there)`
-- `restore.go:247 Restorer.extractFile: return nil for the error err (no test gets there)`
-- `restore.go:253 Restorer.extractFile: return nil for the error err (no test gets there)`
-- `restore.go:283 Restorer.extractFile: without err = problem.Errorf("%s can't be written: %w.", problem.Path(p), c... (no test gets there)`
-- `restore.go:291 Restorer.extractFile: return nil for the error problem.Errorf("%w. The incomplete file can't be deleted either: %w... (no test gets there)`
-- `restore.go:362 Restorer.Finish: strings.Count(dirs[i].Path, "/") > strings.Count(dirs[j].Path, "/") with >=`
-- `restore.go:83 Restorer.targetPath: return nil for the error problem.Errorf("The backup holds a path that leads out of the resto... (no test gets there)`
-- `walk.go:176 walk: err == filepath.SkipDir || err == filepath.SkipAll with &&`
-- `winfile.go:149 setHandleTimes: return nil for the error problem.Errorf("The times of %s can't be set: %w.", problem.Path(pa... (no test gets there)`
+- `measure.go:81 MeasureSource: return nil for the error skipDirOrNil(d)`
+- `recent.go:23 writtenLately: max(modTime, changeTime) > at.Add(-clockMargin).UnixNano() with >=`
+- `restore.go:110 Restorer.CreateDirectories: return nil for the error err (no test gets there)`
+- `restore.go:255 Restorer.extractFile: return nil for the error err (no test gets there)`
+- `restore.go:286 Restorer.extractFile: without err = nil`
+- `restore.go:298 Restorer.extractFile: not (rmErr != nil)`
+- `restore.go:299 Restorer.extractFile: return nil for the error problem.Errorf("%w. The incomplete file can't be deleted either: %w... (no test gets there)`
+- `restore.go:325 Restorer.finishMetadata: without err = attrErr`
+- `shortnames.go:47 Restorer.reserve: return nil for the error err (no test gets there)`
 
 </details>
 
-<details><summary>internal/format/catalog: 23</summary>
+<details><summary>internal/format/catalog: 25</summary>
 
-- `inventory.go:102 OpenSet: return nil for the error err (no test gets there)`
-- `inventory.go:139 inspectParts: without info.Trailer = set.Trailer`
-- `inventory.go:148 Inventory: return nil for the error err (no test gets there)`
-- `inventory.go:161 sortNewestFirst: not (!ti.Equal(tj))`
-- `inventory.go:164 sortNewestFirst: not (infos[i].Entry.Date != infos[j].Entry.Date)`
-- `inventory.go:165 sortNewestFirst: infos[i].Entry.Date > infos[j].Entry.Date with >=`
-- `inventory.go:165 sortNewestFirst: not (infos[i].Entry.Date > infos[j].Entry.Date)`
-- `inventory.go:167 sortNewestFirst: infos[i].Entry.String() < infos[j].Entry.String() with <= (no test gets there)`
-- `inventory.go:167 sortNewestFirst: not (infos[i].Entry.String() < infos[j].Entry.String()) (no test gets there)`
-- `inventory.go:228 checkContinuity: return nil for the error problem.New("The files of the backup are missing.").WithRemedy("Put... (no test gets there)`
-- `inventory.go:263 missingPartsErr: not (len(parts) == 1)`
-- `inventory.go:264 missingPartsErr: without remedy = "Put the missing .enc file back, or create a new backup."`
-- `inventory.go:324 checkNameMatchesHeader: h.DirectoryName != entry.DirectoryName || h.ChainID != string(entry... with &&`
-- `inventory.go:324 checkNameMatchesHeader: h.DirectoryName != entry.DirectoryName || h.ChainID != string(entry... with &&`
-- `inventory.go:342 ListTempParts: return nil for the error err (no test gets there)`
-- `inventory.go:360 ListLegacyFiles: return nil for the error err (no test gets there)`
+- `inventory.go:105 OpenSet: return nil for the error err (no test gets there)`
+- `inventory.go:142 inspectParts: without info.Trailer = set.Trailer`
+- `inventory.go:151 Inventory: return nil for the error err (no test gets there)`
+- `inventory.go:157 Inventory: without sortNewestFirst(infos)`
+- `inventory.go:162 sortNewestFirst: without sort.SliceStable(infos, func(i, j int) bool { ti, tj := infos[i].Cr...`
+- `inventory.go:164 sortNewestFirst: not (!ti.Equal(tj))`
+- `inventory.go:167 sortNewestFirst: not (infos[i].Entry.Date != infos[j].Entry.Date)`
+- `inventory.go:168 sortNewestFirst: infos[i].Entry.Date > infos[j].Entry.Date with >=`
+- `inventory.go:168 sortNewestFirst: not (infos[i].Entry.Date > infos[j].Entry.Date)`
+- `inventory.go:170 sortNewestFirst: infos[i].Entry.String() < infos[j].Entry.String() with <= (no test gets there)`
+- `inventory.go:170 sortNewestFirst: not (infos[i].Entry.String() < infos[j].Entry.String()) (no test gets there)`
+- `inventory.go:231 checkContinuity: return nil for the error problem.New("The files of the backup are missing.").WithRemedy("Put... (no test gets there)`
+- `inventory.go:266 missingPartsErr: not (len(parts) == 1)`
+- `inventory.go:267 missingPartsErr: without remedy = "Put the missing .enc file back, or create a new backup."`
+- `inventory.go:327 checkNameMatchesHeader: h.DirectoryName != entry.DirectoryName || h.ChainID != string(entry... with &&`
+- `inventory.go:327 checkNameMatchesHeader: h.DirectoryName != entry.DirectoryName || h.ChainID != string(entry... with &&`
+- `inventory.go:345 ListTempParts: return nil for the error err (no test gets there)`
+- `inventory.go:363 ListLegacyFiles: return nil for the error err (no test gets there)`
 - `inventory.go:53 listParts: parts[i].seq < parts[j].seq with <=`
 - `inventory.go:53 listParts: without sort.Slice(parts, func(i, j int) bool { return parts[i].seq < parts...`
-- `inventory.go:75 SetInfo.Complete: s.Err == nil && s.Header != nil with ||`
+- `inventory.go:78 SetInfo.Complete: s.Err == nil && s.Header != nil with ||`
 - `selection.go:39 BackupRunSummaries: without sort.Slice(run.Entries, func(i, j int) bool { return run.Entries[i]...`
 - `selection.go:40 BackupRunSummaries: run.Entries[i].DirectoryName < run.Entries[j].DirectoryName with <=`
 - `selection.go:48 BackupRunSummaries: not (string(runs[i].RunID) > string(runs[j].RunID)) (no test gets there)`
@@ -144,30 +145,26 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/format/container: 22</summary>
+<details><summary>internal/format/container: 18</summary>
 
-- `header.go:115 Header.Validate: h.DiffNumber > 999 with >=`
+- `header.go:111 Header.Validate: h.DiffNumber != 0 || h.BaseDate != "" || h.BaseManifestSHA256 != "" with &&`
 - `header.go:164 Header.Encode: len(body) > maxHeaderJSON with >=`
-- `header.go:165 Header.Encode: return nil for the error problem.Errorf("Internal error: the backup's header is too large (%... (no test gets there)`
 - `header.go:170 Header.Encode: without buf[7] = 0`
 - `header.go:201 ReadHeader: length > maxHeaderJSON with >=`
+- `header.go:90 NewHeader: return nil for the error err (no test gets there)`
+- `keyset.go:104 KeySet.AddSlot: return nil for the error err (no test gets there)`
+- `keyset.go:108 KeySet.AddSlot: return nil for the error err (no test gets there)`
 - `keyset.go:154 KeySet.WeakMemory: m < weakest with <=`
-- `keyset.go:203 slotAAD: without aad = append(aad, keySetID...)`
+- `keyset.go:255 validateSlot: len(s.Label) > 100 with >=`
 - `keyset.go:302 SectionKeys.Zero: without cryptox.ZeroBytes(k.Manifest)`
-- `parts.go:58 partsReader.ReadAt: return nil for the error problem.Errorf("The backup file %s can't be read: %w.", problem.Pat... (no test gets there)`
-- `parts.go:69 partsReader.file: not (r.open != nil)`
-- `parts.go:74 partsReader.file: without r.open = nil`
-- `set.go:103 encryptManifest: without pr.CloseWithError(errManifestStopped)`
-- `set.go:104 encryptManifest: err != nil && !errors.Is(err, errManifestStopped) with ||`
+- `keyset.go:315 DeriveSectionKeys: return nil for the error err (no test gets there)`
+- `parts.go:72 partsReader.file: not (r.open != nil)`
 - `set.go:104 encryptManifest: not (err != nil)`
-- `set.go:107 encryptManifest: return nil for the error encErr`
 - `set.go:202 Set.ReadManifest: without pr.CloseWithError(errManifestStopped)`
-- `set.go:237 firstChunkOnly.Write: return nil for the error errManifestStopped`
 - `split.go:144 Writer.closeCurrent: not (s.syncOnClose)`
-- `split.go:75 Writer.Write: n > remaining with >=`
+- `split.go:145 Writer.closeCurrent: without syncErr = s.current.Sync()`
 - `split.go:90 Writer.Write: return nil for the error err (no test gets there)`
-- `trailer.go:59 DecodeTrailer: return nil for the error incompleteErr("its end is damaged (reserved field)") (no test gets there)`
-- `trailer.go:77 Trailer.check: t.ManifestLength < minSectionLen with <=`
+- `trailer.go:52 DecodeTrailer: return nil for the error incompleteErr("its end is missing")`
 
 </details>
 
@@ -206,7 +203,7 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/format/setwriter: 9</summary>
+<details><summary>internal/format/setwriter: 10</summary>
 
 - `write.go:125 Write: without tarErr = <-tarErrCh`
 - `write.go:128 Write: return nil for the error tarErr (no test gets there)`
@@ -214,6 +211,7 @@ After each of these changes all tests of the package still passed. Some change n
 - `write.go:141 Write: errors.Is(tarErr, errWriteStopped) && writeErr != nil with ||`
 - `write.go:149 Write: without removeAll(tempParts) (no test gets there)`
 - `write.go:150 Write: return nil for the error fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.",... (no test gets there)`
+- `write.go:168 flushNames: return nil for the error fsx.NewFlusher(dir).Renamed(parts)`
 - `write.go:176 newHeader: p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.C... with &&`
 - `write.go:184 newHeader: return nil for the error err (no test gets there)`
 - `write.go:199 newPartWriter: without sw.SetSyncOnClose(p.SyncParts)`
@@ -254,25 +252,22 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/security/cryptox: 11</summary>
+<details><summary>internal/security/cryptox: 9</summary>
 
-- `crypto.go:134 ValidateArgon2Params: time > MaxArgonTime with >=`
-- `crypto.go:136 ValidateArgon2Params: memoryKB > MaxArgonMemoryKB with >=`
-- `crypto.go:138 ValidateArgon2Params: threads > MaxArgonThreads with >=`
-- `crypto.go:148 RandomBytes: return nil for the error problem.Errorf("Internal error: no random bytes: %w.", err) (no test gets there)`
-- `crypto.go:212 DeriveSubkey: return nil for the error problem.Errorf("Internal error: no section key: %w.", err) (no test gets there)`
-- `crypto.go:223 newGCM: return nil for the error problem.Errorf("Internal error: no AES cipher: %w.", err) (no test gets there)`
-- `crypto.go:227 newGCM: return nil for the error problem.Errorf("Internal error: no GCM cipher: %w.", err) (no test gets there)`
-- `crypto.go:293 DecryptStream: return nil for the error problem.Errorf("The backup data can't be read: %w.", err).WithRemed... (no test gets there)`
-- `crypto.go:304 DecryptStream: return nil for the error problem.Errorf("The backup data can't be read: %w.", err).WithRemed... (no test gets there)`
-- `crypto.go:321 DecryptStream: return nil for the error problem.Errorf("The backup data is damaged: a block has the invalid... (no test gets there)`
-- `crypto.go:324 DecryptStream: len(plaintext) > 0 with >=`
+- `crypto.go:139 ValidateArgon2Params: time > MaxArgonTime with >=`
+- `crypto.go:141 ValidateArgon2Params: memoryKB > MaxArgonMemoryKB with >=`
+- `crypto.go:143 ValidateArgon2Params: threads > MaxArgonThreads with >=`
+- `crypto.go:153 RandomBytes: return nil for the error problem.Errorf("Internal error: no random bytes: %w.", err) (no test gets there)`
+- `crypto.go:217 DeriveSubkey: return nil for the error problem.Errorf("Internal error: no section key: %w.", err) (no test gets there)`
+- `crypto.go:228 newGCM: return nil for the error problem.Errorf("Internal error: no AES cipher: %w.", err) (no test gets there)`
+- `crypto.go:232 newGCM: return nil for the error problem.Errorf("Internal error: no GCM cipher: %w.", err) (no test gets there)`
+- `crypto.go:326 DecryptStream: return nil for the error problem.Errorf("The backup data is damaged: a block has the invalid... (no test gets there)`
+- `crypto.go:329 DecryptStream: len(plaintext) > 0 with >=`
 
 </details>
 
-<details><summary>internal/security/recovery: 7</summary>
+<details><summary>internal/security/recovery: 6</summary>
 
-- `recovery.go:103 Parse: r <= 'z' with <`
 - `recovery.go:114 Parse: r >= utf8.RuneSelf with >`
 - `recovery.go:118 Parse: len(all) < cap(all) with <=`
 - `recovery.go:67 Generate: return nil for the error err (no test gets there)`
@@ -282,65 +277,69 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/workflow/backup: 29</summary>
+<details><summary>internal/workflow/backup: 33</summary>
 
-- `choose.go:80 choosePlan: mode != planNewKeys && current.Existing != nil with ||`
-- `choose.go:89 choosePlan: return nil for the error blockErr (no test gets there)`
-- `keys.go:145 enrollKeySet: without cryptox.ZeroBytes(s.secret)`
-- `keys.go:146 enrollKeySet: without cryptox.ZeroBytes(s.shown)`
+- `keys.go:160 enrollKeySet: without cryptox.ZeroBytes(master)`
 - `keys.go:173 enrollKeySet: return nil for the error err (no test gets there)`
-- `keys.go:286 registerYubiKey: without cryptox.ZeroBytes(combined)`
+- `keys.go:180 enrollKeySet: return nil for the error problem.Errorf("Internal error: the new keys are invalid: %w.", err) (no test gets there)`
+- `keys.go:251 readNewPassword: without minLength = config.DefaultPasswordMinLength`
+- `keys.go:271 readNewPassword: without cryptox.ZeroBytes(pw)`
+- `keys.go:325 createRecoveryCode: without code.Zero()`
+- `keys.go:45 obtainKeys: without cryptox.ZeroBytes(master)`
 - `output.go:15 operation.logPartSummary: calls > 0 with >=`
-- `preflight.go:271 proposal.plan: folder != nil && !src.Skip with ||`
-- `preflight.go:41 proposal.report: without maxPartCount = max(maxPartCount, estimatePartCount(size.full, size....`
-- `preflight.go:63 proposal.report: without reasonLabel = ""`
-- `preflight.go:83 proposal.report: without settings = append(settings, interact.Field("Free space", fsx.Format...`
-- `retention.go:130 retentionSummary: keepDifferentials > 0 with >=`
-- `retention.go:148 deleteOrphanLogFiles: return nil for the error err (no test gets there)`
-- `retention.go:154 deleteOrphanLogFiles: without active[string(info.Entry.ChainID)] = true`
-- `retention.go:164 deleteOrphanLogFiles: not (errors.Is(err, os.ErrNotExist)) (no test gets there)`
-- `retention.go:167 deleteOrphanLogFiles: return nil for the error err (no test gets there)`
-- `retention.go:93 applyRetentionPolicy: without removed.Bytes += info.SizeBytes`
-- `set.go:109 operation.backupDirectory: n > 0 with >=`
-- `space.go:127 folderSize.toRead: not (isDiff)`
-- `workflow.go:106 Run: return nil for the error err (no test gets there)`
-- `workflow.go:128 newRunID: attempt < 100 with <=`
-- `workflow.go:131 newRunID: return nil for the error err (no test gets there)`
-- `workflow.go:220 operation.run: not (n == 1)`
-- `workflow.go:275 operation.run: without step.set(index-1, stats.Read)`
-- `workflow.go:280 operation.run: without setResult = logging.ResultWarnings`
-- `workflow.go:302 operation.run: len(written) > 0 with >=`
-- `workflow.go:337 operation.run: without result = logging.ResultWarnings`
-- `workflow.go:59 Run: return nil for the error err (no test gets there)`
-- `workflow.go:92 Run: without job.ReportPhase(u, interact.PhaseUnlocking)`
+- `output.go:15 operation.logPartSummary: not (calls > 0)`
+- `preflight.go:77 proposal.report: not (p.est.anyDiff)`
+- `preflight.go:78 proposal.report: without settings = append(settings, interact.Item(interact.StatusInfo, "The...`
+- `preflight.go:85 proposal.report: without settings = append(settings, interact.Field("Split size", fmt.Sprint...`
+- `preflight.go:89 proposal.report: without settings = append(settings, interact.Field("Retention", retentionSu...`
+- `retention.go:100 applyRetentionPolicy: without logDeleted(deleted)`
+- `retention.go:108 applyRetentionPolicy: without removed.Bytes += info.SizeBytes`
+- `retention.go:116 applyRetentionPolicy: without logDeleted(deletedLogs)`
+- `retention.go:171 withoutArrivals: !ok || !slices.Equal(known.Parts, info.Parts) || known.SizeBytes !=... with &&`
+- `retention.go:239 deleteOrphanLogFiles: without active[string(info.Entry.ChainID)] = true`
+- `set.go:103 operation.backupDirectory: not (base != nil)`
+- `set.go:115 operation.backupDirectory: n > 0 with >=`
+- `set.go:121 operation.backupDirectory: n > 0 with >=`
+- `set.go:124 operation.backupDirectory: n > 0 with >=`
+- `set.go:129 operation.backupDirectory: without stopReport()`
+- `set.go:63 operation.backupDirectory: without stopReport()`
+- `verifyafter.go:29 ownDataSizes: without sizes[i] = restorepoint.SectionSize(set, nil)`
+- `verifyafter.go:48 verifyBackupAfterWrite: without sizes = ownDataSizes(backupDir, entries)`
+- `verifyafter.go:64 verifyBackupAfterWrite: without stop()`
+- `workflow.go:107 Run: without refusals = 0`
+- `workflow.go:110 Run: return nil for the error err (no test gets there)`
+- `workflow.go:127 newRunID: without used[string(info.Entry.ChainID)] = true`
+- `workflow.go:129 newRunID: without used[info.Header.RunID] = true`
+- `workflow.go:215 operation.countNewFolders: added > 0 with >=`
+- `workflow.go:68 Run: return nil for the error err (no test gets there)`
 
 </details>
 
-<details><summary>internal/workflow/deletion: 9</summary>
+<details><summary>internal/workflow/deletion: 14</summary>
 
-- `workflow.go:111 Run: not (job.CloseLog(u, log))`
-- `workflow.go:112 Run: warnings-- for warnings++ (no test gets there)`
-- `workflow.go:134 logFile: return nil for the error err (no test gets there)`
-- `workflow.go:51 Run: return nil for the error err (no test gets there)`
-- `workflow.go:63 Run: return nil for the error err (no test gets there)`
-- `workflow.go:70 Run: warnings-- for warnings++ (no test gets there)`
-- `workflow.go:81 Run: without total += s.SizeBytes`
-- `workflow.go:85 Run: without done.Result = logging.ResultCancelled`
-- `workflow.go:90 Run: without u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.En...`
+- `workflow.go:119 Run: not (job.CloseLog(u, log))`
+- `workflow.go:120 Run: warnings-- for warnings++ (no test gets there)`
+- `workflow.go:139 deleteLog: return nil for the error problem.Errorf("The backup directory %s can't be read: %w.", proble... (no test gets there)`
+- `workflow.go:143 deleteLog: return nil for the error err (no test gets there)`
+- `workflow.go:147 deleteLog: not (e.Remedy == "")`
+- `workflow.go:148 deleteLog: without e = e.WithRemedy("Check that you may write to the backup directory ...`
+- `workflow.go:158 deleteLog: return nil for the error problem.Errorf("The log %s can't be deleted: %w.", e.Name(), err).W... (no test gets there)`
+- `workflow.go:185 logFile: return nil for the error err (no test gets there)`
+- `workflow.go:56 Run: return nil for the error err (no test gets there)`
+- `workflow.go:71 Run: return nil for the error err (no test gets there)`
+- `workflow.go:78 Run: warnings-- for warnings++ (no test gets there)`
+- `workflow.go:89 Run: without total += s.SizeBytes`
+- `workflow.go:93 Run: without done.Result = logging.ResultCancelled`
+- `workflow.go:98 Run: without u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.En...`
 
 </details>
 
-<details><summary>internal/workflow/job: 30</summary>
+<details><summary>internal/workflow/job: 25</summary>
 
-- `lock.go:46 Lock: err == nil || !errors.As(err, &busy) || !busy.Orphan() with &&`
-- `lock.go:67 LockForReading: return nil for the error err`
 - `parts.go:33 DeleteParts: return nil for the error err (no test gets there)`
 - `preflight.go:26 ValidatePreflightItems: return nil for the error problem.New(one).WithRemedy(remedy) (no test gets there)`
-- `progress.go:102 streamProgress.untilDone: not (stalledSince.IsZero()) (no test gets there)`
 - `progress.go:103 streamProgress.untilDone: without stalledSince = time.Now() (no test gets there)`
 - `progress.go:106 streamProgress.untilDone: !stallWarned && time.Since(stalledSince) >= stallWarnAfter with || (no test gets there)`
-- `progress.go:106 streamProgress.untilDone: not (time.Since(stalledSince) >= stallWarnAfter) (no test gets there)`
-- `progress.go:106 streamProgress.untilDone: time.Since(stalledSince) >= stallWarnAfter with > (no test gets there)`
 - `progress.go:108 streamProgress.untilDone: without stallWarned = true (no test gets there)`
 - `progress.go:140 TrackProgress: without report() (no test gets there)`
 - `progress.go:197 stamped.Progress: all > 0 with >=`
@@ -354,46 +353,39 @@ After each of these changes all tests of the package still passed. Some change n
 - `progress.go:93 streamProgress.untilDone: without s.logLine(false) (no test gets there)`
 - `progress.go:94 streamProgress.untilDone: without lastIn = currentIn (no test gets there)`
 - `progress.go:95 streamProgress.untilDone: without lastOut = currentOut (no test gets there)`
-- `progress.go:96 streamProgress.untilDone: without lastCalls = currentCalls (no test gets there)`
 - `progress.go:97 streamProgress.untilDone: without stalledSince = time.Time{} (no test gets there)`
-- `restorepoints.go:161 OpenRestorePoint: without parts += len(baseSet.Paths)`
-- `start.go:39 OpenSelection: return nil for the error err (no test gets there)`
-- `start.go:43 OpenSelection: without lock.Release()`
-- `start.go:59 OpenSelection: s.Warnings-- for s.Warnings++ (no test gets there)`
-- `start.go:91 ConfirmAndUnlock: return nil for the error err (no test gets there)`
-- `start.go:97 ConfirmAndUnlock: without ReportPhase(u, interact.PhaseUnlocking)`
+- `restorepoints.go:119 EachRestorePoint: without base = &baseInfo.Entry`
+- `start.go:105 ConfirmAndUnlock: without ReportPhase(u, interact.PhaseUnlocking)`
+- `start.go:45 OpenSelection: without lock.Release()`
+- `start.go:57 OpenSelection: return nil for the error err (no test gets there)`
+- `start.go:99 ConfirmAndUnlock: return nil for the error err (no test gets there)`
+- `verifications.go:130 Verifications.KeepResults: return nil for the error err (no test gets there)`
+- `verifications.go:133 Verifications.KeepResults: without fact.At = fact.Time.UTC()`
 
 </details>
 
-<details><summary>internal/workflow/plan: 27</summary>
+<details><summary>internal/workflow/plan: 20</summary>
 
 - `deletion.go:34 Deletion: without sets = sets[:0]`
-- `folders.go:113 differentialsOf: info.Entry.DirectoryName != base.Entry.DirectoryName || info.Entry.... with &&`
-- `folders.go:117 differentialsOf: newest == nil && info.Complete() with ||`
-- `folders.go:29 Folder.Label: not (p.IsDiff()) (no test gets there)`
-- `folders.go:42 Folders: src.Err != nil || src.Skip with &&`
-- `retention.go:177 folderSets.ranked: not (ordered[i].id > ordered[j].id) (no test gets there)`
-- `retention.go:187 retentionCandidates: len(kept) > retentionKeep with >=`
-- `retention.go:187 retentionCandidates: retentionKeep > 0 with >=`
-- `retention.go:208 retentionCandidates: !info.Entry.IsDiff() && ch != nil with ||`
-- `retention.go:208 retentionCandidates: not (ch != nil)`
-- `retention.go:212 retentionCandidates: without out = append(out, info)`
-- `retention.go:243 surplusDifferentials: without sort.Slice(diffs, func(i, j int) bool { if diffs[i].Entry.DiffNumbe...`
-- `retention.go:245 surplusDifferentials: diffs[i].Entry.DiffNumber > diffs[j].Entry.DiffNumber with >=`
-- `retention.go:79 RetentionPreview: !ok || src.Skip with &&`
+- `deletion.go:43 Deletion: without listed[s.Entry] = true`
+- `folders.go:136 differentialsOf: info.Entry.DirectoryName != base.Entry.DirectoryName || info.Entry.... with &&`
+- `folders.go:88 planFolder: base.Trailer.DataLength > 0 with >=`
+- `retention.go:116 RetentionPreview: without seen[src.BackupName] = true`
+- `retention.go:186 folderSets.ranked: not (ordered[i].id > ordered[j].id) (no test gets there)`
+- `retention.go:186 folderSets.ranked: ordered[i].id > ordered[j].id with >= (no test gets there)`
 - `sources.go:129 noteOverlaps: s.Err != nil || s.Skip with &&`
-- `sources.go:146 noteOverlaps: j == i || outer.Err != nil with &&`
-- `sources.go:146 noteOverlaps: j == i || outer.Err != nil || outer.Skip with &&`
+- `sources.go:142 noteOverlaps: s.Err != nil || s.Skip with &&`
 - `sources.go:146 noteOverlaps: j == i || outer.Err != nil || outer.Skip || s.normalizedPath == out... with &&`
-- `sources.go:177 groupSourcesByBasename: source.Err != nil || source.Skip with &&`
-- `sources.go:221 fillMissingBackupNames: not (sources[i].Err != nil)`
-- `sources.go:224 fillMissingBackupNames: without nameByPath[sources[i].normalizedPath] = sources[i].BackupName`
-- `sources.go:231 fillMissingBackupNames: not (sources[i].Skip)`
-- `sources.go:249 sourceAliasFromFullPath: without withoutVolume = strings.TrimLeft(withoutVolume, "\\/")`
-- `sources.go:279 sanitizeAliasPart: without b.Grow(len(trimmed))`
-- `sources.go:283 sanitizeAliasPart: r <= '9' with <`
-- `sources.go:283 sanitizeAliasPart: r <= 'Z' with <`
-- `sources.go:283 sanitizeAliasPart: r >= '0' with >`
+- `sources.go:151 noteOverlaps: not (s.Note != "")`
+- `sources.go:152 noteOverlaps: without note = s.Note + "; " + note (no test gets there)`
+- `sources.go:185 groupSourcesByBasename: without unusable[source.normalizedPath] = source.Err != nil`
+- `sources.go:198 assignNamesByGroup: without sources[indices[0]].BackupName = naming.DirectoryBaseName(sources[i...`
+- `sources.go:253 sourceAliasFromFullPath: without withoutVolume = strings.TrimLeft(withoutVolume, "\\/")`
+- `sources.go:258 sourceAliasFromFullPath: len(rawSegments) > 0 with >=`
+- `sources.go:283 sanitizeAliasPart: without b.Grow(len(trimmed))`
+- `sources.go:287 sanitizeAliasPart: r <= '9' with <`
+- `sources.go:287 sanitizeAliasPart: r <= 'Z' with <`
+- `sources.go:287 sanitizeAliasPart: r <= 'z' with <`
 
 </details>
 
@@ -416,14 +408,14 @@ After each of these changes all tests of the package still passed. Some change n
 - `preflight.go:90 restorePreflightReport: without rows = append(rows, interact.Heading("Restore destination"))`
 - `preflight.go:92 restorePreflightReport: without rows = append(rows, interact.Item(interact.StatusError, destDisplay))`
 - `preflight.go:95 restorePreflightReport: without rows = append(rows, interact.Item(interact.StatusOK, destDisplay))`
-- `run.go:101 operation.run: without job.LogStart(o.log, "Restore", o.selected)`
-- `run.go:153 operation.restoreEntry: return nil for the error err (no test gets there)`
-- `run.go:176 operation.restoreEntry: return nil for the error problem.Errorf("The folder %s can't be created: %w.", problem.Path(... (no test gets there)`
-- `run.go:185 operation.restoreEntry: not (errors.Is(err, os.ErrExist))`
-- `run.go:188 operation.restoreEntry: return nil for the error problem.Errorf("The folder %s can't be created: %w.", problem.Path(... (no test gets there)`
-- `run.go:196 operation.restoreEntry: err == nil && o.fat32 with ||`
-- `run.go:203 operation.restoreEntry: without stopReport()`
-- `run.go:232 operation.restoreEntry: warnings > 0 with >=`
+- `run.go:102 operation.run: without job.LogStart(o.log, "Restore", o.selected)`
+- `run.go:154 operation.restoreEntry: return nil for the error err (no test gets there)`
+- `run.go:177 operation.restoreEntry: return nil for the error problem.Errorf("The folder %s can't be created: %w.", problem.Path(... (no test gets there)`
+- `run.go:186 operation.restoreEntry: not (errors.Is(err, os.ErrExist))`
+- `run.go:189 operation.restoreEntry: return nil for the error problem.Errorf("The folder %s can't be created: %w.", problem.Path(... (no test gets there)`
+- `run.go:197 operation.restoreEntry: err == nil && o.fat32 with ||`
+- `run.go:206 operation.restoreEntry: without stopReport()`
+- `run.go:236 operation.restoreEntry: warnings > 0 with >=`
 - `run.go:61 Run: without sel.AddLockIssue(&details)`
 - `run.go:62 Run: without u.ShowRestorePlan(restorePlan(preflight, restorePath, free, keys, d...`
 - `run.go:67 Run: return nil for the error err (no test gets there)`
@@ -431,7 +423,7 @@ After each of these changes all tests of the package still passed. Some change n
 
 </details>
 
-<details><summary>internal/workflow/restorepoint: 17</summary>
+<details><summary>internal/workflow/restorepoint: 15</summary>
 
 - `decrypt_pipeline.go:22 recordingWriter.Write: not (err != nil)`
 - `decrypt_pipeline.go:23 recordingWriter.Write: without r.failed.Store(true)`
@@ -439,17 +431,15 @@ After each of these changes all tests of the package still passed. Some change n
 - `decrypt_pipeline.go:38 reading.decrypt: not (rd.verifyOnly)`
 - `decrypt_pipeline.go:39 reading.decrypt: without verb = "verified"`
 - `decrypt_pipeline.go:61 reading.decrypt: consumeErr != nil && (decErr == nil || rw.failed.Load()) with ||`
-- `restorepoint.go:102 read: return nil for the error err (no test gets there)`
-- `restorepoint.go:107 read: without err = rd.decrypt(ctx, base, baseKeys, func(tarStream io.Reader) err...`
-- `restorepoint.go:111 read: return nil for the error err (no test gets there)`
-- `restorepoint.go:125 read: return nil for the error err (no test gets there)`
-- `restorepoint.go:154 VerifyOwnData: return nil for the error err (no test gets there)`
-- `restorepoint.go:162 VerifyOwnData: without r.ExpectOwnContentOnly()`
-- `restorepoint.go:170 VerifyOwnData: return nil for the error err (no test gets there)`
-- `restorepoint.go:64 read: return nil for the error err (no test gets there)`
-- `restorepoint.go:78 read: return nil for the error err (no test gets there)`
-- `restorepoint.go:84 read: return nil for the error problem.Errorf("The full backup of %s can't be used: %w.", base.Hea... (no test gets there)`
-- `restorepoint.go:90 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:101 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:113 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:136 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:165 VerifyOwnData: return nil for the error err (no test gets there)`
+- `restorepoint.go:173 VerifyOwnData: without r.ExpectOwnContentOnly()`
+- `restorepoint.go:181 VerifyOwnData: return nil for the error err (no test gets there)`
+- `restorepoint.go:75 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:89 read: return nil for the error err (no test gets there)`
+- `restorepoint.go:95 read: return nil for the error rd.out.baseFailed(problem.Errorf("The full backup of %s can't be us... (no test gets there)`
 
 </details>
 
@@ -488,12 +478,12 @@ After each of these changes all tests of the package still passed. Some change n
 
 <details><summary>internal/workflow/verify: 7</summary>
 
-- `workflow.go:114 verifyPreflightReport: totalBytes > 0 with >=`
-- `workflow.go:170 operation.verifyEntry: without stopReport()`
+- `workflow.go:115 verifyPreflightReport: totalBytes > 0 with >=`
+- `workflow.go:175 operation.verifyEntry: without stopReport()`
 - `workflow.go:48 Run: without sel.AddLockIssue(&details)`
 - `workflow.go:49 Run: without u.ShowVerifyPlan(verifyPlan(preflight, keys, details))`
-- `workflow.go:78 operation.run: without job.LogStart(o.log, "Verification", o.selected)`
-- `workflow.go:89 operation.run: skipped > 0 with >=`
-- `workflow.go:95 operation.run: warningCount-- for warningCount++ (no test gets there)`
+- `workflow.go:79 operation.run: without job.LogStart(o.log, "Verification", o.selected)`
+- `workflow.go:90 operation.run: skipped > 0 with >=`
+- `workflow.go:96 operation.run: warningCount-- for warningCount++ (no test gets there)`
 
 </details>
