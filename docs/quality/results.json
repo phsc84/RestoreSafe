@@ -1,5 +1,5 @@
 {
-  "commit": "2c1e993",
+  "commit": "d301c2d",
   "date": "2027-01-01",
   "checks": {
     "deadcode": [],
@@ -11,7 +11,7 @@
   },
   "size": {
     "files": 199,
-    "functions": 1470,
+    "functions": 1472,
     "over": [
       {
         "name": "internal/gui/view/strings.go",
@@ -68,8 +68,8 @@
       "reached": 297
     },
     "internal/gui": {
-      "statements": 3783,
-      "reached": 2758
+      "statements": 3800,
+      "reached": 2775
     },
     "internal/gui/flow": {
       "statements": 226,

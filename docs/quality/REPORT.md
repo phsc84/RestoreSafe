@@ -2,7 +2,7 @@
 
 Written by `go tool quality` from the files beside it; do not edit it. [SPEC-quality.md](../SPEC-quality.md) says what the measures and levels mean.
 
-**Level 3 (Proven).** The goal is level 3. Measured 2027-01-01 at `2c1e993`.
+**Level 3 (Proven).** The goal is level 3. Measured 2027-01-01 at `d301c2d`.
 
 ## Conditions
 
@@ -54,7 +54,7 @@ Only a package's own tests count. A mutant is a deliberate bug.
 
 ## Above a size limit, without a reason
 
-Measured: 199 files, 1470 functions.
+Measured: 199 files, 1472 functions.
 
 None.
 
