@@ -193,11 +193,21 @@ function Select-ListItem($list, [int]$index = 0) {
 # them: "<first column>; <Header>: <value>; ...", e.g. "Docs; Type: DIFF 2;
 # Why: ..."; some Windows versions, the CI runner's among them, separate the
 # columns with ", ". The header is a child of its own, so the rows are counted with
-# LVM_GETITEMCOUNT.
+# LVM_GETITEMCOUNT. The window can fill the list anew meanwhile: a row that was
+# counted is then gone ("Value does not fall within the expected range"), so
+# the list is read again, for up to 2 s.
 function Get-ListRows($list) {
-  $n = [int][U]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
-  $acc = [Acc]::Of($list)
-  for ($i = 1; $i -le $n; $i++) { "$($acc.accName($i)); $($acc.accDescription($i))" }
+  for ($try = 1; ; $try++) {
+    $n = [int][U]::SendMessage($list, 0x1004, [IntPtr]::Zero, [IntPtr]::Zero)
+    $acc = [Acc]::Of($list)
+    try {
+      $rows = @(for ($i = 1; $i -le $n; $i++) { "$($acc.accName($i)); $($acc.accDescription($i))" })
+      return $rows
+    } catch {
+      if ($try -ge 20) { throw }
+      Start-Sleep -Milliseconds 100
+    }
+  }
 }
 
 # Labels returns the texts of the visible labels of $parent.
