@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -97,9 +99,44 @@ func TestRecordDamage(t *testing.T) {
 	if got := out(); strings.Contains(got, `"kind":"verify"`) {
 		t.Errorf("recorded: %s", got)
 	}
-	log, out = testutil.NewLog(t, "info")
-	RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cryptox.ErrCorrupted))
-	if got := out(); !strings.Contains(got, `"kind":"verify","result":"failed","set":"`+info.Entry.String()+`","nonce":"`+info.Header.FactNonce()+`"`) {
-		t.Errorf("got %s", got)
+
+	for _, cause := range []error{cryptox.ErrCorrupted, cryptox.ErrMalformed} {
+		log, out := testutil.NewLog(t, "info")
+		RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cause))
+		if got := out(); !strings.Contains(got, `"kind":"verify","result":"failed","set":"`+info.Entry.String()+`","nonce":"`+info.Header.FactNonce()+`"`) {
+			t.Errorf("got %s", got)
+		}
+	}
+}
+
+// A set that Windows couldn't read isn't damaged, and the page must not call
+// it that; a drive that can't read its own data back is damaged.
+func TestAFailureToReadIsNoDamage(t *testing.T) {
+	t.Parallel()
+	info := verifiedSet("AAA001", "aa")
+	for name, tc := range map[string]struct {
+		err     error
+		damaged bool
+	}{
+		"network gone":  {&os.PathError{Op: "read", Path: "x", Err: windows.ERROR_NETNAME_DELETED}, false},
+		"in use":        {problem.Errorf("The backup file can't be opened: %w.", windows.ERROR_SHARING_VIOLATION), false},
+		"gone":          {&os.PathError{Op: "open", Path: "x", Err: windows.ERROR_PATH_NOT_FOUND}, false},
+		"bad sector":    {&os.PathError{Op: "read", Path: "x", Err: windows.ERROR_CRC}, true},
+		"checksum":      {cryptox.ErrCorrupted, true},
+		"wrong content": {problem.New("The content doesn't match its checksum."), true},
+	} {
+		path := naming.LogFileName(t.TempDir(), "2026-09-01", "AAA001")
+		log, err := logging.NewLogger(path, "info")
+		if err != nil {
+			t.Fatal(err)
+		}
+		RecordVerifyFailed(log, info.Entry, info.Header, tc.err)
+		log.Close()
+		infos := []catalog.SetInfo{info}
+		v := ReadVerifications(filepath.Dir(path), infos)
+		v.Mark(infos)
+		if _, known := v.Newest[info.Entry.String()]; infos[0].VerifyFailed != tc.damaged || known != tc.damaged {
+			t.Errorf("%s: marked as damaged %v, want %v", name, infos[0].VerifyFailed, tc.damaged)
+		}
 	}
 }

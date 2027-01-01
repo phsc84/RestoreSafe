@@ -51,12 +51,12 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		if err != nil {
 			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
-			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
+			job.RecordVerifyFailed(log, entry, nil, err)
 			continue
 		}
-		nonce := set.Header.FactNonce()
-		// A differential's own data is checked; its full backup was
-		// verified when it was written.
+		// A differential's own data is checked. Its full backup was verified
+		// when it was written, if the setting was on then
+		// (health.Snapshot.Verification).
 		var done atomic.Int64
 		stop := job.TrackProgress(job.Stamp(rep, interact.PhaseVerifying, i+1, len(entries), sizes), interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, nil)}, &done)
 		m, err := restorepoint.VerifyOwnData(ctx, set, master, restorepoint.Output{Log: log, Done: &done})
@@ -69,11 +69,11 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		if err != nil {
 			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
-			log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Nonce: nonce, Error: err.Error()})
+			job.RecordVerifyFailed(log, entry, set.Header, err)
 			continue
 		}
 		log.Info("  Verified: %d part file(s), %d file(s) - [%s] verified", parts, m.Footer.Files, entry.DirectoryName)
-		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String(), Nonce: nonce})
+		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String(), Nonce: set.Header.FactNonce()})
 	}
 
 	if failures == 0 {
@@ -95,7 +95,7 @@ func (o *operation) readBack(written []naming.BackupEntry) int {
 		}
 		failures++
 		o.log.Error("  The new backup of [%s] can't be read back: %v", entry.DirectoryName, err)
-		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error()})
+		job.RecordVerifyFailed(o.log, entry, nil, err)
 	}
 	return failures
 }

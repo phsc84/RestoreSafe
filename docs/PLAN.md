@@ -52,12 +52,13 @@
 | SF-105 | Retention doesn't count a full backup that can't be read (A.2; core spec 6.1, 9). Found by RF-215 | Developer | done 2027-01-01 |
 | SF-106 | A folder keeps its backup name while another one of the same name can't be reached (A.2). Found by RF-215 | Developer | done 2027-01-01 |
 | SF-107 | After a verification found a backup damaged, the next one is a full backup, and retention doesn't count the damaged one (A.2; core spec 6.1, 8, 9, 10; GUI spec 11.4). Found by RF-216 | Developer | done 2027-01-01 |
+| SF-108 to SF-110 | True results of verifications: a differential is verified only with its full backup, a set out of reach isn't damaged, and damaged blocks are always recorded (A.2; core spec 6, 8; GUI spec 11.4). Found by RF-217 | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-108, RF-218.
+Next free IDs: SF-111, RF-219.
 
 # Part A: Fixes and gaps
 
@@ -117,6 +118,9 @@ Next free IDs: SF-108, RF-218.
 | SF-105 | High, data loss, rare | A planned differential whose full backup turned out damaged became a full backup, as it should, but retention still counted the damaged one as a chain to keep and deleted an older good one, which the plan hadn't listed. Found by RF-215. | Each full backup that counts as kept is read first; a damaged one doesn't count (core 9). | Done |
 | SF-106 | Low | With two folders of the same name, one of them on a drive that isn't connected, the other lost the path in its backup name, so the pages showed it as never backed up. No backup could start meanwhile. Found by RF-215. | A folder that can't be backed up counts for the names, too. | Done |
 | SF-107 | High, wrong result | After a verification had found a full backup damaged, the next backup was a differential of it: it ended as successful without a warning, but couldn't be restored completely. Retention counted the damaged chain as one to keep and would later have deleted an older good one. The page said "Create a new backup", which did just that. Found by RF-216. | A failed verification leads to a full backup, and its chain doesn't count (core 6.1, 9). A restore records the damage it finds, and a differential's verification names its full backup when that is the damaged one (core 8). | Done |
+| SF-108 | High, wrong result | With `verify_after_backup: true`, Restore backup showed a differential as Verified although its full backup was never verified (the setting was turned on later) or was damaged: only the differential's own data is read after a backup. Found by RF-217. | A differential counts as verified only when the newest result of its full backup is good, and as damaged when that is damaged (GUI 11.4). | Done |
+| SF-109 | Medium | A verification that stopped because the network drive was gone or a file was in use was recorded as failed: the pages called the backup damaged, and since SF-107 the next backup would have been a full one for it. Found by RF-217. | Such a result is marked as unreadable and says nothing about the set (core 8, GUI 11.4). | Done |
+| SF-110 | Low | Damage in the form of a block, such as sectors full of zeros, failed a restore or backup, but wasn't recorded as damage of the set as other damage is. Found by RF-217. | The errors about the form of a block have a cause of their own, `cryptox.ErrMalformed`, which `job.RecordDamage` knows. | Done |
 
 ## A.3 Behaviour to know
 
@@ -465,8 +469,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-105 and SF-106 right themselves; and where does the program know or learn that something is wrong, and does every later step of the same run, and the next run, still act as if it were right?
 Acceptance: as RF-205.
 
-**RF-217 (P1) Eleventh full review.** Open. Evidence: RF-216 found a serious defect.
+**RF-217 (P1) Eleventh full review.** Done 2027-01-01: one serious defect (SF-108), and SF-109 and SF-110. Evidence: RF-216 found a serious defect.
 Change: all 18 packages read again. Questions this time: is the fix of SF-107 right itself, together with SF-105; and for each message that says something was done, kept, checked or deleted: is it true in every path that leads to it, and is each thing that isn't done said?
+Acceptance: as RF-205.
+
+**RF-218 (P1) Twelfth full review.** Open. Evidence: RF-217 found a serious defect.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-107 to SF-110 right themselves; and for each comparison, limit and order (dates, times, sizes, numbers, names, sorting): what happens at the limit itself, with equal values, and with a value from another clock, drive or version?
 Acceptance: as RF-205.
 
 ## F.2 Measurement
