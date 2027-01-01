@@ -42,6 +42,7 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 	log.Info("Verifying backup integrity")
 
 	failures := 0
+	var results *job.Verifications // none yet of sets just written
 	var sizes []int64
 	if rep != nil {
 		sizes = ownDataSizes(backupDir, entries)
@@ -51,7 +52,7 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		if err != nil {
 			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
-			job.RecordVerifyFailed(log, entry, nil, err)
+			results.RecordFailed(log, entry, nil, err)
 			continue
 		}
 		// A differential's own data is checked. Its full backup was verified
@@ -69,11 +70,11 @@ func verifyBackupAfterWrite(ctx context.Context, rep interact.ProgressReporter, 
 		if err != nil {
 			log.Error("  The verification of the new backup of [%s] failed: %v. %s", entry.DirectoryName, err, verifyKeptRemedy)
 			failures++
-			job.RecordVerifyFailed(log, entry, set.Header, err)
+			results.RecordFailed(log, entry, set.Header, err)
 			continue
 		}
 		log.Info("  Verified: %d part file(s), %d file(s) - [%s] verified", parts, m.Footer.Files, entry.DirectoryName)
-		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String(), Nonce: set.Header.FactNonce()})
+		results.RecordOK(log, entry, set.Header, nil)
 	}
 
 	if failures == 0 {
@@ -95,7 +96,7 @@ func (o *operation) readBack(written []naming.BackupEntry) int {
 		}
 		failures++
 		o.log.Error("  The new backup of [%s] can't be read back: %v", entry.DirectoryName, err)
-		job.RecordVerifyFailed(o.log, entry, nil, err)
+		o.verifications.RecordFailed(o.log, entry, nil, err)
 	}
 	return failures
 }

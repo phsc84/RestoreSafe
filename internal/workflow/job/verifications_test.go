@@ -95,14 +95,14 @@ func TestRecordDamage(t *testing.T) {
 	t.Parallel()
 	info := verifiedSet("AAA001", "aa")
 	log, out := testutil.NewLog(t, "info")
-	RecordDamage(log, info.Entry, info.Header, errors.New("in use"))
+	(*Verifications)(nil).RecordDamage(log, info.Entry, info.Header, errors.New("in use"))
 	if got := out(); strings.Contains(got, `"kind":"verify"`) {
 		t.Errorf("recorded: %s", got)
 	}
 
 	for _, cause := range []error{cryptox.ErrCorrupted, cryptox.ErrMalformed} {
 		log, out := testutil.NewLog(t, "info")
-		RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cause))
+		(*Verifications)(nil).RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cause))
 		if got := out(); !strings.Contains(got, `"kind":"verify","result":"failed","set":"`+info.Entry.String()+`","nonce":"`+info.Header.FactNonce()+`"`) {
 			t.Errorf("got %s", got)
 		}
@@ -130,13 +130,79 @@ func TestAFailureToReadIsNoDamage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		RecordVerifyFailed(log, info.Entry, info.Header, tc.err)
+		(*Verifications)(nil).RecordFailed(log, info.Entry, info.Header, tc.err)
 		log.Close()
 		infos := []catalog.SetInfo{info}
 		v := ReadVerifications(filepath.Dir(path), infos)
 		v.Mark(infos)
 		if _, known := v.Newest[info.Entry.String()]; infos[0].VerifyFailed != tc.damaged || known != tc.damaged {
 			t.Errorf("%s: marked as damaged %v, want %v", name, infos[0].VerifyFailed, tc.damaged)
+		}
+	}
+}
+
+// A result counts as newer than those known before it, also when the clock
+// was ahead at that time: otherwise an old good result would hide the damage
+// found now, and the next backup would be a differential of it (SF-111).
+func TestANewResultIsNewerThanTheKnownOnes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	full := verifiedSet("AAA001", "aa")
+	diff := verifiedSet("AAA001", "dd")
+	diff.Entry.DiffNumber = 1
+	infos := []catalog.SetInfo{diff, full}
+	inLog := func(run string, write func(v *Verifications, log *logging.Logger)) {
+		t.Helper()
+		v := ReadVerifications(dir, infos)
+		log, err := logging.NewLogger(naming.LogFileName(dir, "2026-09-01", naming.BackupID(run)), "info")
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(v, log)
+		log.Close()
+	}
+	newest := func(info catalog.SetInfo) logging.Fact {
+		return ReadVerifications(dir, infos).Newest[info.Entry.String()]
+	}
+	ahead := time.Now().Add(48 * time.Hour).UTC()
+	inLog("RUN001", func(_ *Verifications, log *logging.Logger) {
+		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: full.Entry.String(), Nonce: full.Header.FactNonce(), At: ahead})
+	})
+	inLog("RUN002", func(v *Verifications, log *logging.Logger) {
+		v.RecordFailed(log, full.Entry, full.Header, cryptox.ErrCorrupted)
+	})
+	failed := newest(full)
+	if failed.Result != logging.ResultFailed || !failed.Time.After(ahead) {
+		t.Fatalf("the damage found last is hidden: %+v", failed)
+	}
+	// A whole verification of the differential is newer than the damage of
+	// its full backup, too.
+	inLog("RUN003", func(v *Verifications, log *logging.Logger) { v.RecordOK(log, diff.Entry, diff.Header, &full.Entry) })
+	if got := newest(diff); got.Result != logging.ResultOK || !got.Whole || got.OwnData || !got.Time.After(failed.Time) {
+		t.Errorf("after both were read: %+v", got)
+	}
+	// Two results of one run keep their order, and one that says nothing
+	// about the set isn't remembered.
+	inLog("RUN004", func(v *Verifications, log *logging.Logger) {
+		v.RecordOK(log, full.Entry, full.Header, nil)
+		v.RecordFailed(log, full.Entry, full.Header, windows.ERROR_SHARING_VIOLATION)
+		if got := v.Newest[full.Entry.String()]; got.Result != logging.ResultOK || !got.Time.After(failed.Time) {
+			t.Errorf("remembered: %+v", got)
+		}
+	})
+	if got := newest(full); got.Result != logging.ResultOK || got.Whole {
+		t.Errorf("after a good verification: %+v", got)
+	}
+}
+
+// Without an earlier result, the time is that of the clock.
+func TestAResultHasTheTimeOfTheClock(t *testing.T) {
+	t.Parallel()
+	info := verifiedSet("AAA001", "aa")
+	for _, v := range []*Verifications{nil, NewVerifications([]catalog.SetInfo{info})} {
+		before := time.Now()
+		if at := v.stamp(info.Entry); at.Before(before) || at.After(time.Now()) || at.Location() != time.UTC {
+			t.Errorf("stamp %v", at)
 		}
 	}
 }

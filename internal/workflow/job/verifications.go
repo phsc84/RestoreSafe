@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -100,24 +101,62 @@ func (v *Verifications) Mark(infos []catalog.SetInfo) []naming.BackupID {
 	return runs
 }
 
+// stamp returns the time of a new result: now, or after the results known of
+// the sets entries. A clock that was ahead would otherwise let an old good
+// result hide the damage found now.
+func (v *Verifications) stamp(entries ...naming.BackupEntry) time.Time {
+	at := time.Now().UTC()
+	if v == nil {
+		return at
+	}
+	for _, e := range entries {
+		if known, ok := v.Newest[e.String()]; ok && !at.After(known.Time) {
+			at = known.Time.UTC().Add(time.Second)
+		}
+	}
+	return at
+}
+
+// RecordOK writes the result of a good verification of the set entry, whose
+// header is h. base is the full backup of a differential that was read with
+// it, nil for a full backup and when only the differential's own data was. v
+// may be nil, for a set this run wrote.
+func (v *Verifications) RecordOK(log *logging.Logger, entry naming.BackupEntry, h *container.Header, base *naming.BackupEntry) {
+	fact := logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: entry.String(), Nonce: h.FactNonce(), At: v.stamp(entry)}
+	if base != nil {
+		fact.Whole, fact.At = true, v.stamp(entry, *base)
+	}
+	v.record(log, fact)
+}
+
+// record writes fact and remembers it for the next stamp.
+func (v *Verifications) record(log *logging.Logger, fact logging.Fact) {
+	log.Fact(fact)
+	if v != nil && !fact.Unreadable {
+		fact.Time = fact.At
+		v.Newest[fact.Set] = fact
+	}
+}
+
 // RecordDamage writes the result of a failed verification for the set entry,
 // whose header is h, when err says that its data is damaged: the operation
 // that came across it found what a verification finds. Any other err, such as
 // a file in use, says nothing about the backup.
-func RecordDamage(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
+func (v *Verifications) RecordDamage(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
 	if errors.Is(err, cryptox.ErrCorrupted) || errors.Is(err, cryptox.ErrMalformed) {
-		RecordVerifyFailed(log, entry, h, err)
+		v.RecordFailed(log, entry, h, err)
 	}
 }
 
-// RecordVerifyFailed writes the result of a verification of the set entry,
-// whose header is h (nil when it can't be read), that failed with err.
-func RecordVerifyFailed(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
-	fact := logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error(), Unreadable: outOfReach(err)}
+// RecordFailed writes the result of a verification of the set entry, whose
+// header is h (nil when it can't be read), that failed with err. v may be
+// nil, as for RecordOK.
+func (v *Verifications) RecordFailed(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
+	fact := logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: entry.String(), Error: err.Error(), Unreadable: outOfReach(err), At: v.stamp(entry)}
 	if h != nil {
 		fact.Nonce = h.FactNonce()
 	}
-	log.Fact(fact)
+	v.record(log, fact)
 }
 
 // outOfReach reports whether err says that Windows couldn't read a set, as
