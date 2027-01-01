@@ -100,7 +100,7 @@ func TestRecordDamage(t *testing.T) {
 		t.Errorf("recorded: %s", got)
 	}
 
-	for _, cause := range []error{cryptox.ErrCorrupted, cryptox.ErrMalformed} {
+	for _, cause := range []error{cryptox.ErrCorrupted, cryptox.ErrMalformed, errors.Join(container.ErrDrive, windows.ERROR_CRC)} {
 		log, out := testutil.NewLog(t, "info")
 		(*Verifications)(nil).RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cause))
 		if got := out(); !strings.Contains(got, `"kind":"verify","result":"failed","set":"`+info.Entry.String()+`","nonce":"`+info.Header.FactNonce()+`"`) {
@@ -121,7 +121,7 @@ func TestAFailureToReadIsNoDamage(t *testing.T) {
 		"network gone":  {&os.PathError{Op: "read", Path: "x", Err: windows.ERROR_NETNAME_DELETED}, false},
 		"in use":        {problem.Errorf("The backup file can't be opened: %w.", windows.ERROR_SHARING_VIOLATION), false},
 		"gone":          {&os.PathError{Op: "open", Path: "x", Err: windows.ERROR_PATH_NOT_FOUND}, false},
-		"bad sector":    {&os.PathError{Op: "read", Path: "x", Err: windows.ERROR_CRC}, true},
+		"bad sector":    {errors.Join(container.ErrDrive, windows.ERROR_CRC), true},
 		"checksum":      {cryptox.ErrCorrupted, true},
 		"wrong content": {problem.New("The content doesn't match its checksum."), true},
 	} {
@@ -204,5 +204,18 @@ func TestAResultHasTheTimeOfTheClock(t *testing.T) {
 		if at := v.stamp(info.Entry); at.Before(before) || at.After(time.Now()) || at.Location() != time.UTC {
 			t.Errorf("stamp %v", at)
 		}
+	}
+}
+
+// A log that can't be read may hold the only result about another set, so
+// its run can't be deleted; the other runs can (SF-115).
+func TestKeepResultsNeedsTheLogOfTheRun(t *testing.T) {
+	v := NewVerifications(nil)
+	v.Unread = []string{"2026-09-01_AAA001.log"}
+	if err := v.KeepResults(t.TempDir(), nil, "AAA001"); err == nil {
+		t.Error("the results of a log that can't be read count as kept")
+	}
+	if err := v.KeepResults(t.TempDir(), nil, "BBB002"); err != nil {
+		t.Errorf("another run: %v", err)
 	}
 }

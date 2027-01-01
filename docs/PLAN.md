@@ -55,12 +55,13 @@
 | SF-108 to SF-110 | True results of verifications: a differential is verified only with its full backup, a set out of reach isn't damaged, and damaged blocks are always recorded (A.2; core spec 6, 8; GUI spec 11.4). Found by RF-217 | Developer | done 2027-01-01 |
 | SF-111, SF-112 | The result of a verification found last counts, whatever the clock said before; SF-108 and SF-110 in the cases they missed (A.2; GUI spec 11.4). Found by RF-218 | Developer | done 2027-01-01 |
 | SF-113 | Deleting a log keeps what it says of backups that are still there (A.2; core spec 9.1). Found by RF-219 | Developer | done 2027-01-01 |
+| SF-114, SF-115 | Damage that the drive reports counts like a wrong checksum, and a log that can't be read leads to a warning and no cleanup (A.2; core spec 6.1, 8, 9). Found by RF-220 | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-114, RF-221.
+Next free IDs: SF-116, RF-222.
 
 # Part A: Fixes and gaps
 
@@ -126,6 +127,8 @@ Next free IDs: SF-114, RF-221.
 | SF-111 | High, wrong result | The newest result of a verification was found by the local time of its log line. A good result from a clock that was ahead, or from another time zone, hid the damage that a later verification found: the page said Verified, and the next backup was a differential of the damaged full backup. Found by RF-218. | A result has its time in UTC, and one later than those known of the set (GUI 11.4). | Done |
 | SF-112 | Low | SF-108 took a verification by hand for one of the differential's own data when the log had no result of its backup, as after a crash: the page never said Verified. SF-110 missed a block whose length is damaged so that it ends after its section; the message was then only "EOF". Found by RF-218. | A verification that read both is marked as `whole`; the end of the data inside a block counts as damage and has words. | Done |
 | SF-113 | High, wrong result | The verification of a differential that finds its full backup damaged writes that into the log of the differential's run. When the user deleted the differential and then its log, the result was gone, and the next backup was a differential of the damaged full backup again. Found by RF-219. | Before a log is deleted, its newest results about sets that are still there go into the logs of their own runs (core 9.1). | Done |
+| SF-114 | High, wrong result | A restore or a backup that failed to read a backup because its drive reported an error, such as a bad sector, didn't record the damage, so the next backup was a differential of it (as SF-107). A verification took some of these errors, such as a checksum of ReFS that doesn't match, for a set out of reach (SF-109). Found by RF-220. | Every error of Windows from reading a part file counts as damage (`container.ErrDrive`), except those known to say nothing about the content (core 8). | Done |
+| SF-115 | High, wrong result | A log that another program had locked was taken for one without results: the damage it named was unknown to the backup, which ended as successful as a differential of the damaged set. Found by RF-220. | The backup ends with a warning, and nothing is deleted (core 6.1, 9). | Done |
 
 ## A.3 Behaviour to know
 
@@ -486,8 +489,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-107 to SF-112 right themselves, and do they fit together; and for everything the program writes and reads again later (sets, logs and their facts, the lock file, unfinished folders): what does each reader do when it is missing, cut off, from an older version, or written by a run that stopped halfway?
 Acceptance: as RF-205.
 
-**RF-220 (P1) Fourteenth full review.** Open. Evidence: RF-219 found a serious defect.
+**RF-220 (P1) Fourteenth full review.** Done 2027-01-01: two serious defects (SF-114, SF-115). Evidence: RF-219 found a serious defect.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-107 to SF-113 right themselves, and do they fit together; and for everything a user can do between two runs or while one runs (delete, move, rename, copy back or open files, change `config.yaml`, change the keys, restore into a folder in use): which decision of the next step is then wrong, and does the user learn of it?
+Acceptance: as RF-205.
+
+**RF-221 (P1) Fifteenth full review.** Open. Evidence: RF-220 found serious defects.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-105 to SF-115 right themselves, and do they fit together; and for each error that the code drops, turns into another one, or only logs: what does the run report in the end, and is that still true?
 Acceptance: as RF-205.
 
 ## F.2 Measurement

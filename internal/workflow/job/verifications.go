@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/windows"
-
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -28,6 +26,9 @@ type Verifications struct {
 	runs map[string]naming.BackupID
 	// nonces maps the names of the sets to their FactNonce.
 	nonces map[string]string
+	// Unread are the names of the logs that couldn't be read, as when
+	// another program has one open: they may name a damaged set.
+	Unread []string
 }
 
 // NewVerifications returns the results about the sets infos, none yet.
@@ -42,7 +43,7 @@ func NewVerifications(infos []catalog.SetInfo) *Verifications {
 }
 
 // ReadVerifications reads the results from every log in backupDir. A log
-// that can't be read has none.
+// that can't be read is in Unread.
 func ReadVerifications(backupDir string, infos []catalog.SetInfo) *Verifications {
 	v := NewVerifications(infos)
 	entries, err := os.ReadDir(backupDir)
@@ -54,9 +55,11 @@ func ReadVerifications(backupDir string, infos []catalog.SetInfo) *Verifications
 		if !ok || e.IsDir() {
 			continue
 		}
-		if facts, err := logging.ReadFacts(filepath.Join(backupDir, e.Name())); err == nil {
-			v.Add(run, facts)
+		facts, err := logging.ReadFacts(filepath.Join(backupDir, e.Name()))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			v.Unread = append(v.Unread, e.Name())
 		}
+		v.Add(run, facts)
 	}
 	return v
 }
@@ -106,6 +109,11 @@ func (v *Verifications) Mark(infos []catalog.SetInfo) []naming.BackupID {
 // deleted: that of a differential can be the only one that names its full
 // backup as damaged (SF-113). infos are the sets in backupDir.
 func (v *Verifications) KeepResults(backupDir string, infos []catalog.SetInfo, run naming.BackupID) error {
+	for _, name := range v.Unread {
+		if _, id, _ := naming.ParseLogFileName(name); id == run {
+			return problem.Errorf("The log %s can't be read.", name)
+		}
+	}
 	for _, info := range infos {
 		name := info.Entry.String()
 		if !info.Complete() || v.runs[name] != run {
@@ -166,9 +174,9 @@ func (v *Verifications) record(log *logging.Logger, fact logging.Fact) {
 // RecordDamage writes the result of a failed verification for the set entry,
 // whose header is h, when err says that its data is damaged: the operation
 // that came across it found what a verification finds. Any other err, such as
-// a file in use, says nothing about the backup.
+// a file in use or a destination that is full, says nothing about the backup.
 func (v *Verifications) RecordDamage(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
-	if errors.Is(err, cryptox.ErrCorrupted) || errors.Is(err, cryptox.ErrMalformed) {
+	if errors.Is(err, cryptox.ErrCorrupted) || errors.Is(err, cryptox.ErrMalformed) || errors.Is(err, container.ErrDrive) {
 		v.RecordFailed(log, entry, h, err)
 	}
 }
@@ -188,9 +196,5 @@ func (v *Verifications) RecordFailed(log *logging.Logger, entry naming.BackupEnt
 // when a network drive is gone or another program has a file open. A drive
 // that can't read its own data back is another matter: the set is damaged.
 func outOfReach(err error) bool {
-	switch windows.Errno(problem.SystemCode(err)) {
-	case 0, windows.ERROR_CRC, windows.ERROR_SECTOR_NOT_FOUND, windows.ERROR_IO_DEVICE, windows.ERROR_FILE_CORRUPT, windows.ERROR_DISK_CORRUPT:
-		return false
-	}
-	return true
+	return problem.SystemCode(err) != 0 && !errors.Is(err, container.ErrDrive)
 }
