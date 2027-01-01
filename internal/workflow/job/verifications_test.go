@@ -2,6 +2,7 @@ package job
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,6 +50,33 @@ func TestVerificationsMarkTheSetsWhoseNewestResultFailed(t *testing.T) {
 	v.Add("RUN003", facts(fact(0, logging.ResultOK, 0)))
 	runs := v.Mark(infos)
 	if !infos[0].VerifyFailed || infos[1].VerifyFailed || infos[2].VerifyFailed || infos[3].VerifyFailed || !slices.Equal(runs, []naming.BackupID{"RUN002"}) {
+		t.Errorf("marked %v, runs %v", infos, runs)
+	}
+}
+
+// Every log of the directory counts, also one of a run without sets; what
+// only looks like a log doesn't.
+func TestReadVerificationsReadsEveryLog(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	infos := []catalog.SetInfo{verifiedSet("AAA001", "aa"), verifiedSet("BBB002", "bb"), verifiedSet("CCC003", "cc")}
+	write := func(path string, info catalog.SetInfo, nonce string) {
+		t.Helper()
+		log, err := logging.NewLogger(path, "info")
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Nonce: nonce})
+		log.Close()
+	}
+	write(naming.LogFileName(dir, "2026-09-01", "AAA001"), infos[0], infos[0].Header.FactNonce())
+	write(naming.LogFileName(dir, "2026-09-02", "GONE22"), infos[1], "") // as up to 2.2
+	write(filepath.Join(dir, "other.log"), infos[2], "")
+	if err := os.Mkdir(naming.LogFileName(dir, "2026-09-03", "DIR333"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	runs := ReadVerifications(dir, infos).Mark(infos)
+	if !infos[0].VerifyFailed || !infos[1].VerifyFailed || infos[2].VerifyFailed || !slices.Equal(runs, []naming.BackupID{"AAA001", "GONE22"}) {
 		t.Errorf("marked %v, runs %v", infos, runs)
 	}
 }
