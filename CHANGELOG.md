@@ -68,9 +68,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Show log** below the progress bar flickered on Restore backup while a verification or restore ran, and was not at the right edge.
 - On Restore backup, a click on the line with the date of a backup did not always select the backup. It now does, whether its folders are shown or collapsed.
 - The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
+- A page that is longer than the window flickered while you scrolled it. It no longer does.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 1.0.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+- `github.com/phsc84/safekit` 1.0.1 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
 
 ## [2.3.0] - 2026-12-21
 
