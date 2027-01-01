@@ -7,6 +7,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 )
 
 // writeVerifyFact writes the result of a verification of set into the log of
@@ -64,5 +65,39 @@ func TestTheLogThatNamesADamagedSetStays(t *testing.T) {
 	deleted, err = deleteOrphanLogFiles(env.dir)
 	if err != nil || len(deleted) != 1 || deleted[0] != filepath.Base(kept) {
 		t.Fatalf("deleted %v, %v; want the log without a set or damage", deleted, err)
+	}
+}
+
+// A log that another program has locked may name a damaged backup: the run
+// says that it can't know, and deletes nothing (SF-115).
+func TestBackupWarnsOfALogItCantRead(t *testing.T) {
+	env := newPreviewEnv(t, 2, 0)
+	env.writeLargeFull(t, "AAA001", "2026-09-01")
+	env.writeLargeFull(t, "BBB002", "2026-09-10")
+	newest := env.writeLargeFull(t, "CCC003", "2026-09-20")
+	log := writeVerifyFact(t, env.dir, newest, newest, logging.ResultFailed)
+	release := filelock.Hold(t, log)
+	before := env.setNames(t)
+	_, deleted := env.previewAndRun(t, "y")
+	release()
+	if len(deleted) != 0 || len(env.setNames(t)) != len(before)+1 {
+		t.Errorf("deleted %v of %v", deleted, before)
+	}
+	runs, err := filepath.Glob(filepath.Join(env.dir, "*.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	warned := false
+	for _, run := range runs {
+		facts, err := logging.ReadFacts(run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if facts.Backup != nil && run != log {
+			warned = facts.Backup.Result == logging.ResultWarnings && facts.Cleanup != nil && facts.Cleanup.Result == logging.ResultWarnings
+		}
+	}
+	if !warned {
+		t.Errorf("the run ended without a warning: %v", runs)
 	}
 }

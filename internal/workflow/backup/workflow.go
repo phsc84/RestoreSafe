@@ -78,6 +78,9 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 
 	removeLeftoverTempParts(backupDir, log)
+	for _, name := range verifications.Unread {
+		log.Warn("The log %s can't be read. If it names a damaged backup, this backup doesn't know it. Close the program that has it open, then start a full backup.", name)
+	}
 
 	keys, plans, sizes, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
 	if err != nil {
@@ -114,7 +117,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer cryptox.ZeroBytes(master)
 
-	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes, before: setsByEntry(infos), verifications: verifications}
+	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes, before: setsByEntry(infos), verifications: verifications, warnings: len(verifications.Unread)}
 	return op.run(ctx, u, sources, plans)
 }
 
@@ -182,6 +185,8 @@ type operation struct {
 	before map[naming.BackupEntry]catalog.SetInfo
 	// verifications are the results known of these sets.
 	verifications *job.Verifications
+	// warnings counts the warnings before the run: the logs it can't read.
+	warnings int
 }
 
 // stepProgress is the progress of the whole backup step: the bytes each
@@ -255,7 +260,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 	}
 	start := time.Now()
 	o.log.Info("Backup started - ID: %s, date: %s, %d source %s", string(o.runID), o.date, n, dirWord)
-	warningCount := 0
+	warningCount := o.warnings
 	var written []naming.BackupEntry
 	// retentionHold lists directories whose new backup misses unreadable
 	// files; their older backups are kept because they may still have them.

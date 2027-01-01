@@ -42,7 +42,14 @@ func applyRetentionPolicy(backupDir string, known knownSets, retentionKeep, keep
 	if err != nil {
 		return err
 	}
-	job.ReadVerifications(backupDir, infos).Mark(infos)
+	verifications := job.ReadVerifications(backupDir, infos)
+	verifications.Mark(infos)
+	if len(verifications.Unread) > 0 {
+		err := problem.Errorf("the log %s can't be read, and it may name a damaged backup", verifications.Unread[0])
+		log.Warn("No old backups were deleted: %v.", err)
+		log.Fact(logging.Fact{Kind: logging.FactCleanup, Result: logging.ResultWarnings, Error: err.Error()})
+		return nil
+	}
 	if known.before != nil {
 		var arrived []string
 		infos, arrived = withoutArrivals(infos, known.before, written)
