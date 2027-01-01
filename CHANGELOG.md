@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.4.0] - Unreleased
+## [2.4.0] - 2027-01-01
 
 ### Security
 - A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
