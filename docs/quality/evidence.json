@@ -15,7 +15,8 @@
     {"date": "2027-01-01", "what": "Twelfth full review of the critical packages (RF-218)", "serious": 1, "items": "SF-111"},
     {"date": "2027-01-01", "what": "Thirteenth full review of the critical packages (RF-219)", "serious": 1, "items": "SF-113"},
     {"date": "2027-01-01", "what": "Fourteenth full review of the critical packages (RF-220)", "serious": 2, "items": "SF-114, SF-115"},
-    {"date": "2027-01-01", "what": "Fifteenth full review of the critical packages (RF-221)", "serious": 2, "items": "SF-116, SF-117"}
+    {"date": "2027-01-01", "what": "Fifteenth full review of the critical packages (RF-221)", "serious": 2, "items": "SF-116, SF-117"},
+    {"date": "2027-01-01", "what": "Sixteenth full review of the critical packages (RF-222)", "serious": 0, "items": "SF-118"}
   ],
   "realUseSince": "2026-10-10",
   "defects": [],

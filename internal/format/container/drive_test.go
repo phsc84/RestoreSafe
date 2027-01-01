@@ -32,6 +32,10 @@ func TestADriveThatCantReadAPartMeansDamage(t *testing.T) {
 		windows.ERROR_LOCK_VIOLATION:      false,
 		windows.ERROR_NOT_READY:           false,
 		windows.ERROR_GEN_FAILURE:         false,
+		// The program of a cloud folder doesn't answer (SF-118).
+		windows.ERROR_CLOUD_FILE_REQUEST_TIMEOUT:     false,
+		windows.ERROR_CLOUD_FILE_PROVIDER_TERMINATED: false,
+		windows.ERROR_CANT_ACCESS_FILE:               false,
 	} {
 		readPart = func(*os.File, []byte, int64) (int, error) {
 			return 0, &os.PathError{Op: "read", Path: path, Err: code}
