@@ -61,9 +61,9 @@
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
-Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
+Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`), SF-94 to SF-97 (a backup as a drive) and SF-119 to SF-121 (the path of a folder), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-119, RF-223.
+Next free IDs: SF-122, RF-223.
 
 # Part A: Fixes and gaps
 
@@ -512,7 +512,7 @@ After the last review: a complete measurement with new deliberate bugs, as in SP
 
 # Next release: 2.5.0
 
-Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3). It has two parts, which don't depend on each other.
+Not part of 2.4.0; the plan of 2.5.0 takes this over (SPEC-docs section 3). It has three parts, which don't depend on each other.
 
 ## `config.yaml` updates itself
 
@@ -547,6 +547,20 @@ SF-80 comes first; SF-81 needs it and SF-83. SF-82, SF-84 and SF-85 are independ
 | SF-97 | **Say why a backup can't be deleted:** when cleanup or **Delete…** meets a backup that is open as a drive, the message says so and what to do, instead of a general error. The backup stays whole, and the next cleanup catches up | Tests of both, also with the drive opened on another PC, where RestoreSafe can only say that the files are in use |
 
 SF-94 comes first, then SF-95 with SF-96; SF-97 is last. The owner tests get the ones of MountSafe: Explorer, Office, a large copy, the NAS and its loss, sleep, YubiKey.
+
+## Folders are known by their path
+
+**Goal:** the user always sees which folder a backup came from, and learns before a backup starts when its series holds the backups of another folder or PC.
+
+**Decided by the owner, 2027-01-01:** RestoreSafe remembers the path, shows it and warns. For 2.4.0 the known limitation in the README is enough (RF-222). The backup format stays as it is: an unknown field in the header would keep older versions from opening the backup. RestoreSafe doesn't separate the series by itself, because a folder that was only moved should go on with its own. Whether the files of folders that share a name get a more readable name than `__from__` is a separate question, still open.
+
+| ID | What | Acceptance |
+|---|---|---|
+| SF-119 | **Remember the path.** The `set` fact in the log also names the full path of the source folder and the computer. For a backup without them, the path comes from the line "Processing source directory" of its log, if there is one. Logs aren't authenticated, so both are only shown and compared: nothing is deleted or encrypted on their word. README, "What is not encrypted", names the computer | Core spec 10 (what the log reveals) and GUI spec 11.4 updated first; tests with logs of 2.0 to 2.4, without a log, and with one that can't be read; 2.4.0 reads a log with the new fields |
+| SF-120 | **Show the path** on Restore backup, in the **Delete…** window and in the list of what the cleanup removes: the folder's name with the path its backup came from, shortened in the middle when it is too long, whole in the tooltip. A name with `__from__` is shown as its path, which can be read back from the name without a log. Without a known path, the backup name is shown as now. This also corrects the tooltip on Restore backup, which shows the path in `config.yaml` today, also for backups of another folder that had the same name | GUI spec BK-2, BK-10 and the rule on folder names updated first; tests with a replaced folder, `__from__` names with spaces and umlauts, a network path, and a long path at 100 % and 200 % scaling |
+| SF-121 | **Warn when the folder or the PC is another one.** When the newest backup of a series came from another path or computer, the Create backup window says so before the start, names both, and says what it means: a moved folder goes on with its series; the backups of another folder replace the old ones over time, so give it another name or a backup directory of its own. The backup can start. An unknown path or computer gives no warning | GUI spec updated first; tests with a moved folder, a replaced one, two PCs taking turns, a path that differs only in case, and the same folder by another path (mapped drive and network path), which gives no warning when RestoreSafe can tell |
+
+SF-119 comes first; SF-120 and SF-121 need it and are independent of each other.
 
 # Done when
 
