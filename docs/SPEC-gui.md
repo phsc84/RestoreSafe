@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; describes 2.3.0 (2026-12-21) and what `dev` has added since. What the code doesn't do yet is marked "not built yet" with its item in [PLAN.md](PLAN.md). |
+| Status | Living; describes 2.4.0 (2027-01-01) and what `dev` has added since. What the code doesn't do yet is marked "not built yet" with its item in [PLAN.md](PLAN.md). |
 | Planned | Dark mode is not planned (decision 4, 2026-12-04). |
 | Builds on | [SPEC-core.md](SPEC-core.md): formats, keys and workflow behavior |
 | Manual tests | [GUIDE-test.md](GUIDE-test.md) |

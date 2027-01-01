@@ -18,7 +18,7 @@ What the names mean, how work is planned and where a fact belongs: [SPEC-docs.md
 | [SPEC-quality.md](SPEC-quality.md) | How the quality of the code and the maturity of the program are measured: levels, conditions, the program `quality`, mutation testing | Living |
 | [quality/REPORT.md](quality/REPORT.md) | The level reached and what is open; written by `go tool quality` | Generated |
 | [SPEC-refactoring.md](SPEC-refactoring.md) | How a refactoring round works: when, standing constraints, baseline, review checklist, item format, template | Living |
-| [PLAN.md](PLAN.md) | The work on 2.4.0: what is open, fixes and gaps (SF items), refactoring rounds (RF items) | Living |
+| [PLAN.md](PLAN.md) | The work on 2.5.0: what is open, changes (SF items), the refactoring round (RF items) | Living |
 
 What the names mean, and where a fact belongs, is in [SPEC-docs.md](SPEC-docs.md).
 
