@@ -127,6 +127,11 @@ type app struct {
 	fontFace string
 	fontPt   int
 
+	// cover is the window as it was, while atOnce changes it; shownRun is
+	// the operation that refreshRun has shown last.
+	cover    *widget.Cover
+	shownRun runShown
+
 	machine flow.Machine // the stage of the operation
 	run     *runState    // its worker, nil when none runs
 
@@ -321,6 +326,7 @@ func (a *app) snapshotDone() {
 	first := a.snapshot == nil
 	a.snapshot = s
 	a.checking = false
+	defer a.atOnce()()
 	a.keysChecked()
 	if a.recheck {
 		a.recheck = false

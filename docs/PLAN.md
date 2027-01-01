@@ -58,13 +58,14 @@
 | SF-114, SF-115 | Damage that the drive reports counts like a wrong checksum, and a log that can't be read leads to a warning and no cleanup (A.2; core spec 6.1, 8, 9). Found by RF-220 | Developer | done 2027-01-01 |
 | SF-116, SF-117 | Content of the wrong form counts as damage, and what a log says of a damaged backup doesn't get lost (A.2; core spec 6.1, 8). Found by RF-221 | Developer | done 2027-01-01 |
 | SF-118 | A backup file whose cloud program doesn't answer isn't called damaged (A.2; core spec 8). Found by RF-222 | Developer | done 2027-01-01 |
+| SF-122 | The pages no longer flicker when the height of a table is dragged, or when the result of a backup, restore or verification appears or is closed; nothing below the bar stays cut off (GUI spec OV-9; safekit 1.2.0). Found by the owner | Developer | done 2027-01-01 |
 | RF-223 | The GUI scripts leave the mouse where it is; only the comparison of two builds still parks it, since it compares pixels (SPEC-test 6) | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`), SF-94 to SF-97 (a backup as a drive), SF-119 to SF-121 (the path of a folder) and RF-224 to RF-228 (window tests in Go), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-122, RF-229.
+Next free IDs: SF-123, RF-229.
 
 # Part A: Fixes and gaps
 
