@@ -498,7 +498,7 @@ As today (walk -> TAR -> encrypt -> split), plus:
 
 ### 6.9 Post-backup verification and retention
 
-- `verify_after_backup: true` verifies each new set per section 8. For a differential, only its own data section is checked (every new or changed file against its hash); the base was verified when it was written and is not re-read.
+- `verify_after_backup: true` verifies each new set per section 8. For a differential, only its own data section is checked (every new or changed file against its hash); the base is not re-read. So this result says nothing about the base, which may have been written while the setting was off, and the restore point counts as verified only when the newest result of the base is good too (GUI spec 11.4; 2.4.0 SF-108).
 - Unchanged rule: if verification fails, retention is skipped.
 
 ## 7. Restore workflow
@@ -564,7 +564,7 @@ Still not restored (README "Known limitations"): symlinks/junctions, permissions
 
 ## 8. Verify workflow
 
-Verify performs the restore algorithm of section 7 with all writes replaced by hashing to `io.Discard`. A full verify therefore checks decryption, TAR structure, **and every file hash** against the manifest (stronger than 1.x). Verifying a differential verifies the complete restore point (base + differential). When the error is in the base, the base gets a failed result too, not only the differential (2.4.0 SF-107). The recovery code can be used, as in restore.
+Verify performs the restore algorithm of section 7 with all writes replaced by hashing to `io.Discard`. A full verify therefore checks decryption, TAR structure, **and every file hash** against the manifest (stronger than 1.x). Verifying a differential verifies the complete restore point (base + differential). When the error is in the base, the base gets a failed result too, not only the differential (2.4.0 SF-107). A verification that fails because Windows can't read the set (the network drive is gone, a file is in use, access is denied) says nothing about the set: its result is marked as `unreadable` and never makes the set a damaged one (6.1, 9). A drive that can't read its own data back (a bad sector, an I/O error) has damaged the set (2.4.0 SF-109). The recovery code can be used, as in restore.
 
 What a restore would not bring back as it was is listed in the log and counted as a warning, as in 7.7: files that could not be read during backup, files held in an older version, and names Windows doesn't allow (5.2.1) (2.4.0 SF-64).
 

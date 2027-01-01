@@ -254,6 +254,33 @@ func (s *Snapshot) readFacts() {
 	slices.SortFunc(s.Logs, func(a, b RunLog) int { return b.Modified.Compare(a.Modified) })
 }
 
+// Verification returns the newest verification result that says something
+// about the whole restore point of e, and false without one. A differential
+// needs its full backup: when that is damaged, so is the restore point, unless
+// a later verification read both; and a verification right after the backup,
+// which read only the differential's own data, counts with one of the full
+// backup.
+func (s *Snapshot) Verification(e naming.BackupEntry) (logging.Fact, bool) {
+	fact, ok := s.Verified[e.String()]
+	if !e.IsDiff() || ok && fact.Result == logging.ResultFailed {
+		return fact, ok
+	}
+	var base logging.Fact
+	for _, info := range s.Sets {
+		if !info.Entry.IsDiff() && info.Entry.ChainKey() == e.ChainKey() {
+			base = s.Verified[info.Entry.String()]
+		}
+	}
+	whole := ok && !fact.OwnData
+	switch {
+	case base.Result == logging.ResultFailed && !(whole && fact.Time.After(base.Time)):
+		return base, true
+	case whole || ok && base.Result == logging.ResultOK:
+		return fact, true
+	}
+	return logging.Fact{}, false
+}
+
 // LogOf returns the log of the run runID, or nil.
 func (s *Snapshot) LogOf(runID naming.BackupID) *RunLog {
 	for i := range s.Logs {

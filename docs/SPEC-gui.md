@@ -827,6 +827,10 @@ The Restore backup page needs, per run, the warning count and the verification r
 
 A backup that finds an older full backup damaged, when it opens it as a base or for the cleanup (core spec 6.1, 9), writes a failed `verify` fact for it, so the pages call it damaged as after a verification (2.4.0 SF-105). So does a restore that fails on damaged data, and a verification or restore of a differential for the full backup when that is the damaged one (2.4.0 SF-107).
 
+A failed `verify` fact has `"unreadable":true` when Windows couldn't read the set (core spec 8). Such a fact counts for no page and hides no other result of the set; the result card then says that the verification failed, not that the backup is damaged (2.4.0 SF-109).
+
+The status of a differential on Restore backup is that of its restore point (2.4.0 SF-108). When its full backup is damaged, it is Damaged too, unless a later verification read both. A verification right after the backup (`verify_after_backup`) read only the differential's own data: it makes the differential Verified only when the newest result of the full backup is good. Such a fact is told by its place: it comes before the `backup` fact of its run.
+
 A `set` and a `verify` fact also carry the set's `set_nonce` from its header (`"nonce":"<first 16 hex digits>"`). A fact with a nonce attaches only to the set with that nonce; a fact without one (logs of 2.1 and earlier) attaches by name. Otherwise a differential that the user deleted by hand, and whose number the next one reuses, would lend its verification result to the new, unverified set. Facts are unauthenticated text in the backup directory: they decide what the pages show, never what a workflow deletes. The one exception is a failed `verify` fact, which makes the next backup of the folder a full one and keeps more backups (core spec 6.1, 9, 10; 2.4.0 SF-107).
 
 ### 11.5 Session result

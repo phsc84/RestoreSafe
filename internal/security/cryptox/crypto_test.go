@@ -122,7 +122,7 @@ func TestDecryptStreamRejectsMissingFinalChunk(t *testing.T) {
 	key := testKey(t)
 	ciphertext := encryptToBytes(t, bytes.Repeat([]byte{2}, ChunkSize+10), key, nil)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext[:fullEncryptedChunkSize]), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "ends too early") {
+	if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "ends too early") {
 		t.Fatalf("expected missing-final-chunk error, got %v", err)
 	}
 }
@@ -144,7 +144,7 @@ func TestDecryptStreamRejectsTrailingData(t *testing.T) {
 	key := testKey(t)
 	ciphertext := append(encryptToBytes(t, []byte("data"), key, nil), 0x00)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "goes on after its end") {
+	if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "goes on after its end") {
 		t.Fatalf("expected trailing-data error, got %v", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestDecryptStreamRejectsOversizedChunkLength(t *testing.T) {
 	ciphertext := encryptToBytes(t, []byte("data"), key, nil)
 	binary.BigEndian.PutUint32(ciphertext[1:5], maxEncryptedChunkSize+1)
 	err := DecryptStream(io.Discard, bytes.NewReader(ciphertext), key, nil)
-	if err == nil || !strings.Contains(err.Error(), "invalid length") {
+	if !errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), "invalid length") {
 		t.Fatalf("expected invalid-length error, got %v", err)
 	}
 }
