@@ -49,12 +49,13 @@
 | SF-103 | safekit 1.0.0. When the copied recovery code can't be taken off the clipboard, a message says so and what to do (GUI spec 13.3); before, nobody learned of it | Developer | done 2026-12-30 |
 | SF-104 | safekit 1.0.1: a page that scrolls no longer flickers. The other dependencies, the tools and the GitHub actions were up to date | Developer | done 2027-01-01 |
 | SF-105 | Retention doesn't count a full backup that can't be read (A.2; core spec 6.1, 9). Found by RF-215 | Developer | done 2027-01-01 |
+| SF-106 | A folder keeps its backup name while another one of the same name can't be reached (A.2). Found by RF-215 | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-106, RF-215.
+Next free IDs: SF-107, RF-215.
 
 # Part A: Fixes and gaps
 
@@ -112,6 +113,7 @@ Next free IDs: SF-106, RF-215.
 | SF-63 | High, backup can't be read, theoretical | Exclude patterns of more than 1 MB made a file list that no reader accepts; without `verify_after_backup`, nobody was told. Found by RF-211. | Such a backup ends with an error (core 5.2). | Done |
 | SF-64 | Low | The verification of a differential that holds files only in an older version, because they couldn't be read, ended without a warning. The backup itself and the list on Restore backup had named them. Found by RF-212. | It warns and names them, as a restore does (core 8). | Done |
 | SF-105 | High, data loss, rare | A planned differential whose full backup turned out damaged became a full backup, as it should, but retention still counted the damaged one as a chain to keep and deleted an older good one, which the plan hadn't listed. Found by RF-215. | Each full backup that counts as kept is read first; a damaged one doesn't count (core 9). | Done |
+| SF-106 | Low | With two folders of the same name, one of them on a drive that isn't connected, the other lost the path in its backup name, so the pages showed it as never backed up. No backup could start meanwhile. Found by RF-215. | A folder that can't be backed up counts for the names, too. | Done |
 
 ## A.3 Behaviour to know
 
