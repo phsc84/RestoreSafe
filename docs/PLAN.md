@@ -13,7 +13,7 @@ The four parts don't depend on each other, except that RF-227 comes with SF-95. 
 | ID | What | Who | State |
 |---|---|---|---|
 | SF-80 to SF-85 | [`config.yaml` updates itself](#configyaml-updates-itself) | Developer | open |
-| — | MountSafe 1.0, before SF-94 | Developer, with the owner's OK | open |
+| — | MountSafe 1.0, before SF-94 | Developer, with the owner's OK | done 2027-01-01 |
 | SF-94 to SF-97 | [Open a backup as a drive](#open-a-backup-as-a-drive) | Developer | open; the owner confirms the proposal first |
 | SF-119 to SF-121 | [Folders are known by their path](#folders-are-known-by-their-path) | Developer | open |
 | RF-224 to RF-228 | [Window tests in Go](#window-tests-in-go) | Developer | open |
