@@ -128,10 +128,30 @@ func (a *app) runStarted() {
 	a.focusPage()
 }
 
+// runShown is what decides which card an operation has on its page.
+type runShown struct {
+	run  *flow.Run
+	busy bool
+	done bool
+}
+
+// cardChanged says whether the operation needs another card than the one that
+// was shown last.
+func (a *app) cardChanged() bool {
+	now := runShown{run: a.machine.Current(), busy: a.machine.Busy(), done: a.machine.Stage() == flow.StageFinished}
+	changed := now != a.shownRun
+	a.shownRun = now
+	return changed
+}
+
 // refreshRun shows the state of the operation on its page, and on the
-// taskbar button.
+// taskbar button. A progress report changes a few texts in place; another
+// card changes the page at once.
 func (a *app) refreshRun() {
 	if !a.shellWaits() {
+		if a.cardChanged() {
+			defer a.atOnce()()
+		}
 		a.shell.create.updateRun()
 		a.shell.restore.updateRun()
 	}
@@ -225,9 +245,11 @@ func (a *app) onWorkerDone() {
 		a.refreshRun()
 		return
 	}
+	shown := a.atOnce()
 	a.startCheck()
 	a.refreshRun()
 	a.focusPage()
+	shown()
 	a.updateTaskbar()
 	if !win32.IsForeground(a.hwnd) {
 		win32.FlashUntilActive(a.hwnd)
@@ -236,6 +258,7 @@ func (a *app) onWorkerDone() {
 
 // dismiss ends the shown result: the Create backup page shows the state again.
 func (a *app) dismiss() {
+	defer a.atOnce()()
 	a.machine.Dismiss()
 	a.refreshShell()
 	a.updateTaskbar()
