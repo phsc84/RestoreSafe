@@ -101,7 +101,7 @@ func (v *Verifications) Mark(infos []catalog.SetInfo) []naming.BackupID {
 // that came across it found what a verification finds. Any other err, such as
 // a file in use, says nothing about the backup.
 func RecordDamage(log *logging.Logger, entry naming.BackupEntry, h *container.Header, err error) {
-	if errors.Is(err, cryptox.ErrCorrupted) {
+	if errors.Is(err, cryptox.ErrCorrupted) || errors.Is(err, cryptox.ErrMalformed) {
 		RecordVerifyFailed(log, entry, h, err)
 	}
 }

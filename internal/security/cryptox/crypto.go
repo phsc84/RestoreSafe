@@ -123,6 +123,11 @@ var ErrWrongPassword = errors.New("Wrong password or YubiKey")
 // the key was already verified, i.e. the backup data was modified or damaged.
 var ErrCorrupted = errors.New("The backup data is damaged or was modified")
 
+// ErrMalformed is the cause of the errors about an encrypted stream whose
+// blocks don't have the right form: it is damaged as well, but where nothing
+// needs the key to see it.
+var ErrMalformed = errors.New("The backup data doesn't have the right form")
+
 // ValidateArgon2Params reports whether the Argon2id parameters fall within the
 // read limits. Values are taken as uint32 so raw header fields can be
 // validated before the uint8 truncation of Threads: a stored thread count of
@@ -288,16 +293,16 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 				if sawFinal {
 					return nil
 				}
-				return problem.New("The backup data ends too early.").WithRemedy("Check that the backup's files are complete and that you may read them.")
+				return problem.New("The backup data ends too early.").WithRemedy("Check that the backup's files are complete and that you may read them.").WithCause(ErrMalformed)
 			}
 			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
 		}
 		if sawFinal {
-			return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.").WithCause(ErrMalformed)
 		}
 		flags := prefix[0]
 		if flags != 0 && flags != chunkFlagFinal {
-			return problem.Errorf("The backup data is damaged: a block has the invalid type %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid type %d.", flags).WithRemedy("Use an unmodified backup created by RestoreSafe.").WithCause(ErrMalformed)
 		}
 
 		if _, err := io.ReadFull(src, prefix[1:]); err != nil {
@@ -305,7 +310,7 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 		}
 		length := binary.BigEndian.Uint32(prefix[1:])
 		if length < gcmTagLen || length > maxEncryptedChunkSize {
-			return problem.Errorf("The backup data is damaged: a block has the invalid length %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid length %d.", length).WithRemedy("Use an unmodified backup created by RestoreSafe.").WithCause(ErrMalformed)
 		}
 
 		encrypted = encrypted[:length]
@@ -318,7 +323,7 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 			return ErrCorrupted
 		}
 		if flags != chunkFlagFinal && len(plaintext) != ChunkSize {
-			return problem.Errorf("The backup data is damaged: a block has the invalid size %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return problem.Errorf("The backup data is damaged: a block has the invalid size %d.", len(plaintext)).WithRemedy("Use an unmodified backup created by RestoreSafe.").WithCause(ErrMalformed)
 		}
 
 		if len(plaintext) > 0 {
