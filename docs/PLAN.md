@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: the release |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: part F, then the release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
 | Part C | A second refactoring round, on what the tools don't report (RF-184 to RF-198) |
 | Part D | A third round, towards level 2 of [SPEC-quality.md](SPEC-quality.md) (RF-199 to RF-203) |
 | Part E | A fourth round, towards level 3 (from RF-204) |
+| Part F | Level 3 again, after the changes since 2026-12-25 (from RF-215) |
 | Origin | Bug hunt and review of the encryption after 2.3.0, 2026-12-22 |
 | Earlier plans | 2.3.0 (SF-1 to SF-21, RF-133 to RF-162): `git show v2.3.0:docs/PLAN-next-release.md`; before that `docs/PLAN-refactoring.md` at `v2.2.0`, `v2.1.0` and `v2.0.0` |
 
@@ -55,7 +56,7 @@
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-107, RF-215.
+Next free IDs: SF-107, RF-217.
 
 # Part A: Fixes and gaps
 
@@ -442,6 +443,29 @@ Acceptance: as RF-205.
 **RF-212 (P1) Eighth full review.** Done 2026-12-25: no serious defect, one small one (SF-64). Every check whose answer something later relies on, and every number, size and length that is written, was followed to where it is used. Evidence: RF-211 found two serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-62 and SF-63 right themselves; what can change between a check and what relies on it; and which number, size or length has no limit?
 Acceptance: as RF-205.
+
+# Part F: Level 3 again
+
+| | |
+|---|---|
+| Status | Open since 2027-01-01 |
+| Follows | [SPEC-quality.md](SPEC-quality.md) |
+| Baseline | `e66a70e`, with the dependencies of SF-104 |
+| Scope | Level 3 holds only for the code it was measured on (`843d235`). Since then SF-65 to SF-104 and safekit 1.0 came in, which changed 5 of the 18 critical packages. |
+
+## F.1 Review
+
+**RF-215 (P1) Ninth full review.** Done 2027-01-01: one serious defect (SF-105) and a smaller one (SF-106). Evidence: the code changed since RF-212.
+Change: all 18 packages read again, and the changes of the window since then. Questions this time: what do others do at the same time (Explorer, another PC, a sync program, programs that move files in the source); what do earlier runs and states leave behind that a later one relies on; and are SF-86, SF-91, SF-92 and SF-98 to SF-103 right themselves?
+Acceptance: as RF-205.
+
+**RF-216 (P1) Tenth full review.** Open. Evidence: RF-215 found a serious defect.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-105 and SF-106 right themselves; and where does the program know or learn that something is wrong, and does every later step of the same run, and the next run, still act as if it were right?
+Acceptance: as RF-205.
+
+## F.2 Measurement
+
+After the last review: a complete measurement with new deliberate bugs, as in SPEC-quality.
 
 # Next release: 2.5.0
 
