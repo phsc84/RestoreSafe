@@ -69,6 +69,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - On Restore backup, a click on the line with the date of a backup did not always select the backup. It now does, whether its folders are shown or collapsed.
 - The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
 - When the full backup that a differential needed turned out to be damaged, RestoreSafe made a new full backup instead, as it should, but the cleanup still counted the damaged one as a backup to keep. With `retention_keep: 2`, it then deleted the older, good one. The cleanup now reads the file list of each full backup it counts, leaves out a damaged one and keeps an older one instead. The Restore backup page shows the damaged backup as **Damaged**.
+- After a verification had found a full backup damaged, the next backup was still a differential of it. It ended as successful, but it couldn't be restored completely either. RestoreSafe now makes a new full backup then, and the cleanup doesn't count the damaged one as a backup to keep, so an older, good one stays. Damage that a restore comes across counts in the same way.
 - When two folders to back up had the same name and the drive of one wasn't connected, the pages showed the other one as if it had never been backed up, because it lost its longer backup name. It now keeps it.
 - A page that is longer than the window flickered while you scrolled it. It no longer does.
 

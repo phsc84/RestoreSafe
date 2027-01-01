@@ -18,6 +18,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
 )
 
 // Restorer restores (or verifies) one restore point: the target manifest plus
@@ -323,7 +324,7 @@ func (r *Restorer) finishMetadata(p string, e *manifest.Entry, timesErr error) {
 
 func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
 	if hex.EncodeToString(sum) != e.Hash {
-		return problem.Errorf("The content of %s doesn't match its checksum.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
+		return problem.Errorf("The content of %s doesn't match its checksum.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.").WithCause(cryptox.ErrCorrupted)
 	}
 	return nil
 }
@@ -346,7 +347,7 @@ func (r *Restorer) Finish() error {
 	}
 	if len(missing) > 0 {
 		r.failures = missing
-		return problem.Errorf("%d file(s) of the backup's file list are missing in its data, the first is %s.", len(missing), problem.Path(missing[0])).WithRemedy("The backup is damaged or incomplete; use another backup.")
+		return problem.Errorf("%d file(s) of the backup's file list are missing in its data, the first is %s.", len(missing), problem.Path(missing[0])).WithRemedy("The backup is damaged or incomplete; use another backup.").WithCause(cryptox.ErrCorrupted)
 	}
 	if r.verifyOnly {
 		return nil

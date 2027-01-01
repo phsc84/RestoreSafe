@@ -26,10 +26,10 @@ var testHookBeforeRemoval func(set naming.BackupEntry)
 // that do not follow the RestoreSafe 2 naming scheme (including 1.x backups)
 // are never touched. Directories in hold are left untouched: their newest
 // backup misses files that could not be read, which older backups may still
-// contain. known is what the run knows of the sets it found, nil for nothing.
-// written are the sets of this run, which are never deleted. It records what
-// it removed as a cleanup fact.
-func applyRetentionPolicy(backupDir string, known *knownSets, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger, written ...naming.BackupEntry) error {
+// contain. known is what the run knows of the sets it found. written are the
+// sets of this run, which are never deleted. It records what it removed as a
+// cleanup fact.
+func applyRetentionPolicy(backupDir string, known knownSets, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger, written ...naming.BackupEntry) error {
 	if retentionKeep <= 0 && keepDifferentials <= 0 {
 		log.Info("Cleanup old data disabled (retention_keep=%d, retention_keep_differentials=%d)", retentionKeep, keepDifferentials)
 		return nil
@@ -42,16 +42,15 @@ func applyRetentionPolicy(backupDir string, known *knownSets, retentionKeep, kee
 	if err != nil {
 		return err
 	}
-	if known != nil && known.before != nil {
+	job.ReadVerifications(backupDir, infos).Mark(infos)
+	if known.before != nil {
 		var arrived []string
 		infos, arrived = withoutArrivals(infos, known.before, written)
 		for _, set := range arrived {
 			log.Info("Kept with its chain: %s. Its files were put into the backup directory while the backup was running.", set)
 		}
 	}
-	removals, err := removalsOf(infos, known, retentionKeep > 0, hold, written, func(infos []catalog.SetInfo, now time.Time) (map[string][]catalog.SetInfo, error) {
-		return plan.Retention(sources, infos, retentionKeep, keepDifferentials, now, written...)
-	})
+	removals, err := plan.Retention(sources, infos, plan.Rules{Keep: retentionKeep, KeepDiffs: keepDifferentials, Now: time.Now(), Written: written, Usable: known.usable})
 	var unreadable *plan.UnreadableSetError
 	if errors.As(err, &unreadable) {
 		log.Warn("No old backups were deleted: %v", err)
@@ -124,68 +123,8 @@ type knownSets struct {
 	// before are the sets at its start (setsByEntry): a chain with others is
 	// left whole (withoutArrivals); nil leaves none out.
 	before map[naming.BackupEntry]catalog.SetInfo
-	// usable reports whether a full backup can be read, as far as the run can
-	// tell; nil takes every complete one for usable.
+	// usable is plan.Rules.Usable.
 	usable func(catalog.SetInfo) bool
-}
-
-// removalsOf returns what retention removes of infos. With counts set, it
-// keeps a number of chains, and a chain whose full backup can't be read
-// doesn't count as one of them: another would be deleted in its place,
-// perhaps the last good one of its folder (SF-105).
-func removalsOf(infos []catalog.SetInfo, known *knownSets, counts bool, hold map[string]bool, written []naming.BackupEntry, retention func([]catalog.SetInfo, time.Time) (map[string][]catalog.SetInfo, error)) (map[string][]catalog.SetInfo, error) {
-	now := time.Now()
-	for {
-		removals, err := retention(infos, now)
-		if err != nil || !counts || known == nil || known.usable == nil {
-			return removals, err
-		}
-		unusable := make(map[string]bool)
-		for _, full := range keptFulls(infos, removals, hold, now, written) {
-			if !known.usable(full) {
-				unusable[full.Entry.ChainKey()] = true
-			}
-		}
-		if len(unusable) == 0 {
-			return removals, nil
-		}
-		infos = withoutChains(infos, unusable) // the next older ones count now
-	}
-}
-
-// keptFulls returns the full backups that count as kept in the folders that
-// lose a backup, without those of the chains this run wrote to, which it
-// wrote or read.
-func keptFulls(infos []catalog.SetInfo, removals map[string][]catalog.SetInfo, hold map[string]bool, now time.Time, written []naming.BackupEntry) []catalog.SetInfo {
-	settled := make(map[string]bool) // by chain
-	for _, e := range written {
-		settled[e.ChainKey()] = true
-	}
-	for _, sets := range removals {
-		for _, info := range sets {
-			settled[info.Entry.ChainKey()] = settled[info.Entry.ChainKey()] || !info.Entry.IsDiff()
-		}
-	}
-	var fulls []catalog.SetInfo
-	for _, info := range infos {
-		e := info.Entry
-		if e.IsDiff() || !info.Complete() || info.InFuture(now) || settled[e.ChainKey()] || hold[e.DirectoryName] || len(removals[e.DirectoryName]) == 0 {
-			continue
-		}
-		fulls = append(fulls, info)
-	}
-	return fulls
-}
-
-// withoutChains returns infos without the sets of chains (ChainKey).
-func withoutChains(infos []catalog.SetInfo, chains map[string]bool) []catalog.SetInfo {
-	var rest []catalog.SetInfo
-	for _, info := range infos {
-		if !chains[info.Entry.ChainKey()] {
-			rest = append(rest, info)
-		}
-	}
-	return rest
 }
 
 // setsByEntry returns infos by their entries, never nil.
@@ -214,7 +153,12 @@ func withoutArrivals(infos []catalog.SetInfo, before map[naming.BackupEntry]cata
 			arrived = append(arrived, info.Entry.String())
 		}
 	}
-	return withoutChains(infos, chains), arrived
+	for _, info := range infos {
+		if !chains[info.Entry.ChainKey()] {
+			rest = append(rest, info)
+		}
+	}
+	return rest, arrived
 }
 
 // anyUsableSource reports whether at least one source directory can take part
@@ -245,9 +189,9 @@ func retentionSummary(retentionKeep, keepDifferentials int) string {
 // deleteOrphanLogFiles removes log files whose backup run no longer has any
 // backup set, returning the base names of the log files it deleted. A log is
 // kept while any remaining set was written by its run (header run ID) or
-// carries its ID as chain ID, and 1.x logs next to 1.x backups are kept. A set
-// whose header can't be read doesn't name its run, so every log of its date
-// is kept.
+// carries its ID as chain ID, or while it says that a remaining set is damaged,
+// and 1.x logs next to 1.x backups are kept. A set whose header can't be read
+// doesn't name its run, so every log of its date is kept.
 func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
@@ -258,6 +202,9 @@ func deleteOrphanLogFiles(backupDir string) ([]string, error) {
 	}
 
 	active := make(map[string]bool)
+	for _, run := range job.ReadVerifications(backupDir, infos).Mark(infos) {
+		active[string(run)] = true
+	}
 	unknownRun := make(map[string]bool) // by date
 	for _, info := range infos {
 		active[string(info.Entry.ChainID)] = true

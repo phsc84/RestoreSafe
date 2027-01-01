@@ -1,0 +1,77 @@
+package job
+
+import (
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/format/container"
+	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/logging"
+	"github.com/phsc84/restoresafe/internal/problem"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
+	"github.com/phsc84/restoresafe/internal/testutil"
+)
+
+func verifiedSet(chain, nonce string) catalog.SetInfo {
+	return catalog.SetInfo{
+		Entry:  naming.BackupEntry{DirectoryName: "Docs", ChainID: naming.BackupID(chain), Date: "2026-09-01"},
+		Header: &container.Header{SetNonce: []byte(strings.Repeat(nonce, 16))},
+	}
+}
+
+// The newest result decides, whichever log it is in, and only one about the
+// set that is there now.
+func TestVerificationsMarkTheSetsWhoseNewestResultFailed(t *testing.T) {
+	t.Parallel()
+	infos := []catalog.SetInfo{verifiedSet("AAA001", "aa"), verifiedSet("BBB002", "bb"), verifiedSet("CCC003", "cc"), verifiedSet("DDD004", "dd")}
+	infos[3].VerifyFailed = true // from before
+	at := time.Date(2026, 9, 2, 12, 0, 0, 0, time.Local)
+	fact := func(i int, result string, hours int) logging.Fact {
+		return logging.Fact{Result: result, Set: infos[i].Entry.String(), Nonce: infos[i].Header.FactNonce(), Time: at.Add(time.Duration(hours) * time.Hour)}
+	}
+	other := fact(2, logging.ResultFailed, 9)
+	other.Nonce = "0123456789abcdef"
+	facts := func(list ...logging.Fact) logging.RunFacts {
+		f := logging.RunFacts{Verify: make(map[string]logging.Fact)}
+		for _, fact := range list {
+			f.Verify[fact.Set] = fact
+		}
+		return f
+	}
+	v := NewVerifications(infos)
+	v.Add("RUN001", facts(fact(0, logging.ResultOK, 1), fact(1, logging.ResultFailed, 1)))
+	v.Add("RUN002", facts(fact(0, logging.ResultFailed, 2), fact(1, logging.ResultOK, 2), other))
+	v.Add("RUN003", facts(fact(0, logging.ResultOK, 0)))
+	runs := v.Mark(infos)
+	if !infos[0].VerifyFailed || infos[1].VerifyFailed || infos[2].VerifyFailed || infos[3].VerifyFailed || !slices.Equal(runs, []naming.BackupID{"RUN002"}) {
+		t.Errorf("marked %v, runs %v", infos, runs)
+	}
+}
+
+func TestReadVerificationsWithoutADirectory(t *testing.T) {
+	t.Parallel()
+	if v := ReadVerifications(filepath.Join(t.TempDir(), "gone"), nil); len(v.Newest) != 0 {
+		t.Errorf("got %v", v.Newest)
+	}
+}
+
+// Only damage is recorded as such: a file in use says nothing about the set.
+func TestRecordDamage(t *testing.T) {
+	t.Parallel()
+	info := verifiedSet("AAA001", "aa")
+	log, out := testutil.NewLog(t, "info")
+	RecordDamage(log, info.Entry, info.Header, errors.New("in use"))
+	if got := out(); strings.Contains(got, `"kind":"verify"`) {
+		t.Errorf("recorded: %s", got)
+	}
+	log, out = testutil.NewLog(t, "info")
+	RecordDamage(log, info.Entry, info.Header, problem.Errorf("The full backup can't be used: %w.", cryptox.ErrCorrupted))
+	if got := out(); !strings.Contains(got, `"kind":"verify","result":"failed","set":"`+info.Entry.String()+`","nonce":"`+info.Header.FactNonce()+`"`) {
+		t.Errorf("got %s", got)
+	}
+}

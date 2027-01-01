@@ -53,6 +53,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	if err != nil {
 		return err
 	}
+	job.ReadVerifications(backupDir, infos).Mark(infos)
 
 	// Determine backup run identifiers.
 	runID, err := newRunID(infos)
@@ -281,7 +282,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			loaded, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
 			if err != nil {
 				o.log.Warn("  The full backup %s can't be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
-				o.recordDamage(*folder.Base, err)
+				job.RecordDamage(o.log, folder.Base.Entry, folder.Base.Header, err)
 				warningCount++
 			} else {
 				base = loaded
