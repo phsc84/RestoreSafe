@@ -87,14 +87,14 @@ func TestBridgeProgressKeepsTheLatestReport(t *testing.T) {
 		go func() { defer wg.Done(); u.b.Progress(interact.Progress{Done: int64(i)}) }()
 	}
 	wg.Wait()
-	u.b.Progress(interact.Progress{Step: "Backing up", Done: 99, Total: 100})
+	u.b.Progress(interact.Progress{Done: 99, Total: 100})
 	if k := u.next(t); k != NoteProgress {
 		t.Fatalf("expected a progress notification, got %d", k)
 	}
 	if len(u.notes) != 0 {
 		t.Fatalf("progress must be posted once until taken, got %d more", len(u.notes))
 	}
-	if p := u.b.TakeProgress(); p.Step != "Backing up" || p.Done != 99 {
+	if p := u.b.TakeProgress(); p.Done != 99 {
 		t.Fatalf("unexpected progress %+v", p)
 	}
 }

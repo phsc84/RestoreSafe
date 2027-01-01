@@ -16,6 +16,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/testutil"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
+	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
@@ -88,6 +89,11 @@ func (e *previewEnv) previewAndRun(t *testing.T, answer string) (previewed, dele
 	if err != nil {
 		t.Fatal(err)
 	}
+	v, err := job.ReadVerifications(e.dir, infos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Mark(infos)
 	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 	keys := plan.KeysFor(&cfg, infos, time.Now())
 	folders := plan.Folders(&cfg, infos, sources, keys, answer == "f", time.Now())
@@ -172,14 +178,14 @@ func TestRetentionPreviewMatchesDeletionWithBothLimits(t *testing.T) {
 	assertPreviewMatches(t, previewed, deleted, 3)
 }
 
-func TestRetentionPreviewMatchesDeletionOfAnOldIncompleteSet(t *testing.T) {
+func TestRetentionPreviewKeepsAnOldIncompleteSet(t *testing.T) {
 	env := newPreviewEnv(t, 3, 0)
 	env.writeFull(t, "Docs", "AAA001", "2026-09-01")
 	broken := env.writeFull(t, "Docs", "BBB002", "2026-09-10")
 	env.truncateSet(t, broken, time.Now().Add(-time.Hour))
 
 	previewed, deleted := env.previewAndRun(t, "f")
-	assertPreviewMatches(t, previewed, deleted, 1)
+	assertPreviewMatches(t, previewed, deleted, 0)
 }
 
 func TestRetentionPreviewMatchesWhenNothingIsRemoved(t *testing.T) {

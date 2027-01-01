@@ -25,6 +25,7 @@ const (
 	GlyphFolder
 	GlyphDrive
 	GlyphKey
+	GlyphUp
 )
 
 // Action is what a button or link does; the page maps it to a handler.
@@ -81,6 +82,4 @@ const (
 type Badge struct {
 	Kind BadgeKind
 	Text string
-	// Name is what screen readers announce.
-	Name string
 }

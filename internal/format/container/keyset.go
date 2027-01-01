@@ -3,7 +3,6 @@ package container
 import (
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -59,11 +58,6 @@ type Slot struct {
 // UsesYubiKey reports whether unlocking this slot requires a YubiKey.
 func (s Slot) UsesYubiKey() bool {
 	return s.Type == SlotPasswordYubiKey || s.Type == SlotYubiKey
-}
-
-// UsesPassword reports whether unlocking this slot requires the password.
-func (s Slot) UsesPassword() bool {
-	return s.Type == SlotPassword || s.Type == SlotPasswordYubiKey
 }
 
 // KeySet is a random master key plus the slots that each hold a wrapped copy
@@ -274,11 +268,7 @@ func validateSlot(s Slot) error {
 		if s.Challenge == nil {
 			return fmt.Errorf("missing YubiKey challenge")
 		}
-		raw, err := json.Marshal(s.Challenge)
-		if err != nil {
-			return err
-		}
-		if err := yubikey.ValidateChallengeJSON(string(raw)); err != nil {
+		if err := s.Challenge.Validate(); err != nil {
 			return err
 		}
 		if s.Challenge.NoPassword != (s.Type == SlotYubiKey) {

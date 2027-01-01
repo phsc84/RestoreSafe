@@ -10,7 +10,6 @@ import (
 // BackupRunSummary groups the complete backup sets written by one backup run.
 type BackupRunSummary struct {
 	RunID   naming.BackupID
-	Date    string
 	Entries []naming.BackupEntry
 	Created time.Time
 }
@@ -26,7 +25,7 @@ func BackupRunSummaries(infos []SetInfo) []BackupRunSummary {
 		key := info.Header.RunID
 		run := byRun[key]
 		if run == nil {
-			run = &BackupRunSummary{RunID: naming.BackupID(info.Header.RunID), Date: info.Entry.Date}
+			run = &BackupRunSummary{RunID: naming.BackupID(info.Header.RunID)}
 			byRun[key] = run
 		}
 		run.Entries = append(run.Entries, info.Entry)

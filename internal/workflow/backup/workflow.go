@@ -10,11 +10,9 @@ package backup
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
@@ -51,7 +49,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	sources := plan.ResolveSources(cfg.SourceDirectories, exeDir, backupDir)
 
-	infos, err := catalog.Inventory(backupDir)
+	infos, verifications, err := readSets(backupDir)
 	if err != nil {
 		return err
 	}
@@ -78,6 +76,9 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 
 	removeLeftoverTempParts(backupDir, log)
+	for _, name := range verifications.Unread {
+		log.Warn("The log %s can't be read. If it names a damaged backup, this backup doesn't know it. Close the program that has it open, or move the log out of the backup directory if the file is damaged; then start a full backup.", name)
+	}
 
 	keys, plans, sizes, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")
 	if err != nil {
@@ -92,7 +93,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 			log.Info("Backup cancelled by user before start")
 			return nil
 		}
-		job.ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
+		job.ReportPhase(u, interact.PhaseUnlocking)
 		keySet, master, err = obtainKeys(u, cfg, backupDir, keys, log)
 		if err == nil {
 			break
@@ -114,7 +115,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 	}
 	defer cryptox.ZeroBytes(master)
 
-	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes}
+	op := &operation{cfg: cfg, log: log, logPath: logPath, backupDir: backupDir, date: date, runID: runID, keySet: keySet, master: master, sizes: sizes, before: setsByEntry(infos), verifications: verifications, warnings: len(verifications.Unread)}
 	return op.run(ctx, u, sources, plans)
 }
 
@@ -159,7 +160,7 @@ func removeLeftoverTempParts(backupDir string, log *logging.Logger) {
 }
 
 // testHookBeforeVerify, nil outside tests, runs after the sets of a run are
-// written and before verify_after_backup reads them back.
+// written and before they are read back or verified.
 var testHookBeforeVerify func(backupDir string, written []naming.BackupEntry)
 
 // operation is a backup run whose keys are known: it asks nothing more, so
@@ -175,9 +176,15 @@ type operation struct {
 	keySet *container.KeySet
 	master []byte
 	// sizes are the measured sizes of the folders by backup name, for the
-	// progress. A source without one (or a nil map) is measured when its
-	// backup starts.
+	// progress. The total of a source without one is unknown.
 	sizes map[string]folderSize
+	// before are the sets in the backup directory when the run started, which
+	// the plan was made of; nil in tests that don't look at it.
+	before map[naming.BackupEntry]catalog.SetInfo
+	// verifications are the results known of these sets.
+	verifications *job.Verifications
+	// warnings counts the warnings before the run: the logs it can't read.
+	warnings int
 }
 
 // stepProgress is the progress of the whole backup step: the bytes each
@@ -189,16 +196,38 @@ type stepProgress struct {
 	estimated []bool
 }
 
-func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+// countNewFolders adds to the expected size of each differential the files in
+// folders that were moved or renamed since its full backup. The plan can't
+// know them: the full backup's list of files is encrypted. A full backup that
+// can't be read is left to run, which reports it (2.4.0 SF-92).
+func (o *operation) countNewFolders(ctx context.Context, sources []plan.Source, plans map[string]*plan.Folder) {
+	for _, source := range sources {
+		name := source.BackupName
+		size := o.sizes[name]
+		folder := plans[name]
+		if source.Skip || !folder.IsDiff() || len(size.kept) == 0 || ctx.Err() != nil {
+			continue
+		}
+		base, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
+		if err != nil {
+			continue
+		}
+		if added := archive.NewFolders(size.kept, base.Manifest); added > 0 {
+			o.log.Info("[%s] Folders moved or renamed since the full backup: %s more to back up than planned", name, fsx.FormatBytesBinary(uint64(added)))
+			size.likely += added
+			o.sizes[name] = size
+		}
+	}
+}
+
+func (o *operation) newStepProgress(ctx context.Context, sources []plan.Source, plans map[string]*plan.Folder) stepProgress {
+	o.countNewFolders(ctx, sources, plans)
 	var s stepProgress
 	for _, source := range sources {
 		if source.Skip {
 			continue
 		}
 		name := source.BackupName
-		if name == "" {
-			name = naming.DirectoryBaseName(source.Resolved)
-		}
 		size, ok := o.sizes[name]
 		if !ok {
 			return stepProgress{}
@@ -211,10 +240,10 @@ func (o *operation) newStepProgress(sources []plan.Source, plans map[string]*pla
 }
 
 // set replaces the size of folder i (from 0), once its type or what it read
-// is known.
-func (s stepProgress) set(i int, bytes int64, estimated bool) {
+// is known; it is no estimate then.
+func (s stepProgress) set(i int, bytes int64) {
 	if i < len(s.bytes) {
-		s.bytes[i], s.estimated[i] = bytes, estimated
+		s.bytes[i], s.estimated[i] = bytes, false
 	}
 }
 
@@ -229,7 +258,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 	}
 	start := time.Now()
 	o.log.Info("Backup started - ID: %s, date: %s, %d source %s", string(o.runID), o.date, n, dirWord)
-	warningCount := 0
+	warningCount := o.warnings
 	var written []naming.BackupEntry
 	// retentionHold lists directories whose new backup misses unreadable
 	// files; their older backups are kept because they may still have them.
@@ -237,7 +266,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 	// Back up each source directory.
 	index := 0
-	step := o.newStepProgress(sources, plans)
+	step := o.newStepProgress(ctx, sources, plans)
 	for _, source := range sources {
 		if source.Warning != "" {
 			o.log.Warn("Source directory warning: %s → %s", source.Resolved, source.Warning)
@@ -249,9 +278,6 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 
 		srcAbs := source.Resolved
 		directoryName := source.BackupName
-		if directoryName == "" {
-			directoryName = naming.DirectoryBaseName(srcAbs)
-		}
 
 		o.log.Info("Processing source directory: %s", srcAbs)
 		o.log.Debug("Directory name in archive: %s", directoryName)
@@ -262,6 +288,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			loaded, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
 			if err != nil {
 				o.log.Warn("  The full backup %s can't be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
+				o.verifications.RecordDamage(o.log, folder.Base.Entry, folder.Base.Header, err)
 				warningCount++
 			} else {
 				base = loaded
@@ -274,7 +301,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		if base == nil {
 			// Also a planned differential whose full backup can't be used: it
 			// reads all files now.
-			step.set(index, o.sizes[directoryName].full, false)
+			step.set(index, o.sizes[directoryName].full)
 		}
 		index++
 		rep := job.Stamp(u, interact.PhaseBackingUp, index, n, step.bytes)
@@ -282,29 +309,26 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		if err != nil {
 			return backupFailed(ctx, o.log, start, problem.Errorf("%s wasn't backed up: %w.", directoryName, err))
 		}
-		step.set(index-1, stats.Read, false)
-		setResult := logging.ResultOK
+		step.set(index-1, stats.Read)
+		warningCount += stats.warnings()
 		if stats.Skipped+stats.Stale > 0 {
-			warningCount++
 			retentionHold[directoryName] = true
-			setResult = logging.ResultWarnings
 		}
-		// Left out by name, not unreadable: the next backup leaves them out
-		// again, so retention isn't held for them.
-		if stats.BadNames > 0 {
-			warningCount++
-			setResult = logging.ResultWarnings
-		}
-		o.log.Fact(logging.Fact{Kind: logging.FactSet, Result: setResult, Set: entry.String(), Nonce: stats.Nonce, Skipped: stats.Skipped, Stale: stats.Stale, LeftOut: stats.LeftOut, BadNames: stats.BadNames, Bytes: stats.Bytes})
+		o.log.Fact(stats.fact(entry))
 		written = append(written, entry)
 	}
 
 	// Optionally verify the freshly written sets before pruning old backups.
 	verifyFailed := false
-	if o.cfg.VerifyAfterBackup && len(written) > 0 {
-		if testHookBeforeVerify != nil {
-			testHookBeforeVerify(o.backupDir, written)
+	if testHookBeforeVerify != nil {
+		testHookBeforeVerify(o.backupDir, written)
+	}
+	if !o.cfg.VerifyAfterBackup {
+		if failed := o.readBack(written); failed > 0 {
+			verifyFailed = true
+			warningCount += failed
 		}
+	} else if len(written) > 0 {
 		failed, err := verifyBackupAfterWrite(ctx, u, o.backupDir, written, o.master, o.log)
 		if err != nil {
 			return backupFailed(ctx, o.log, start, err)
@@ -325,11 +349,8 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 	if verifyFailed {
 		o.log.Warn("No old backups were deleted, because the verification of the new backup failed.")
 	} else {
-		job.ReportPhase(u, interact.PhaseCleaningUp, "Cleaning up")
-		if err := applyRetentionPolicy(o.backupDir, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log); err != nil {
-			o.log.Warn("  Old backups weren't cleaned up: %v", err)
-			warningCount++
-		}
+		job.ReportPhase(u, interact.PhaseCleaningUp)
+		warningCount += o.cleanUp(sources, retentionHold, written)
 	}
 
 	if len(retentionHold) > 0 {
@@ -364,169 +385,8 @@ func backupFailed(ctx context.Context, log *logging.Logger, start time.Time, err
 	return job.Cancelled("Backup")
 }
 
-// loadBase opens the full backup a differential is based on and decrypts and
-// validates its manifest. The base must use the unlocked key set.
-func loadBase(backupDir string, info *catalog.SetInfo, keySet *container.KeySet, master []byte) (*setwriter.Base, error) {
-	if info.Header.KeySet.ID != keySet.ID {
-		return nil, fmt.Errorf("it uses different keys")
-	}
-	set, err := catalog.OpenSet(backupDir, info.Entry)
-	if err != nil {
-		return nil, err
-	}
-	defer set.Close()
-	keys, err := set.SectionKeys(master)
-	if err != nil {
-		return nil, err
-	}
-	defer keys.Zero()
-	m, sum, err := set.ReadManifest(keys)
-	if err != nil {
-		return nil, err
-	}
-	return &setwriter.Base{Header: set.Header, Manifest: m, ManifestSHA256: sum}, nil
-}
-
-// backupDirectory writes one backup set of srcDir into the backup directory: a
-// differential of base, or a full backup when base is nil. It returns the
-// files it skipped as unreadable and the size of the set. stepEstimated is
-// Progress.StepEstimated of its reports.
-func (o *operation) backupDirectory(ctx context.Context, rep interact.ProgressReporter, srcDir string, entry naming.BackupEntry, base *setwriter.Base, stepEstimated bool) (setStats, error) {
-	var inBytes, outBytes, outWriteCalls atomic.Int64
-	counters := fsx.StreamCounters{In: &inBytes, Out: &outBytes, Calls: &outWriteCalls}
-	var progressLog *logging.Logger
-	if o.log.DebugEnabled() {
-		progressLog = o.log
-	}
-	stopProgress := job.StartProgressTracking(progressLog, entry.DirectoryName, "encrypted", counters)
-	defer stopProgress()
-
-	excludeDirs := []string{o.backupDir}
-	var done atomic.Int64
-	var total int64
-	if rep != nil {
-		size, ok := o.sizes[entry.DirectoryName]
-		if !ok {
-			var since time.Time
-			if base != nil {
-				since = base.Header.Created()
-			}
-			m, _ := measureSourceFn(archive.BuildOptions{SourceDir: srcDir, ExcludeDirs: excludeDirs, Exclude: o.cfg.ExcludeMatcher}, since)
-			size = folderSize{full: m.Total, likely: m.Changed}
-		}
-		total = size.toRead(base != nil)
-	}
-	progress := interact.Progress{Step: "Backing up", Item: entry.DirectoryName, Set: entry, Total: total, Estimated: base != nil, StepEstimated: stepEstimated}
-	stopReport := job.TrackProgress(rep, progress, &done)
-	defer func() {
-		if stopReport != nil {
-			stopReport()
-		}
-	}()
-
-	o.log.Debug("Starting TAR creation and encryption for: %s", srcDir)
-	res, err := setwriter.Write(ctx, setwriter.Params{
-		SourceDir:      srcDir,
-		ExcludeDirs:    excludeDirs,
-		OutputDir:      o.backupDir,
-		Entry:          entry,
-		Base:           base,
-		RunID:          o.runID,
-		KeySet:         *o.keySet,
-		Master:         o.master,
-		SplitSizeBytes: o.cfg.SplitSizeMB * 1024 * 1024,
-		SyncParts:      true,
-		Exclude:        o.cfg.ExcludeMatcher,
-		SkipUnreadable: o.cfg.SkipUnreadableFiles(),
-		OnSkip: func(rel, reason string, stale bool) {
-			if stale {
-				o.log.Warn("  Older version kept (couldn't be read): %s → %s", rel, reason)
-				return
-			}
-			o.log.Warn("  Skipped (couldn't be read): %s → %s", rel, reason)
-		},
-		OnLeftOut: func(rel, what string) {
-			o.log.Info("  Not backed up (%s): %s", what, rel)
-		},
-		OnPartOpened: func(seq int, path string) {
-			o.log.Info("  Part %03d: %s", seq, filepath.Base(path))
-		},
-		Counters: counters,
-		Progress: &done,
-	})
-	if err != nil {
-		return setStats{}, err
-	}
-
-	o.logPartSummary(res.Parts, entry.DirectoryName, counters)
-	o.log.Info("  Backed up: %d file(s), %d directory(s), %s", res.Manifest.Files, res.Manifest.Dirs, fsx.FormatBytesBinary(uint64(res.Manifest.TotalBytes)))
-	if base != nil {
-		o.log.Info("  Differential: %d new or changed file(s) stored (%s), %d unchanged file(s) in the full backup", res.Stats.Stored, fsx.FormatBytesBinary(uint64(res.Manifest.DataBytes)), res.Stats.Unchanged)
-	}
-	if n := res.Stats.Excluded; n > 0 {
-		o.log.Info("  Excluded by pattern: %d file(s)/directory(s)", n)
-	}
-	if n := res.Stats.Vanished; n > 0 {
-		o.log.Info("  Deleted while the backup was running: %d file(s)/directory(s) (not in this backup)", n)
-	}
-	leftOut := res.Stats.Links + res.Stats.Other
-	if leftOut > 0 {
-		o.log.Info("  [%s] %d link(s) or other entries aren't backed up; RestoreSafe never follows a link (see above).", entry.DirectoryName, leftOut)
-	}
-	if n := res.Stats.BadNames; n > 0 {
-		o.log.Warn("  [%s] %d file(s) or folder(s) aren't backed up because Windows can't restore their names; rename them to back them up (see above).", entry.DirectoryName, n)
-	}
-	if n := res.Stats.Skipped; n > 0 {
-		o.log.Warn("  [%s] %d file(s)/directory(s) couldn't be read and aren't in this backup.", entry.DirectoryName, n)
-	}
-	if n := res.Stats.Stale; n > 0 {
-		o.log.Warn("  [%s] %d file(s) couldn't be read; this backup contains their older version from the full backup.", entry.DirectoryName, n)
-	}
-	size := partsSize(res.Parts)
-	// The last report of the step carries the size of the set (GUI spec BR-4).
-	stopReport()
-	stopReport = nil
-	if rep != nil {
-		progress.Done, progress.Written = done.Load(), size
-		rep.Progress(progress)
-	}
-	return setStats{Skipped: res.Stats.Skipped, Stale: res.Stats.Stale, LeftOut: leftOut, BadNames: res.Stats.BadNames, Bytes: size, Read: done.Load(), Nonce: res.Header.FactNonce()}, nil
-}
-
 // secondsSince returns the seconds since start, rounded up, so that a run
 // shorter than a second still records a duration (0 means none recorded).
 func secondsSince(start time.Time) int64 {
 	return int64((time.Since(start) + time.Second - 1) / time.Second)
-}
-
-// setStats is what backupDirectory reports about the set it wrote.
-type setStats struct {
-	// Skipped counts the files and directories that could not be read.
-	Skipped int
-	// Stale counts the files that could not be read and keep their older
-	// version from the full backup.
-	Stale int
-	// LeftOut counts the links and other entries the walk didn't record.
-	LeftOut int
-	// BadNames counts the files and folders it left out because Windows
-	// can't restore their names.
-	BadNames int
-	// Bytes is the size of the set's part files.
-	Bytes int64
-	// Read is the size of the source files read into the set.
-	Read int64
-	// Nonce is the set's FactNonce.
-	Nonce string
-}
-
-// partsSize returns the total size of the part files; a part that cannot be
-// read counts as 0, as the size only feeds the run's facts.
-func partsSize(paths []string) int64 {
-	var total int64
-	for _, p := range paths {
-		if fi, err := os.Stat(p); err == nil {
-			total += fi.Size()
-		}
-	}
-	return total
 }

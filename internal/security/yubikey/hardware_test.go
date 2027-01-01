@@ -79,15 +79,11 @@ func TestHWCapability(t *testing.T) {
 // record the HRESULT of a wrong or blocked PIN.
 func TestHWMatch(t *testing.T) {
 	prepare(t)
-	combined, challengeJSON, err := CombineWithPassword(nil, true)
+	combined, cd, err := CombineWithPassword(nil, true)
 	clear(combined)
 	logResult(t, "registration", err)
 	if err != nil {
 		return
-	}
-	cd, err := ParseChallengeJSON(challengeJSON)
-	if err != nil {
-		t.Fatal(err)
 	}
 	secret, err := DeriveFIDO2Secret(cd)
 	clear(secret)

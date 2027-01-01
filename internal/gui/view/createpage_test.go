@@ -96,6 +96,9 @@ func TestCreatePageCardsWhenProtected(t *testing.T) {
 	sum := 0.0
 	for _, seg := range st.Segments {
 		sum += seg.Fraction
+		if seg.Name == "" || seg.Size == "" || seg.Tip == "" {
+			t.Fatalf("legend: %+v", seg)
+		}
 	}
 	if sum < 0.99 || sum > 1.01 {
 		t.Fatalf("the segments must fill the bar: %.3f", sum)
@@ -189,13 +192,25 @@ func TestEveryProblemHasWords(t *testing.T) {
 		interact.CodeConfigInvalid, interact.CodeBackupDirUnreachable, interact.CodeBackupDirNotWritable,
 		interact.CodeSourceMissing, interact.CodeSourceInvalid, interact.CodeBaseMissing, interact.CodeSetIncomplete,
 		interact.CodeVerifyFailed, interact.CodeOverdue, interact.CodeFolderNotBackedUp, interact.CodeSkippedFiles,
-		interact.CodeIncompleteNewest, interact.CodeSetFutureDate, interact.CodeSpaceLow, interact.CodeArgon2NotAdvised, interact.CodeArgon2OutOfRange, interact.CodeConfigAdjusted, interact.CodeYubiKeysConnected,
+		interact.CodeIncompleteNewest, interact.CodeIncompleteOlder, interact.CodeSetFutureDate, interact.CodeSpaceLow, interact.CodeArgon2NotAdvised, interact.CodeArgon2OutOfRange, interact.CodeConfigAdjusted, interact.CodeYubiKeysConnected,
 	} {
 		cfg := *sc.Config
 		cfg.Adjusted = []config.Adjustment{{Key: "retention_keep", Value: 1, Used: 2}}
 		h := problemHero(health.Problem{Code: code, Folder: "Docs", Path: "C:/Docs", Count: 2}, &s, &cfg, sc.Now, Button{Action: ActionBackUp})
 		if h.Title == string(code) || h.Title == "" || h.Line == "" || h.Primary.Action == ActionNone {
 			t.Fatalf("%s has no words: %+v", code, h)
+		}
+	}
+}
+
+func TestOverdueHeroNamesTheFolder(t *testing.T) {
+	t.Parallel()
+	sc := scenario.Build(t, scenario.Protected)
+	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
+	for folder, want := range map[string]string{"": "Your last backup is 9 days old", "Docs": "The last backup of Docs is 9 days old"} {
+		h := problemHero(health.Problem{Code: interact.CodeOverdue, Folder: folder, Count: 9}, &s, sc.Config, sc.Now, Button{Action: ActionBackUp})
+		if h.Title != want || h.Primary.Action != ActionBackUp {
+			t.Errorf("%q: %+v", folder, h)
 		}
 	}
 }

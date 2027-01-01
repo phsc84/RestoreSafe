@@ -110,6 +110,36 @@ func TestRunDeletesAFullBackupWithItsChain(t *testing.T) {
 	}
 }
 
+// TestRunDeletesOneFolderOfARun: the other folder of the same run, whose
+// chain has the same ID, stays complete, and the run stays in the list with
+// its log (core spec 9.1, SF-86).
+func TestRunDeletesOneFolderOfARun(t *testing.T) {
+	t.Parallel()
+	c := newChainFixture(t)
+	sibling := naming.BackupEntry{DirectoryName: "Music", ChainID: c.Entry.ChainID, Date: c.Entry.Date}
+	c.CreateBackupInDir(t, sibling)
+	if err := Run(context.Background(), &interacttest.Script{}, c.Config(), "", confirmed(t, c.BackupDir, c.Entry)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{sibling.String(), c.other.String()}
+	slices.Sort(want)
+	if got := left(t, c.BackupDir); !slices.Equal(got, want) {
+		t.Fatalf("left %v, want %v", got, want)
+	}
+	infos, err := catalog.Inventory(c.BackupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, info := range infos {
+		if !info.Complete() {
+			t.Errorf("%s is no longer complete", info.Entry.String())
+		}
+	}
+	if _, err := os.Stat(naming.LogFileName(c.BackupDir, c.Entry.Date, c.Entry.ChainID)); err != nil {
+		t.Errorf("the log of the run: %v", err)
+	}
+}
+
 // TestRunDeletesADifferentialAlone: the other differential and the full
 // backup stay.
 func TestRunDeletesADifferentialAlone(t *testing.T) {
@@ -263,5 +293,49 @@ func TestRunDeletesAnIncompleteSet(t *testing.T) {
 	}
 	if u.LogPath == "" || filepath.Dir(u.LogPath) != c.BackupDir || strings.Contains(u.LogPath, string(c.Entry.ChainID)) {
 		t.Fatalf("expected a log of its own in the backup directory, got %q", u.LogPath)
+	}
+}
+
+// TestRunDeletesTheLogOfARunWithoutSets: a cancelled run left only its log
+// (core spec 9.1, SF-101). Nothing else goes, a run that has a backup keeps
+// its log, and a log that is gone or in use is no success.
+func TestRunDeletesTheLogOfARunWithoutSets(t *testing.T) {
+	t.Parallel()
+	c := newChainFixture(t)
+	before := left(t, c.BackupDir)
+	cancelled := naming.LogFileName(c.BackupDir, "2026-03-20", "CANCEL")
+	kept := naming.LogFileName(c.BackupDir, c.Entry.Date, c.Entry.ChainID)
+	for _, path := range []string{cancelled, kept} {
+		if err := os.WriteFile(path, []byte("log"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(id naming.BackupID) (*interacttest.Script, error) {
+		u := &interacttest.Script{}
+		return u, Run(context.Background(), u, c.Config(), "", Request{Log: id})
+	}
+
+	if u, err := run(c.Entry.ChainID); !errors.Is(err, interact.ErrDeletionChanged) || len(u.Results) != 0 {
+		t.Errorf("a run with a backup: %v, %v", err, u.Results)
+	}
+	release := filelock.Hold(t, cancelled)
+	if u, err := run("CANCEL"); err == nil || len(u.Results) != 0 {
+		t.Errorf("a log in use: %v, %v", err, u.Results)
+	}
+	release()
+	if u, err := run("CANCEL"); err != nil || len(u.Results) != 1 || u.LogPath != "" {
+		t.Errorf("the cancelled run: %v, %v, log %q", err, u.Results, u.LogPath)
+	}
+	if _, err := os.Stat(cancelled); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("its log is still there: %v", err)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("the log of a run with a backup: %v", err)
+	}
+	if got := left(t, c.BackupDir); !slices.Equal(got, before) {
+		t.Errorf("backups left %v, want %v", got, before)
+	}
+	if _, err := run("CANCEL"); !errors.Is(err, interact.ErrDeletionChanged) {
+		t.Errorf("a log that is gone: %v", err)
 	}
 }

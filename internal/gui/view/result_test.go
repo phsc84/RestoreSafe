@@ -113,6 +113,21 @@ func TestResultCardSaysWhichNamesWindowsCantRestore(t *testing.T) {
 	checkWriting(t, c)
 }
 
+// Sockets, pipes and devices are a warning of their own, beside the names
+// Windows can't restore (core spec 6.4.1, SF-99).
+func TestResultCardSaysThatSpecialFilesAreLeftOut(t *testing.T) {
+	t.Parallel()
+	facts := backupFacts()
+	docs := "Documents_ABC123_2026-09-30_DIFF004"
+	facts.Sets[docs] = logging.Fact{Set: docs, Bytes: 400 << 20, Other: 1, BadNames: 2}
+	c := ResultCardOf(finishedBackup(&interact.Result{Warnings: 2, LogPath: "x.log"}, nil, facts, 2))
+	want := "1 special file in Documents wasn't backed up: a socket, pipe or device holds no data. The log names it."
+	if c.Tone != ToneWarning || len(c.Lines) != 3 || c.Lines[1] != want {
+		t.Fatalf("card %+v", c)
+	}
+	checkWriting(t, c)
+}
+
 // TestResultCardNamesALogLeftInTemp: the workflow counts a log it couldn't
 // add to the backup directory as one warning; the card explains it with the
 // copy in TEMP instead of "1 other warning", also on a failed run (RF-109).
@@ -272,6 +287,18 @@ func TestResultCardOfAVerification(t *testing.T) {
 	m.Done(flow.End{Err: errors.New("Verification failed: a checksum didn't match."), Facts: damaged}, planNow.Add(time.Minute))
 	if c := ResultCardOf(m.Current()); c == nil || c.Tone != ToneError || c.Title != "Damage found in the backup of today, 09:12" {
 		t.Fatalf("damaged %+v", c)
+	}
+
+	// The drive went away: that is no damage.
+	m = &flow.Machine{}
+	m.Start(flow.OpVerify)
+	m.Current().What = "today, 09:12"
+	m.VerifyPlanShown(interact.VerifyPlan{Sets: []interact.SetPlan{{Set: docs}}})
+	m.Confirmed(planNow)
+	gone := logging.RunFacts{Verify: map[string]logging.Fact{docs.String(): {Result: logging.ResultFailed, Unreadable: true}}}
+	m.Done(flow.End{Err: errors.New("The network drive isn't available."), Facts: gone}, planNow.Add(time.Minute))
+	if c := ResultCardOf(m.Current()); c == nil || c.Tone != ToneError || strings.Contains(c.Title, "Damage") {
+		t.Fatalf("out of reach %+v", c)
 	}
 }
 

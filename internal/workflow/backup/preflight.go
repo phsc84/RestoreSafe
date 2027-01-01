@@ -28,6 +28,7 @@ type proposal struct {
 	keys      plan.Keys
 	folders   map[string]*plan.Folder
 	est       spaceEstimate
+	free      fsx.FreeSpace // of the backup directory
 }
 
 // report describes what the backup will do: each source directory with its
@@ -36,23 +37,15 @@ type proposal struct {
 func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 	var maxPartCount int64
 	splitSizeBytes := p.cfg.SplitSizeMB * 1024 * 1024
-	for _, size := range p.est.sizes {
-		if parts := estimatePartCountWithMargin(size, splitSizeBytes); parts > maxPartCount {
-			maxPartCount = parts
-		}
+	for _, size := range p.est.folders {
+		maxPartCount = max(maxPartCount, estimatePartCount(size.full, size.files, splitSizeBytes))
 	}
-	freeBytes, freeErr := fsx.QueryFreeSpaceBytes(p.backupDir)
 
 	directories := []interact.Row{interact.Heading("Source directory(s)")}
 	for _, src := range p.sources {
-		baseName := naming.DirectoryBaseName(src.Resolved)
-		backupName := src.BackupName
-		if backupName == "" {
-			backupName = baseName
-		}
 		var details []string
-		if backupName != baseName {
-			details = append(details, "backup name: "+backupName)
+		if src.BackupName != naming.DirectoryBaseName(src.Resolved) {
+			details = append(details, "backup name: "+src.BackupName)
 		}
 
 		if src.Err != nil {
@@ -64,7 +57,7 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 			status = interact.StatusWarn
 			details = append(details, src.Warning)
 		}
-		if folder := p.folders[backupName]; folder != nil && !src.Skip {
+		if folder := p.folders[src.BackupName]; folder != nil && !src.Skip {
 			reasonLabel := "reason: "
 			if folder.IsDiff() {
 				reasonLabel = ""
@@ -82,18 +75,16 @@ func (p proposal) report(checkYubiKeyConnected func() error) interact.Report {
 
 	settings := []interact.Row{interact.Field("Needed space", p.est.neededText())}
 	if p.est.anyDiff {
-		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files moved or renamed since the full backup; a differential stores them again."))
+		settings = append(settings, interact.Item(interact.StatusInfo, "The estimate leaves out files in folders moved or renamed since the full backup; a differential backs them up again."))
 	}
-	if freeErr != nil {
-		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", freeErr)))
+	if p.free.Err != nil {
+		settings = append(settings, interact.Field("Free space", problem.Format("unknown (%v)", p.free.Err)))
 	} else {
-		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(freeBytes)))
+		settings = append(settings, interact.Field("Free space", fsx.FormatBytesBinary(p.free.Bytes)))
 	}
 	settings = append(settings, interact.Field("Split size", fmt.Sprintf("%d MB", p.cfg.SplitSizeMB)))
-	if len(p.est.sizes) > 0 && splitSizeBytes > 0 {
-		if advisory := partCountAdvisory(maxPartCount); advisory != "" {
-			settings = append(settings, interact.Item(interact.StatusWarn, advisory))
-		}
+	if advisory := partCountAdvisory(maxPartCount); advisory != "" {
+		settings = append(settings, interact.Item(interact.StatusWarn, advisory))
 	}
 	settings = append(settings, interact.Field("Retention", retentionSummary(p.cfg.RetentionKeep, p.cfg.Differential.RetentionKeepDifferentials)))
 	verifyAfter := "disabled"
@@ -163,10 +154,10 @@ func keptSettings(cfg *config.Config, keys plan.Keys) *config.Argon2 {
 // partErr is the result of validateBackupPartCount, which does not depend on
 // the plan. A differential whose estimate fits, but that would not fit if it
 // stored every file again, gets a warning instead of an error.
-func backupPreflightIssues(backupDir string, sources []plan.Source, est spaceEstimate, partErr, yubiKeysErr error) ([]interact.Issue, error) {
+func backupPreflightIssues(free fsx.FreeSpace, sources []plan.Source, est spaceEstimate, partErr, yubiKeysErr error) ([]interact.Issue, error) {
 	var issues []interact.Issue
 	var first error
-	targetWarn, targetErr := validateTargetSpaceForBackup(backupDir, est)
+	targetWarn, targetErr := validateTargetSpaceForBackup(free, est)
 	for _, check := range []struct {
 		err  error
 		code interact.Code
@@ -261,21 +252,17 @@ func runnableSourceCount(sources []plan.Source) int {
 // plan describes the plan for the user: what happens to each source
 // directory, the space, the keys, and what retention removes afterwards. It
 // uses the values the details report was built from.
-func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details interact.Report) interact.BackupPlan {
+func (p proposal) plan(removes []catalog.SetInfo, details interact.Report) interact.BackupPlan {
 	bp := interact.BackupPlan{
-		BackupDir:     p.backupDir,
-		NeededBytes:   p.est.likely,
-		AllBytes:      p.est.full,
-		FreeBytes:     -1,
-		Keys:          keyPlanFor(p.cfg, p.keys),
-		VerifyAfter:   p.cfg.VerifyAfterBackup,
-		Removes:       removes,
-		FullRequested: fullRequested,
-		Issues:        details.Issues,
-		Details:       details,
-	}
-	if free, err := fsx.QueryFreeSpaceBytes(p.backupDir); err == nil {
-		bp.FreeBytes = int64(free)
+		BackupDir:   p.backupDir,
+		NeededBytes: p.est.likely,
+		AllBytes:    p.est.full,
+		FreeBytes:   p.free.Known(),
+		Keys:        keyPlanFor(p.cfg, p.keys),
+		VerifyAfter: p.cfg.VerifyAfterBackup,
+		Removes:     removes,
+		Issues:      details.Issues,
+		Details:     details,
 	}
 	for _, src := range p.sources {
 		fp := interact.FolderPlan{Name: src.BackupName, Path: src.Resolved, Skipped: src.Skip, Warning: src.Warning, Note: src.Note}
@@ -286,12 +273,11 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 			if folder.IsDiff() {
 				fp.Differential = true
 				fp.DiffNumber = folder.DiffNumber
-				fp.Base = folder.Base.Entry
 				fp.BaseCreated = folder.Base.Created()
 			}
 			size := p.est.folders[src.BackupName]
 			fp.EstimatedBytes, fp.AllBytes = size.likely, size.full
-			fp.LeftOut, fp.BadNames, fp.Online, fp.OnlineBytes = size.leftOut, size.badNames, size.online, size.onlineBytes
+			fp.LeftOut, fp.Other, fp.BadNames, fp.Online, fp.OnlineBytes = size.leftOut, size.other, size.badNames, size.online, size.onlineBytes
 		}
 		bp.Folders = append(bp.Folders, fp)
 	}
@@ -303,7 +289,7 @@ func (p proposal) plan(removes []catalog.SetInfo, fullRequested bool, details in
 func keyPlanFor(cfg *config.Config, keys plan.Keys) interact.KeyPlan {
 	if ks := keys.Existing; ks != nil {
 		mode := ks.AuthMode
-		kp := interact.KeyPlan{Created: ks.Created(), Summary: ks.Summary(), Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
+		kp := interact.KeyPlan{Password: mode != config.AuthModeYubiKey, YubiKey: mode.UsesYubiKey(), Kept: keptSettings(cfg, keys)}
 		// New keys would be stronger only with settings that are.
 		if len(cfg.Argon2.Findings()) == 0 {
 			kp.WeakMemory = uint64(ks.WeakMemory()) << 10

@@ -1,14 +1,21 @@
-# Local settings
-.gitconfig
-
-# Build output (build-release.bat, build-dev.bat) and generated resources
+# Builds and logs, and the Windows resources each build makes
 /dist/
-resource.syso
-*.exe
-*.zip
-
-# Logs of local runs
-*.log
-
-# Personal manual test folder
 /sandbox/
+*.exe
+*.syso
+
+# Output of go test
+*.test
+*.prof
+cover.out
+coverage.out
+
+# Settings of the editor: only the shared ones
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# Only in RestoreSafe: packed releases and logs of local runs
+*.zip
+*.log

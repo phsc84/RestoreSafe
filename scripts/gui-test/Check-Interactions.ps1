@@ -1,4 +1,4 @@
-﻿# Check-Interactions.ps1 - walks the rows of docs/GUIDE-gui-test.md that a
+﻿# Check-Interactions.ps1 - walks the rows of docs/GUIDE-test.md that a
 # script can cover beyond the smoke test, on the setup that
 # Smoke-BackupRestore.ps1 leaves (its backups must exist):
 #   BP-4  Full backup instead switches every folder to a full backup, Back to
@@ -12,9 +12,12 @@
 #         A change while the window stays in front: Back up now plans with
 #         the changed file; Start in a plan that is older than the file plans
 #         again; a file that doesn't load opens no plan.
+#   ST-13 Edit config.yaml opens the file in the window: Save refuses a wrong
+#         value, names it and writes nothing; a right one is saved and applies
+#         at once, without a return, and the window stays open until Close.
 #   OV-8  A backup moved away while the window is in the background is gone
 #         from Restore backup on the return, and back on the next one.
-# config.yaml is changed for ST-2 and put back as it was; the backup moved
+# config.yaml is changed for ST-2 and ST-13 and put back as it was; the backup moved
 # for OV-8 is put back too.
 #
 # .\Check-Interactions.ps1 -Exe ..\..\sandbox\RestoreSafe.exe -Config C:\...\smoke\config.yaml `
@@ -26,14 +29,15 @@ param(
   [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Config,
   [Parameter(Mandatory)][string]$Password,
-  [string]$ScreenshotDir = ""
+  [string]$ScreenshotDir = "",
+  [switch]$ParkMouse  # for the comparison of two builds (Save-StableShot)
 )
 . "$PSScriptRoot\GuiDriver.ps1"
 
 function Snap($hwnd, [string]$name) {
   if ($ScreenshotDir) {
     New-Item -ItemType Directory -Force $ScreenshotDir | Out-Null
-    Save-StableShot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png")
+    Save-StableShot $hwnd (Join-Path $ScreenshotDir "interactions-$name.png") -ParkMouse:$ParkMouse
   }
 }
 
@@ -208,6 +212,37 @@ try {
   Check "ST-2" (-not (Find-Window $p.Id "RestoreSafePlan")) "broken without a return: no plan, Create backup: $hero"
   [IO.File]::WriteAllBytes($Config, $originalBytes)
 
+  # ST-13: the same change in the editor of the window.
+  Return-Shows $main "At 1.0 MB"
+  # The check after a reading makes the buttons of Settings anew: a click
+  # posted to an old one is lost, so click again until the editor is open.
+  $ed = Wait-Until {
+    $b = Find-Control $main SettingsEdit -Enabled
+    if ($b) { Click $b }
+    Start-Sleep -Milliseconds 700
+    Find-Window $p.Id "RestoreSafeConfigEditor"
+  } 20 "the editor"
+  $field = [U]::Children($ed) | Where-Object { [U]::Class($_) -eq "RICHEDIT50W" } | Select-Object -First 1
+  Snap $ed "editor"
+  $o = Test-Overlaps $ed "editor"
+  Check "ST-13" ($field -and -not $o) "Edit config.yaml opens the editor $o"
+  Set-Text $field ($original -replace '(?m)^log_level\s*:.*$', 'log_level: "loud"')
+  Click-Control $ed EditorSave
+  $msg = Wait-Until { Labels $ed | Where-Object { $_ -like "Invalid 'log_level'*" } | Select-Object -First 1 } 20 "the error in the editor"
+  Snap $ed "editor-invalid"
+  Check "ST-13" ([IO.File]::ReadAllText($Config) -eq $original) "wrong value: nothing saved, '$msg'"
+  Set-Text $field ($original -replace '(?m)^split_size_mb\s*:.*$', 'split_size_mb: 2')
+  Click-Control $ed EditorSave
+  Wait-Until { (Labels $main) -contains "At 2.0 MB" } 30 "Settings showing the saved value" | Out-Null
+  $open = Find-Window $p.Id "RestoreSafeConfigEditor"
+  $saved = Wait-Until { Labels $ed | Where-Object { $_ -like "Saved.*" } | Select-Object -First 1 } 20 "the message Saved"
+  Snap $ed "editor-saved"
+  Check "ST-13" ($open -and [IO.File]::ReadAllText($Config) -match '(?m)^split_size_mb: 2\r?$') "right value: '$saved', the editor stays open, and Settings shows the value behind it"
+  Click-Control $ed EditorClose
+  Wait-Until { -not (Find-Window $p.Id "RestoreSafeConfigEditor") } 20 "the editor closed" | Out-Null
+  Check "ST-14" $true "Close without unsaved changes asks nothing"
+  [IO.File]::WriteAllBytes($Config, $originalBytes)
+
   # OV-8: the newest set is moved away, as if deleted in Explorer, while the
   # window is in the background: the return checks the backups again.
   Return-Shows $main "At 1.0 MB"
@@ -245,7 +280,7 @@ try {
     }
   } catch { "      (no diagnostics: $_)" }
 } finally {
-  Stop-Process $p -Force -ErrorAction SilentlyContinue
+  Close-App $p $main
   [IO.File]::WriteAllBytes($Config, $originalBytes)
 }
 

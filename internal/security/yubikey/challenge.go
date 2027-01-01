@@ -5,7 +5,6 @@ package yubikey
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 )
 
@@ -38,38 +37,21 @@ func challengeChecksum(cd ChallengeData) string {
 	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
-// ValidateChallengeJSON reports whether s is a well-formed FIDO2 challenge JSON string.
-func ValidateChallengeJSON(s string) error {
-	_, err := parseChallengeData(s)
-	return err
-}
-
-// ParseChallengeJSON parses and validates a FIDO2 challenge JSON string.
-func ParseChallengeJSON(s string) (ChallengeData, error) {
-	return parseChallengeData(s)
-}
-
-func parseChallengeData(s string) (ChallengeData, error) {
-	if s == "" {
-		return ChallengeData{}, fmt.Errorf("challenge data is empty")
-	}
-	var cd ChallengeData
-	if err := json.Unmarshal([]byte(s), &cd); err != nil {
-		return ChallengeData{}, fmt.Errorf("challenge data is not valid JSON: %w", err)
-	}
+// Validate checks a challenge read from a backup header or just created.
+func (cd ChallengeData) Validate() error {
 	credID, err := base64.StdEncoding.DecodeString(cd.CredID)
 	if err != nil || len(credID) == 0 || len(credID) > fido2CredIDMax {
-		return ChallengeData{}, fmt.Errorf("challenge credential ID is missing or invalid")
+		return fmt.Errorf("challenge credential ID is missing or invalid")
 	}
 	salt, err := base64.StdEncoding.DecodeString(cd.Salt)
 	if err != nil || len(salt) != fido2SaltSize {
-		return ChallengeData{}, fmt.Errorf("challenge salt is missing or wrong length (want %d bytes)", fido2SaltSize)
+		return fmt.Errorf("challenge salt is missing or wrong length (want %d bytes)", fido2SaltSize)
 	}
 	// Verify the integrity checksum when present. Files written by this version
 	// always include it; tolerate its absence so externally constructed v2
 	// challenges remain valid.
 	if cd.Sum != "" && cd.Sum != challengeChecksum(cd) {
-		return ChallengeData{}, fmt.Errorf("YubiKey challenge is damaged (integrity checksum mismatch)")
+		return fmt.Errorf("YubiKey challenge is damaged (integrity checksum mismatch)")
 	}
-	return cd, nil
+	return nil
 }

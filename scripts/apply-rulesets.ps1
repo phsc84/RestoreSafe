@@ -4,10 +4,14 @@
 # script (gh must be logged in with admin rights on the repository).
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\apply-rulesets.ps1
+#
+# The same script in RestoreSafe, TidySafe and DeskSafe.
 
 $ErrorActionPreference = 'Stop'
-$repo = 'phsc84/RestoreSafe'
 $root = Split-Path -Parent $PSScriptRoot
+Push-Location $root
+try { $repo = gh repo view --json nameWithOwner --jq .nameWithOwner } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) { throw 'Could not find the repository on GitHub (is gh logged in?)' }
 
 $existing = gh api "repos/$repo/rulesets" | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the rulesets (is gh logged in?)' }

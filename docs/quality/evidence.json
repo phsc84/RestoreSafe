@@ -1,0 +1,51 @@
+{
+  "reviews": [
+    {"date": "2026-12-22", "what": "Review after 2.3.0 (plan 2.4.0, part A)", "serious": 4, "items": "SF-22, SF-23, SF-27, SF-29"},
+    {"date": "2026-12-24", "what": "Full review of the critical packages (RF-205)", "serious": 2, "items": "SF-35, SF-36"},
+    {"date": "2026-12-24", "what": "Second full review of the critical packages (RF-206)", "serious": 2, "items": "SF-40, SF-42"},
+    {"date": "2026-12-24", "what": "Third full review of the critical packages (RF-207)", "serious": 2, "items": "SF-43, SF-45"},
+    {"date": "2026-12-24", "what": "Fourth full review of the critical packages (RF-208)", "serious": 3, "items": "SF-49, SF-50, SF-51"},
+    {"date": "2026-12-24", "what": "Fifth full review of the critical packages (RF-209)", "serious": 2, "items": "SF-53, SF-55"},
+    {"date": "2026-12-24", "what": "Sixth full review of the critical packages (RF-210)", "serious": 1, "items": "SF-58"},
+    {"date": "2026-12-24", "what": "Seventh full review of the critical packages (RF-211)", "serious": 2, "items": "SF-62, SF-63"},
+    {"date": "2026-12-25", "what": "Eighth full review of the critical packages (RF-212)", "serious": 0, "items": ""},
+    {"date": "2027-01-01", "what": "Ninth full review of the critical packages (RF-215)", "serious": 1, "items": "SF-105"},
+    {"date": "2027-01-01", "what": "Tenth full review of the critical packages (RF-216)", "serious": 1, "items": "SF-107"},
+    {"date": "2027-01-01", "what": "Eleventh full review of the critical packages (RF-217)", "serious": 1, "items": "SF-108"},
+    {"date": "2027-01-01", "what": "Twelfth full review of the critical packages (RF-218)", "serious": 1, "items": "SF-111"},
+    {"date": "2027-01-01", "what": "Thirteenth full review of the critical packages (RF-219)", "serious": 1, "items": "SF-113"},
+    {"date": "2027-01-01", "what": "Fourteenth full review of the critical packages (RF-220)", "serious": 2, "items": "SF-114, SF-115"},
+    {"date": "2027-01-01", "what": "Fifteenth full review of the critical packages (RF-221)", "serious": 2, "items": "SF-116, SF-117"},
+    {"date": "2027-01-01", "what": "Sixteenth full review of the critical packages (RF-222)", "serious": 0, "items": "SF-118"}
+  ],
+  "realUseSince": "2026-10-10",
+  "defects": [],
+  "checklist": {"file": "docs/GUIDE-test.md", "passed": ""},
+  "operations": [
+    {"name": "Create a backup", "tests": {
+      "crash": "internal/workflow/backup TestRemoveLeftoverTempPartsDeletesOnlyTempParts",
+      "disk full": "internal/format/archive TestBuildTarStopsWhenTheOutputFails",
+      "drive missing": "internal/format/archive TestBuildTarStopsWhenTheSourceDriveIsGone",
+      "cancel": "internal/e2e TestCancelAtEachPhase"}},
+    {"name": "Restore a backup", "tests": {
+      "crash": "internal/workflow/restore TestRunRefusesTheIncompleteFolderOfAnEarlierRestore",
+      "disk full": "internal/format/archive TestRestoreStopsWhenTheDestinationIsFull",
+      "drive missing": "internal/e2e TestDriveGoneDuringRestore",
+      "cancel": "internal/e2e TestCancelAtEachPhase"}},
+    {"name": "Delete backups", "tests": {
+      "crash": "internal/workflow/deletion TestDeletionGoesOnAfterACrash",
+      "disk full": "n/a: deleting writes nothing",
+      "drive missing": "internal/workflow/deletion TestRunFailsWhenTheDriveIsGone",
+      "cancel": "internal/workflow/deletion TestRunCancelsBetweenTwoSets"}},
+    {"name": "Remove old backups (retention)", "tests": {
+      "crash": "internal/workflow/backup TestRetentionGoesOnAfterACrash",
+      "disk full": "n/a: deleting writes nothing",
+      "drive missing": "internal/workflow/backup TestRetentionFailsWhenTheDriveIsGone",
+      "cancel": "internal/e2e TestCancelAtEachPhase"}},
+    {"name": "Save config.yaml", "tests": {
+      "crash": "internal/config TestSaveTextSurvivesACrash",
+      "disk full": "internal/config TestSaveTextOnAFullDisk",
+      "drive missing": "internal/config TestSaveTextWhenTheDriveIsGone",
+      "cancel": "n/a: one small file, written in a moment"}}
+  ]
+}

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Living; the current round is Part B of [PLAN-next-release.md](PLAN-next-release.md) |
+| Status | Living; the current round is in [PLAN.md](PLAN.md) |
 | Applies to | Every refactoring round of RestoreSafe: structure, dead and legacy code, performance, security hardening, tests, tooling, build, and docs |
 | Not for | New features and changes to what the program does for the user; those get their own spec |
 
@@ -10,7 +10,9 @@
 
 Technical debt grows with every feature. A refactoring round pays it down on purpose instead of in passing: measure the code, review it against a fixed checklist, write down what is worth changing, change it in a safe order, and measure again.
 
-This document says how a round works. The plan of the current round is always Part B of `docs/PLAN-next-release.md`, next to the features of the same release (Part A); a new round replaces its content, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
+The goal of the rounds is a level of [SPEC-quality.md](SPEC-quality.md): level 3 for a release that counts as proven, level 4 in the long run. Its report shows what is open, and the rounds stop when the level is reached.
+
+This document says how a round works. The plan of the current round is the part "Refactoring" of `docs/PLAN.md` ([SPEC-docs.md](SPEC-docs.md) section 3), next to the changes of the same release; the plan of the next release replaces it, and git history keeps the earlier rounds (up to 2.2.0 in `docs/PLAN-refactoring.md`). Item IDs (`RF-n`) count on across rounds, so an ID cited in code or a commit never means two things: the next round starts at the number after the last one used. The plan holds the findings and their state; this document holds what stays the same from round to round.
 
 **When to start a round:**
 
@@ -33,7 +35,7 @@ Every round keeps these. A change that would break one is out of scope, not a tr
 
 ## 3. A round, step by step
 
-1. **Branch.** The round works on `dev`, after the release (CONTRIBUTING.md section 1). Each phase ends in a state that builds and passes CI.
+1. **Branch.** The round works towards `dev`, after the release, with a branch and a pull request for each item or small group (CONTRIBUTING.md section 1). Each phase ends in a state that builds and passes CI.
 2. **Baseline.** Run the measurements of section 4 and copy the previous round's baseline table into the new plan with a column for each round, so trends are visible.
 3. **Review.** Go through the checklist of section 5, area by area. Write down only findings with evidence: a file and line, or a tool's output. "Could be nicer" without a cost is not a finding. What section 5.8 decided against isn't raised again unless the change it names has happened.
 4. **Carry over.** Add the items the previous round moved on (section 8), re-checked: some will have gone away by themselves.
@@ -44,10 +46,11 @@ Every round keeps these. A change that would break one is out of scope, not a tr
 
 ## 4. Baseline
 
-Run on a clean checkout of the round's starting commit and record the results in the plan. Where CI runs a measure, its output for that commit is the baseline. The tools are pinned in `go.mod`. `go run ./tools/ci all` runs formatting, vet, the build, staticcheck, govulncheck, both deadcode passes, the tests with coverage, the race detector (with a gcc) and fuzzing in one go ([SPEC-ci.md](SPEC-ci.md)); the table names the single commands. The throughput benchmarks run alone on the machine, nothing else at the same time, with the SSD data outside `%TEMP%`: a test run beside them, or a folder the virus scanner watches more closely, changed the numbers by a third (RF-75).
+Run on a clean checkout of the round's starting commit and record the results in the plan. Where CI runs a measure, its output for that commit is the baseline. The tools are pinned in `go.mod`. `go tool ci all` runs formatting, vet, the build, staticcheck, govulncheck, both deadcode passes, the tests with coverage, the race detector (with a gcc) and fuzzing in one go ([SPEC-ci.md](SPEC-ci.md)); the table names the single commands. The throughput benchmarks run alone on the machine, nothing else at the same time, with the SSD data outside `%TEMP%`: a test run beside them, or a folder the virus scanner watches more closely, changed the numbers by a third (RF-75).
 
 | Measure | Command | Record |
 |---|---|---|
+| Quality | `go tool quality check`; mutants as in SPEC-quality section 7 | the level, and what `quality/REPORT.md` shows as open |
 | Size | `git ls-files \| wc -l`; Go lines with `wc -l` over `git ls-files '*.go'` | files, Go lines, the 5 largest production files |
 | Toolchain and dependencies | `go version`; `go list -m all`; `go list -m -u all` | Go version, direct dependencies, which have updates |
 | Vet | `go vet ./...` | findings |
@@ -58,7 +61,7 @@ Run on a clean checkout of the round's starting commit and record the results in
 | Vulnerabilities | `go tool govulncheck -show verbose ./...` | called, imported, and required-only findings |
 | Formatting | `gofmt -l .` | files listed |
 | Fuzzing | each fuzz target for 30 s | crashes |
-| Throughput | the opt-in benchmarks of GUIDE-development.md section 11, SSD and network share | median MiB/s, backup and restore |
+| Throughput | the opt-in benchmarks of GUIDE-development.md section 4, SSD and network share | median MiB/s, backup and restore |
 | Markers | `git grep -n -E "TODO\|FIXME\|XXX\|HACK"` | count and where |
 | Docs | the index in `docs/README.md` against the files in `docs/` | missing or stale documents |
 
@@ -80,7 +83,10 @@ For each area: what to look at, and how to find it. Not every point yields an it
 
 - `deadcode` with and without `-test`, and staticcheck U1000 findings. `-test` counts tests as callers, so it misses production code only tests call (RF-70): delete it, or move it into the tests that need it. Struct fields that only keep a Windows ABI layout are not dead; they carry a `//lint:ignore U1000` with the reason and a layout test.
 - Write-only state: fields, buffers and writers that are filled but never read. `deadcode` and staticcheck don't see them, because writing counts as a use. Follow each `strings.Builder`, `bytes.Buffer` and `io.Writer` a workflow or the GUI is given to where it is read; a sink that nothing reads is dead, and so is everything that writes into it. Before deleting it, check that no message reaches the user only that way (refactoring after 2.1.0 RF-108, RF-109: `app.logText` was the end of all workflow output, including the logger's own problems).
-- Wrapper functions in `gui/win32` with no caller.
+- The same for struct fields, and for the parameters that carry them: a value handed from a workflow to the window can lose its last reader when the window changes. Look also for parameters that get the same constant from every caller, parameters the body never uses, exported constants without a use, and methods only tests call: `deadcode` doesn't report constants, and takes every method of a type as used once a value of it is stored in an interface. A small program finds the candidates: load the module with `golang.org/x/tools/go/packages` (`LoadSyntax`), and count for each field, name and parameter the uses in `TypesInfo`, leaving out assignments and test files. It can't tell fields of Windows structures, fields that JSON or a template reads, and structs compared with `==`; check each candidate by removing it and compiling with the tests (refactoring before 2.4.0 RF-190 to RF-193).
+- Work done for a result nobody looks at: a report built in full of which the window shows only the problems (RF-189), a checksum computed for a field without a reader (RF-190).
+- Fallbacks for a value that production code always sets: only tests reach them, and no tool reports them. Follow the field to where it is filled (refactoring 2.3 RF-168).
+- Functions of the toolkit in safekit that none of the three programs calls (its SPEC-toolkit TK-8).
 - Conversions that undo each other (a value turned into flags and back).
 - Wording and comments of an older version: file kinds, formats or screens that no longer exist (e.g. 1.x `.challenge` files, the first GUI).
 - Protocols that rely on text: code that parses or matches text meant for people (prompts, log lines) to decide what to do.
@@ -89,11 +95,11 @@ For each area: what to look at, and how to find it. Not every point yields an it
 ### 5.3 Performance and efficiency
 
 - Profile the throughput benchmarks (`-cpuprofile`, `-memprofile`) and list the top functions in the plan before proposing any change.
-- Count how often a backup and a restore walk each source and open each file. A second walk or open shows in the profile as Windows calls (`runtime.cgocall`), not as a function of RestoreSafe: follow them with `go tool pprof -peek` to the code that makes them. The benchmark's 2,000 files hide the cost of a walk, so time one on a large folder too. On a network share each open is a round trip and saves more than on the SSD (refactoring 2.2 RF-143: the source was walked three times; RF-144: each restored file opened twice, 11 % of a restore to the NAS).
+- Count how often a backup and a restore walk each source and open each file. A second walk or open shows in the profile as Windows calls (`runtime.cgocall`), not as a function of RestoreSafe: follow them with `go tool pprof -peek` to the code that makes them. The benchmark's 2,000 files hide the cost of a walk, so time one on a large folder too. On a network share each open is a round trip and saves more than on the SSD (refactoring 2.2 RF-143: the source was walked three times; RF-144: each restored file opened twice, 11 % of a restore to the NAS). A test that counts the calls of one function doesn't see a walk made through another: search for every `WalkDir` and `ReadDir` a workflow can reach (SF-33 found a second walk that RF-143 had missed).
 - Allocations per chunk, per file, or per manifest entry in the backup and restore paths (`testing.B` with `b.ReportAllocs`).
 - Memory that grows with the number of files (manifest, maps) against the limits in SPEC-core section 5.3.
 - Blocking calls on the UI thread; snapshot and file-system work that can hang on a network drive.
-- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75). The network share varies as much: a first run there was 21 % slower, and the alternating runs right after showed no difference (refactoring 2.2, B.2). Discard the rounds right after the benchmark created its source: the virus scanner is still reading it, and both builds came out at half their speed.
+- Compare with the previous round's throughput; a drop of more than 10 % is a P1 finding. Before it is put down to the code, run the previous release and the current commit alternately on the same data: the machine changes too (a Windows or virus scanner update), and then both are slower (RF-75). The network share varies as much: a first run there was 21 % slower, and the alternating runs right after showed no difference (refactoring 2.2, B.2). Change the order too: the build that always ran second looked up to 10 % slower (refactoring before 2.4.0, C.2). Discard the rounds right after the benchmark created its source: the virus scanner is still reading it, and both builds came out at half their speed.
 - A change that relies on how a file system or a file server behaves (times, locks, flushes) is measured there with a small tool before it is built, and the tool reads back from another process once the SMB client's cache has expired (refactoring 2.2 RF-144).
 
 ### 5.4 Security hardening
@@ -110,12 +116,13 @@ For each area: what to look at, and how to find it. Not every point yields an it
 ### 5.5 Quality assurance and testing
 
 - Per-package coverage against the floors in CI; packages that decide whether damage is detected (format, restorepoint) first.
-- Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go run ./tools/ci fast` checks every floor, not only those of the changed packages (RF-96).
+- Coverage counts only a package's own tests: code that only the tests of another package reach is not covered, and a split or a new method can lower a package that was not touched. Before a push, `go tool ci fast` checks every floor, not only those of the changed packages (RF-96). It can't show a floor that only breaks in CI: with a YubiKey connected or used before, this PC runs code of `security/yubikey` that a CI machine never reaches (61 % there was 71 % here). Removing covered code there needs a look at what a machine without the device covers (refactoring before 2.4.0, C.6).
 - The rules of [SPEC-test.md](SPEC-test.md) section 4 hold; no test is flaky or slow (over 10 s per package).
 - The fault-injection matrix in `internal/e2e/doc.go` (damaged, missing, truncated parts; full disk; cancel in every phase) has a test per row and operation, and no row reads "not simulated".
+- A test that something is absent can fail: a search for a name or text the code no longer uses always passes. Break the code once, or check that the same search finds the thing where it is present (refactoring before 2.4.0 RF-189).
 - The format fixtures restore bit-exact.
 - The GUI scripts in `scripts/gui-test` still find every control (`ids_test.go`) and run.
-- The manual checklist (`docs/GUIDE-gui-test.md`) has no row that a script could cover instead.
+- The manual checklist (`docs/GUIDE-test.md`) has no row that a script could cover instead.
 - Elevated and not elevated: code whose behaviour depends on the process's privileges (backup semantics, file locks, ACLs) is tested both ways. The CI runner is elevated, users usually are not; refactoring 2.0 RF-59 was found only by that difference. A test that needs a permission to be denied (an ACL deny entry) did not take effect on every runner; such a test skips with the reason, and a second test reaches the same code in a way that works everywhere, so the floor does not depend on the runner (RF-68).
 
 ### 5.6 Tooling, build and CI
@@ -142,7 +149,7 @@ Looked at in a round and decided against for good, so that later rounds don't re
 | Faster cryptography | AES-GCM and SHA-256 already run on the processor's own instructions | A profile shows the cryptography itself, not the drives, limiting a backup |
 | Splitting `gui/view/strings.go` | Only texts; one place keeps them consistent and easy to review. It is the exception to the 500-line limit of 5.1 | The texts are translated, or the file holds more than texts |
 | The Restore backup window on the shared plan window | It is sized by the user, checks while the user types and has its own destination field; sharing more would put options for all three windows on one | The three windows come to work alike |
-| One registry for all window procedures | Would put Go objects into `gui/win32`, or top-level windows into `gui/widget`, for about 40 lines | — |
+| One registry for all window procedures | Would put Go objects into `win32`, or top-level windows into `widget`, of safekit, for about 40 lines | — |
 | A common core of the three plan views | Couples three views that are tested on their own, for a few lines | Their fields come to match |
 | Merging `gui/view` into `gui` | The window's logic would leave its tested package | — |
 | Generated Win32 bindings; merging the `win32` wrappers with one caller | Generated code counts too; the wrappers keep `unsafe` in one package | — |
@@ -180,12 +187,12 @@ A round is done when every P1 and P2 item is done or dropped with a reason, and 
 2. Copy the unfinished items (P3, and parts of P1 or P2 items that were explicitly deferred), with their evidence re-checked, into a "Carried over" section at the end of the plan; the next round starts from there.
 3. Update this document with what the round taught: a new checklist point for a kind of finding the checklist missed, a new standing constraint, a better command.
 4. Mark the plan "Done <date>" in `docs/README.md`.
-5. Right after the next release, replace Part B of `PLAN-next-release.md` with the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
+5. Right after the next release, put into the new `PLAN.md` the next round's plan from the template (section 9), with this round's result as its first baseline column and its carried-over items, which keep their IDs.
 
 ## 9. Template for a round's plan
 
 ```markdown
-# Part B: Refactoring round after <release>
+# Refactoring: <goal of the round>
 
 | | |
 |---|---|

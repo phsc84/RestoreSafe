@@ -4,23 +4,19 @@ package fsx
 
 import "testing"
 
-func TestQueryFreeSpaceBytesReturnsValueForExistingPath(t *testing.T) {
+func TestReadFreeSpaceOfAnExistingPath(t *testing.T) {
 	t.Parallel()
 
-	freeBytes, err := QueryFreeSpaceBytes(t.TempDir())
-	if err != nil {
-		t.Fatalf("expected QueryFreeSpaceBytes to succeed for temp dir, got error: %v", err)
-	}
-	if freeBytes == 0 {
-		t.Fatal("expected QueryFreeSpaceBytes to return a positive value")
+	if free := ReadFreeSpace(t.TempDir()); free.Err != nil || free.Bytes == 0 || free.Known() != int64(free.Bytes) {
+		t.Fatalf("free space of the temp dir: %+v", free)
 	}
 }
 
-func TestQueryFreeSpaceBytesRejectsPathWithNulByte(t *testing.T) {
+func TestReadFreeSpaceOfAPathWindowsRefuses(t *testing.T) {
 	t.Parallel()
 
-	if _, err := QueryFreeSpaceBytes("C:/bad\x00path"); err == nil {
-		t.Fatal("expected QueryFreeSpaceBytes to fail for path with NUL byte")
+	if free := ReadFreeSpace("C:/bad\x00path"); free.Err == nil || free.Known() != -1 {
+		t.Fatalf("a path with a NUL byte has no free space: %+v", free)
 	}
 }
 

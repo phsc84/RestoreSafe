@@ -19,7 +19,7 @@ func FinalPath(path string) string {
 	path = filepath.Clean(path)
 	rest := ""
 	for probe := path; ; {
-		if final, ok := finalPathOf(probe); ok {
+		if final, ok := ResolvePath(probe); ok {
 			return filepath.Join(final, rest)
 		}
 		parent := filepath.Dir(probe)
@@ -31,7 +31,9 @@ func FinalPath(path string) string {
 	}
 }
 
-func finalPathOf(path string) (string, bool) {
+// ResolvePath returns the path Windows resolves path to, as FinalPath does,
+// and false when path doesn't exist or can't be opened.
+func ResolvePath(path string) (string, bool) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return "", false

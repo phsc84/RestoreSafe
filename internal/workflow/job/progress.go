@@ -202,8 +202,8 @@ func (s stamped) Progress(p interact.Progress) {
 
 // ReportPhase reports the start of a phase without items or byte counts,
 // e.g. unlocking the keys. A nil rep reports nothing.
-func ReportPhase(rep interact.ProgressReporter, phase interact.Phase, step string) {
+func ReportPhase(rep interact.ProgressReporter, phase interact.Phase) {
 	if rep != nil {
-		rep.Progress(interact.Progress{Phase: phase, Step: step})
+		rep.Progress(interact.Progress{Phase: phase})
 	}
 }

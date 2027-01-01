@@ -6,9 +6,13 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"time"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/manifest"
@@ -41,6 +45,8 @@ type BuildOptions struct {
 	// last-write time, and change time) are recorded without being read,
 	// and only new and changed files go into the TAR.
 	Base *manifest.Manifest
+	// BaseTime is when the full backup of Base was started.
+	BaseTime time.Time
 	// Progress receives the bytes of source files read into the TAR so far;
 	// files unchanged since the full backup add nothing. May be nil.
 	Progress *atomic.Int64
@@ -54,20 +60,9 @@ type BuildStats struct {
 	Vanished  int // deleted while the backup was running
 	Unchanged int // differential: unchanged since the full backup
 	Stored    int // files whose content is in this set's TAR
-	Links     int // symbolic links, junctions, mount points: not recorded
-	Other     int // devices, pipes, other non-files: not recorded
+	Links     int // links, junctions, mount points, app aliases: not recorded
+	Other     int // sockets, pipes, devices: not recorded
 	BadNames  int // names Windows can't restore (core spec 5.2.1): not recorded
-}
-
-type countingWriter struct {
-	w io.Writer
-	n int64
-}
-
-func (c *countingWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	c.n += int64(n)
-	return n, err
 }
 
 // unreadableError marks a problem reading a source file or directory (as
@@ -123,13 +118,14 @@ func BuildTar(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.
 
 // tarBuilder is the state of one BuildTar run.
 type tarBuilder struct {
-	ctx   context.Context
-	opts  BuildOptions
-	mb    *manifest.Builder
-	cw    *countingWriter
-	tw    *tar.Writer
-	buf   []byte // the copy buffer
-	stats *BuildStats
+	ctx  context.Context
+	opts BuildOptions
+	mb   *manifest.Builder
+	tw   *tar.Writer
+	// written counts the bytes of the TAR stream so far.
+	written atomic.Int64
+	buf     []byte // the copy buffer
+	stats   *BuildStats
 	// srcDir is the cleaned source directory; excludes are the excluded
 	// directories inside it.
 	srcDir   string
@@ -138,21 +134,27 @@ type tarBuilder struct {
 	// files of the full backup a differential is based on, by path.
 	origin    string
 	baseFiles map[string]*manifest.Entry
+	// lateTimes is set on FAT and exFAT (timesComeLate).
+	lateTimes bool
+	// siblings are the lower-case names recorded so far in the folder the
+	// walk is in, and in each folder above it, by depth.
+	siblings []map[string]struct{}
 }
 
 func newTarBuilder(ctx context.Context, w io.Writer, opts BuildOptions, mb *manifest.Builder) *tarBuilder {
-	cw := &countingWriter{w: &fsx.ContextWriter{Ctx: ctx, W: w}}
 	b := &tarBuilder{
-		ctx: ctx, opts: opts, mb: mb, cw: cw, tw: tar.NewWriter(cw),
+		ctx: ctx, opts: opts, mb: mb,
 		buf:       make([]byte, copyBufferSize),
 		stats:     opts.Stats,
 		srcDir:    resolveRoot(filepath.Clean(opts.SourceDir)),
 		origin:    manifest.OriginFull,
 		baseFiles: make(map[string]*manifest.Entry),
 	}
+	b.tw = tar.NewWriter(&fsx.CountingWriter{W: &fsx.ContextWriter{Ctx: ctx, W: w}, Total: &b.written})
 	if b.stats == nil {
 		b.stats = &BuildStats{}
 	}
+	b.lateTimes = lateTimes(b.srcDir)
 	b.excludes = normalizeExcludes(b.srcDir, opts.ExcludeDirs)
 	if opts.Base != nil {
 		b.origin = manifest.OriginDiff
@@ -171,6 +173,9 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 		return err
 	}
 	if path == b.srcDir {
+		if err == nil && !isWalkedDir(d) {
+			err = windows.ERROR_DIRECTORY // there is something else now
+		}
 		if err != nil {
 			return sourceGone(b.opts.SourceDir, err)
 		}
@@ -186,62 +191,120 @@ func (b *tarBuilder) visit(path string, d fs.DirEntry, err error) error {
 		return b.unlisted(path, rel, d, err)
 	}
 	if isExcluded(path, b.excludes) {
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
-	if b.opts.Exclude.Match(rel, isWalkedDir(path, d)) {
+	if b.opts.Exclude.Match(rel, isWalkedDir(d)) {
 		b.stats.Excluded++
-		return skipDirOrNil(path, d)
+		return skipDirOrNil(d)
 	}
 	// Before anything opens it: Windows would strip a trailing dot or open a
 	// device. A restore couldn't create it under its name either, so it is
 	// left out like a link, with its subtree (core spec 5.2.1).
 	if manifest.CheckWindowsName(rel) != nil {
-		b.stats.BadNames++
-		if b.opts.OnLeftOut != nil {
-			b.opts.OnLeftOut(rel, badNameWords)
-		}
-		return skipDirOrNil(path, d)
+		b.leaveOut(rel, badNameWords, &b.stats.BadNames)
+		return skipDirOrNil(d)
 	}
 
 	info, err := d.Info()
 	if err != nil {
 		return b.unstatable(path, rel, d, err)
 	}
-	kind, err := classify(path, info)
+	kind, err := kindAt(path, d, info)
 	if err != nil {
 		return b.unstatable(path, rel, d, err)
 	}
-	if kind == kindLink || kind == kindOther {
-		b.leaveOut(rel, kind)
-		return nil // not a walked directory: the walk doesn't follow it
+	// Neither is a walked directory: the walk doesn't follow them.
+	switch kind {
+	case kindLink:
+		b.leaveOut(rel, linkWords, &b.stats.Links)
+		return nil
+	case kindOther:
+		b.leaveOut(rel, otherWords, &b.stats.Other)
+		return nil
 	}
 	if err := manifest.ValidatePath(rel); err != nil {
 		return err
 	}
+	if b.sameButForCase(rel) {
+		b.leaveOut(rel, sameNameWords, &b.stats.BadNames)
+		return skipDirOrNil(d)
+	}
 	if kind == kindDir {
 		return b.addDir(path, rel)
 	}
-	return b.addFile(path, rel, info.Size())
+	return b.addFile(path, rel)
 }
 
-// leaveOut counts an entry the walk doesn't record and reports it.
-func (b *tarBuilder) leaveOut(rel string, kind entryKind) {
-	if kind == kindLink {
-		b.stats.Links++
-	} else {
-		b.stats.Other++
+// sameButForCase reports whether an entry was recorded whose name differs
+// from rel only in case, by the rule of manifest.Validate, which refuses a
+// manifest with both; otherwise it remembers rel. The walk goes depth
+// first, so the names of a deeper folder are done with once it is back at
+// rel's depth.
+func (b *tarBuilder) sameButForCase(rel string) bool {
+	depth := strings.Count(rel, "/")
+	if len(b.siblings) > depth+1 {
+		b.siblings = b.siblings[:depth+1]
 	}
+	for len(b.siblings) <= depth {
+		b.siblings = append(b.siblings, make(map[string]struct{}))
+	}
+	name := strings.ToLower(rel[strings.LastIndexByte(rel, '/')+1:])
+	if _, ok := b.siblings[depth][name]; ok {
+		return true
+	}
+	b.siblings[depth][name] = struct{}{}
+	return false
+}
+
+// leaveOut counts an entry the walk doesn't record and reports it; words
+// name it for the log.
+func (b *tarBuilder) leaveOut(rel, words string, count *int) {
+	*count++
 	if b.opts.OnLeftOut != nil {
-		b.opts.OnLeftOut(rel, leftOutWords[kind])
+		b.opts.OnLeftOut(rel, words)
 	}
+}
+
+// deleted reports whether err, from opening or listing the entry at path,
+// means that the entry was deleted since the walk listed its folder, and
+// counts it. The files of a drive that was pulled out, or of a network share
+// that is gone, "don't exist" either, and leaving them out would pass for a
+// complete backup: then deleted returns the error that ends it. An entry that
+// is there again was only out of reach for a moment; it counts as unreadable.
+func (b *tarBuilder) deleted(path string, err error) (bool, error) {
+	if !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err := b.sourceThere(); err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	// Again: a share that comes and goes may have been away just now.
+	if err := b.sourceThere(); err != nil {
+		return false, err
+	}
+	b.stats.Vanished++
+	return true, nil
+}
+
+// sourceThere returns an error when the source directory can't be reached any
+// more.
+func (b *tarBuilder) sourceThere() error {
+	if _, err := os.Stat(b.srcDir); err != nil {
+		return sourceGone(b.opts.SourceDir, err)
+	}
+	return nil
 }
 
 // unlisted handles an entry the walk reports with err: one that vanished, or
 // a directory it cannot list.
 func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		b.stats.Vanished++
-		return skipDirOrNil(path, d)
+	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+		return goneErr
+	} else if deleted {
+		return skipDirOrNil(d)
 	}
 	if !b.opts.SkipUnreadable {
 		return newUnreadable(path, err, false)
@@ -252,14 +315,15 @@ func (b *tarBuilder) unlisted(path, rel string, d fs.DirEntry, err error) error 
 		b.mb.Add(manifest.Entry{Path: rel, Type: manifest.TypeSkipped, Reason: problem.Reason(err)})
 	}
 	b.skip(rel, err)
-	return skipDirOrNil(path, d)
+	return skipDirOrNil(d)
 }
 
 // unstatable handles an entry whose information cannot be read.
 func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		b.stats.Vanished++
-		return skipDirOrNil(path, d)
+	if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+		return goneErr
+	} else if deleted {
+		return skipDirOrNil(d)
 	}
 	if !b.opts.SkipUnreadable {
 		return newUnreadable(path, err, false)
@@ -277,9 +341,9 @@ func (b *tarBuilder) unstatable(path, rel string, d fs.DirEntry, err error) erro
 func (b *tarBuilder) addDir(path, rel string) error {
 	meta, err := statBasic(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			// Deleted since the walk listed it, like a file that vanishes.
-			b.stats.Vanished++
+		if deleted, goneErr := b.deleted(path, err); goneErr != nil {
+			return goneErr
+		} else if deleted {
 			return filepath.SkipDir
 		}
 		if !b.opts.SkipUnreadable {
@@ -293,11 +357,14 @@ func (b *tarBuilder) addDir(path, rel string) error {
 	return nil
 }
 
-// addFile records a file of size bytes: unchanged since the full backup, or
-// stored in the TAR, or skipped when it cannot be read.
-func (b *tarBuilder) addFile(path, rel string, size int64) error {
+// addFile records a file: unchanged since the full backup, or stored in the
+// TAR, or skipped when it cannot be read. The size is read from the file:
+// the listing of its folder has an old one while a program has it open.
+// Where the times come late too, a file open for writing counts as changed.
+// Times that say too little are backed by the content (holds).
+func (b *tarBuilder) addFile(path, rel string) error {
 	if base := b.baseFiles[rel]; base != nil {
-		if meta, err := statBasic(path); err == nil && unchanged(base, size, meta) {
+		if size, meta, err := statFile(path); err == nil && unchanged(base, size, meta) && !(b.timesComeLate(meta) && openForWriting(path)) && b.holds(path, base) {
 			b.mb.Add(fromBase(base, false, false))
 			b.stats.Unchanged++
 			return nil
@@ -307,9 +374,13 @@ func (b *tarBuilder) addFile(path, rel string, size int64) error {
 	entry, err := b.writeFile(path, rel)
 	var unreadable *unreadableError
 	if errors.As(err, &unreadable) {
-		if errors.Is(unreadable.err, fs.ErrNotExist) && !unreadable.headerWritten {
-			b.stats.Vanished++
-			return nil
+		if !unreadable.headerWritten {
+			if deleted, goneErr := b.deleted(path, unreadable.err); goneErr != nil || deleted {
+				return goneErr
+			}
+		}
+		if err := b.sourceThere(); err != nil {
+			return err
 		}
 		if !b.opts.SkipUnreadable {
 			return err
@@ -349,8 +420,9 @@ func (b *tarBuilder) skipFile(rel string, err error, headerWritten bool) {
 
 // unchanged reports whether a file still matches its base entry. Equality
 // (not "newer than") makes the check immune to clock changes; the NTFS change
-// time is updated on every write and attribute change and cannot be reset by
-// ordinary programs, so a tool that restores the last-write time is caught.
+// time is updated on every WriteFile and attribute change and cannot be reset
+// by ordinary programs, so a tool that restores the last-write time is caught;
+// a write through a mapped view changes no time and is missed.
 // FAT and exFAT have no change time (0): there, the creation time and the
 // attributes catch what it would, such as a file that only became hidden or
 // read-only (core spec D6).
@@ -371,28 +443,35 @@ func fromBase(base *manifest.Entry, stale, void bool) manifest.Entry {
 	return e
 }
 
+// normalizeExcludes returns the paths below srcDir, as the walk names them,
+// of the excludeDirs inside it. The final paths tell which those are: either
+// side can be reached through a junction, a drive letter made with subst, or
+// a mapped network drive (core spec 6.4.2).
 func normalizeExcludes(srcDir string, excludeDirs []string) []string {
 	out := make([]string, 0, len(excludeDirs))
 	for _, e := range excludeDirs {
 		if e == "" {
 			continue
 		}
-		ce := filepath.Clean(e)
-		rel, err := filepath.Rel(srcDir, ce)
+		rel, err := filepath.Rel(fsx.FinalPath(srcDir), fsx.FinalPath(e))
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		out = append(out, ce)
+		// Where names are case-sensitive, a folder of another one that has
+		// the same name but for case can be there, too.
+		if ex := filepath.Join(srcDir, rel); fsx.SameFolder(ex, e) {
+			out = append(out, ex)
+		}
 	}
 	return out
 }
 
 func isExcluded(path string, excludes []string) bool {
 	for _, ex := range excludes {
-		if strings.EqualFold(path, ex) {
+		if strings.EqualFold(path, ex) && fsx.SameFolder(path, ex) {
 			return true
 		}
-		if rel, err := filepath.Rel(ex, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != "." {
+		if strings.HasPrefix(path, strings.TrimSuffix(ex, `\`)+`\`) {
 			return true
 		}
 	}

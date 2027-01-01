@@ -30,7 +30,7 @@ func samplePlan() interact.BackupPlan {
 			{Name: "Docs2", Path: `C:\Docs`, Skipped: true},
 		},
 		NeededBytes: 55 << 30, AllBytes: 63 << 30, FreeBytes: 370 << 30,
-		Keys:        interact.KeyPlan{Created: time.Date(2026, 9, 1, 20, 0, 0, 0, time.Local), Password: true, YubiKey: true},
+		Keys:        interact.KeyPlan{Password: true, YubiKey: true},
 		VerifyAfter: true,
 	}
 }
@@ -102,10 +102,26 @@ func TestBackupPlanSaysWhichNamesWindowsCantRestore(t *testing.T) {
 	p.Folders[0].BadNames = 1
 	p.Folders[1].BadNames = 3
 	v := BackupPlanOf(p, nil, &config.Config{}, planNow)
-	if !strings.HasSuffix(v.Rows[0].Why, ". 1 file or folder isn't backed up: Windows can't restore its name. Rename it to back it up") || v.Rows[0].Tone != ToneWarning || v.Rows[0].Glyph != GlyphWarning {
+	if !strings.HasSuffix(v.Rows[0].Why, ". 1 file or folder isn't backed up: Windows can't restore its name. Rename it to back it up") || v.Rows[0].Tone != ToneWarning {
 		t.Fatalf("row %+v", v.Rows[0])
 	}
 	if !strings.HasSuffix(v.Rows[1].Why, ". 3 files or folders aren't backed up: Windows can't restore their names. Rename them to back them up") || v.Rows[1].Tone != ToneWarning {
+		t.Fatalf("row %+v", v.Rows[1])
+	}
+	checkWriting(t, v)
+}
+
+// Sockets, pipes and devices are left out with a warning (core spec 6.4.1,
+// SF-99).
+func TestBackupPlanSaysThatSpecialFilesAreLeftOut(t *testing.T) {
+	t.Parallel()
+	p := samplePlan()
+	p.Folders[0].Other, p.Folders[1].Other = 1, 3
+	v := BackupPlanOf(p, nil, &config.Config{}, planNow)
+	if !strings.HasSuffix(v.Rows[0].Why, ". 1 special file isn't backed up: a socket, pipe or device holds no data") || v.Rows[0].Tone != ToneWarning {
+		t.Fatalf("row %+v", v.Rows[0])
+	}
+	if !strings.HasSuffix(v.Rows[1].Why, ". 3 special files aren't backed up: sockets, pipes and devices hold no data") || v.Rows[1].Tone != ToneWarning {
 		t.Fatalf("row %+v", v.Rows[1])
 	}
 	checkWriting(t, v)

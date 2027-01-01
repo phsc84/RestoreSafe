@@ -36,7 +36,7 @@ func TestMeasureSourceFollowsExcludeRules(t *testing.T) {
 		got := m.Total
 		t.Fatalf("MeasureSource total = %d, want 30", got)
 	}
-	if m, _ := MeasureSource(BuildOptions{SourceDir: src}, time.Time{}); m.Total != 6330 {
+	if m, _ := MeasureSource(BuildOptions{SourceDir: src}, time.Time{}); m.Total != 6330 || m.Files == 0 {
 		got := m.Total
 		t.Fatalf("MeasureSource total without excludes = %d, want 6330", got)
 	}
@@ -59,6 +59,7 @@ func TestMeasureSourceCountsFilesChangedSince(t *testing.T) {
 			t.Fatal(err)
 		}
 		setFileTimes(t, p, times[0], times[1])
+		setChangeTime(t, p, before) // setting the times counts as a change
 	}
 	exclude, err := config.NewExcludeMatcher([]string{"*.tmp"})
 	if err != nil {

@@ -5,15 +5,15 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // Control IDs of the Create backup page.
 const (
 	idHeroPrimary = 401 + iota
 	idHeroSecondary
-	idCardLinks // idCardLinks+i is the link of card i
 	idHeroTitle = 409
 )
 
@@ -28,7 +28,6 @@ const (
 	cardRowHeight     = 24
 	rowGap            = 4
 	cardHeadingHeight = 22
-	barHeight         = 8
 	iconWidth         = 22
 	calloutPadding    = 8
 	linkPadding       = 12
@@ -83,8 +82,8 @@ func newCreatePage(a *app) (*createPage, error) {
 	o.run.decorate = func(c *view.ResultCard) {
 		view.AddProblemHint(c, a.snapshot, a.opts.Config, time.Now(), false)
 	}
-	for i, c := range []**card{&o.folders, &o.storage, &o.keys} {
-		if *c, err = newCard(t, panel.HWND(), uint16(idCardLinks+i), o.acts); err != nil {
+	for _, c := range []**card{&o.folders, &o.storage, &o.keys} {
+		if *c, err = newCard(t, panel.HWND(), o.acts); err != nil {
 			return nil, err
 		}
 		(*c).panel.OnCommand = o.command
@@ -180,7 +179,7 @@ func (o *createPage) fillFolders() {
 	v := o.view.Folders
 	c := o.folders
 	c.reset(contentWidth(t, o.panel.HWND()))
-	c.heading(v.Title, nil)
+	c.heading(v.Title)
 	o.folderTable.set(v.Table(o.runStates()))
 	c.row(o.sizer.rowHeight(), o.folderTable.cell())
 	if v.Note != "" {
@@ -201,30 +200,14 @@ func (o *createPage) fillStorage() {
 	v := o.view.Storage
 	c := o.storage
 	c.reset(contentWidth(t, o.panel.HWND()))
-	c.heading(v.Title, nil)
+	c.heading(v.Title)
 	c.row(cardRowHeight,
 		cell{hwnd: c.panel.PathLabel(v.Path, widget.TextBody, t.Palette.Text), fill: true},
 		cell{hwnd: c.label(v.Used, widget.TextSmall, t.Palette.TextSecondary), px: measure(t, v.Used, widget.TextSmall)})
 	if len(v.Segments) == 0 {
 		return
 	}
-	bar, err := widget.NewBar(t, c.panel.HWND(), t.Palette.Surface, t.Palette.SurfaceAlt)
-	if err == nil {
-		c.panel.Adopt(bar.HWND())
-		var segments []widget.Segment
-		for _, s := range v.Segments {
-			if s.Kind != view.SegmentFree {
-				segments = append(segments, widget.Segment{Fraction: s.Fraction, Color: segmentColor(t.Palette, s.Kind)})
-			}
-		}
-		bar.Set(segments, v.Used)
-		c.row(barHeight, cell{hwnd: bar.HWND(), fill: true})
-	}
-	var legend []cell
-	for _, s := range v.Segments {
-		legend = append(legend, cell{hwnd: c.tip(c.label(s.Text, widget.TextCaption, t.Palette.TextSecondary), s.Tip), fill: true})
-	}
-	c.row(cardRowHeight, legend...)
+	c.storageBar(v.Segments, v.Used)
 	if v.Estimate != "" {
 		c.row(cardRowHeight, cell{hwnd: c.label(v.Estimate, widget.TextSmall, t.Palette.TextSecondary), fill: true})
 	}
@@ -244,7 +227,7 @@ func (o *createPage) fillKeys() {
 	if v.Methods == "" && v.YubiKey != "" {
 		c.row(cardHeadingHeight, cell{hwnd: c.label(v.Title, widget.TextStrong, t.Palette.Text), fill: true}, yubi())
 	} else {
-		c.heading(v.Title, nil)
+		c.heading(v.Title)
 	}
 	switch {
 	case v.Methods != "" && v.YubiKey != "":

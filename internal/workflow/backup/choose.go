@@ -5,6 +5,7 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
@@ -34,7 +35,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 	current := plan.KeysFor(cfg, infos, now)
 	automatic := plan.Folders(cfg, infos, sources, current, false, now)
 	measured := measureSources(cfg, backupDir, sources, automatic)
-	partErr := validateBackupPartCount(cfg, sources)
+	partErr := validateBackupPartCount(cfg, sources, measured)
 
 	mode := planAutomatic
 	if newKeysReason != "" {
@@ -52,10 +53,10 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 			folders = plan.Folders(cfg, infos, sources, keys, true, now)
 		}
 
-		p := proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: keys, folders: folders, est: measured.estimate(folders)}
+		p := proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: keys, folders: folders, est: measured.estimate(folders), free: fsx.ReadFreeSpace(backupDir)}
 		sizes = p.est.folders
 		details := p.report(yubikey.CheckConnected)
-		issues, blockErr := backupPreflightIssues(backupDir, sources, p.est, partErr, severalYubiKeys(cfg, keys))
+		issues, blockErr := backupPreflightIssues(p.free, sources, p.est, partErr, severalYubiKeys(cfg, keys))
 		if keys.Existing == nil {
 			keyIssues, keyErr := newKeyIssues(cfg)
 			issues = append(issues, keyIssues...)
@@ -68,7 +69,7 @@ func choosePlan(u interact.UI, cfg *config.Config, backupDir string, sources []p
 		}
 		details.Issues = issues
 		removes := plan.RetentionPreview(cfg, infos, sources, folders, now)
-		u.ShowBackupPlan(p.plan(removes, mode != planAutomatic, details))
+		u.ShowBackupPlan(p.plan(removes, details))
 		if blockErr != nil && mode == planAutomatic {
 			return keys, folders, sizes, false, blockErr
 		}

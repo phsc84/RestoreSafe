@@ -21,6 +21,7 @@ RestoreSafe is a standalone Windows 64-bit tool that turns your directories into
 - [Known limitations](#known-limitations)
 - [YubiKey setup](#yubikey-setup)
 - [Development setup](#development-setup)
+- [License](#license)
 
 ## More than a copy of your files
 
@@ -33,7 +34,7 @@ A plain copy of your files is only as safe as the place where it lies. RestoreSa
 - **Restores can't be redirected.** A restore stops when its destination, or a folder in it, is a link to another place, so no other program can make RestoreSafe write your files somewhere else. Links inside a backup are never recreated.
 - **Your backups stay yours.** RestoreSafe needs no account, no server, and no internet connection. It only reads your folders and writes `.enc` files; where you keep them is up to you.
 
-What RestoreSafe cannot do is stop someone with access to your backup files from deleting them, or ransomware from encrypting them a second time. It detects that a backup was damaged, but it can't repair it. Keep at least one copy of your backups where such software can't reach it, for example on an external drive that you disconnect after the backup, or in cloud storage that keeps older versions of your files.
+What RestoreSafe cannot do is stop someone with access to your backup files from deleting them, or ransomware from encrypting them a second time. It detects that a backup was damaged, but it can't repair it. Keep at least one copy of your backups where such software can't reach it, best a second, offline copy: an external drive that you connect only to copy your backups to it and disconnect afterwards. Someone who can write to your backup directory could also put back an older state of it; the offline copy is safe from that too.
 
 ## Screenshots
 
@@ -110,7 +111,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
    Optional, for checking that the download is unchanged: download `SHA256SUMS.txt` of the same release into the same folder as the ZIP and run this in PowerShell there (it prints `True`):
 
    ```powershell
-   (Get-FileHash .\RestoreSafe-2.3.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
+   (Get-FileHash .\RestoreSafe-2.4.0.zip).Hash -eq (Get-Content .\SHA256SUMS.txt).Split(' ')[0]
    ```
 2. Rename `config-SAMPLE.yaml` to `config.yaml`.
 
@@ -120,12 +121,12 @@ The **Restore backup** page lists every backup run with its folders, types, size
    "C:\Tools\RestoreSafe\RestoreSafe.exe" -config="D:\Configs\home-backup.yaml"
    ```
 
-   The Settings page shows which configuration is loaded. Changes you save in `config.yaml` apply when you return to the RestoreSafe window.
+   The Settings page shows which configuration is loaded. Its **Edit config.yaml** changes it; changes you save with another program apply when you return to the RestoreSafe window.
 3. In `config.yaml` edit at least parameters `source_directories` and `backup_directory`.
 
    For any other parameters you may keep the default values or adjust them according to your needs. Every parameter is explained in `config-SAMPLE.yaml`.
 
-   A parameter that is missing from `config.yaml` uses its default value, and a parameter that a newer version no longer has is ignored. At start, RestoreSafe lists such parameters and **Update config.yaml** removes the old ones and writes the missing ones into the file with their default values and explanations (a copy of the previous file is kept). A misspelled or unknown parameter is an error, so a typo can't silently fall back to a default.
+   A parameter that is missing from `config.yaml` uses its default value, and a parameter that a newer version no longer has is ignored. At start, RestoreSafe lists such parameters and explains them. **Update** removes the old ones and writes the missing ones into the file with their default values and explanations (a copy of the previous file is kept); **Edit** opens the file with the explanations beside it. A misspelled or unknown parameter is an error, so a typo can't silently fall back to a default.
 4. Choose the authentication mode:
 
    | Setting | Password prompt | Second factor (2FA) | Description |
@@ -152,7 +153,7 @@ The **Restore backup** page lists every backup run with its folders, types, size
 | `recovery_code` | `false` | Create a recovery code when new keys are created (modes 2 and 3 always create one) |
 | `password_min_length` | `12` | Minimum password length for new keys (at least 8) |
 | `verify_after_backup` | `false` | Re-read and check each backup right after writing it |
-| `reminder_days` | `7` | Remind on the Create backup page when the newest backup is older than this many days (0 = no reminder) |
+| `reminder_days` | `7` | Remind on the Create backup page when the newest backup, or the newest one of a folder, is older than this many days (0 = no reminder) |
 
 ## Updating
 
@@ -177,7 +178,7 @@ Double-click RestoreSafe.exe. The window has three pages, chosen in the sidebar,
 
 - **Create backup** - whether your folders are protected, and **Back up now…**. The status at the top is green when every folder has a recent complete backup, amber for a warning (e.g. your last backup is older than `reminder_days`), and red for an error (e.g. the backup directory is not reachable); it names the problem and offers the action that fixes it. Below: your folders with the date of their newest backup and the type of the next one (and a note when the last backup failed or was cancelled); the backup directory and its free space; and your keys.
 - **Restore backup** - every backup run with its backup sets and a **Show log** link, and **Restore…** and **Verify…** for the selected run. Clicking a run or any of its folders selects the run; to act on a single folder, choose it in the folder filter at the top.
-- **Settings** - what `config.yaml` says, in words, and **Edit config.yaml**.
+- **Settings** - what `config.yaml` says, in words, and **Edit config.yaml** to change it: the editor checks what you write before it saves, and what you save applies at once.
 - **YubiKey** - at the bottom of the sidebar, while your configuration or your backups use a YubiKey: whether Windows and your YubiKey are ready, **Test YubiKey…** to check that it opens your backups, help with the PIN, a reset and FIDO2, and technical details to copy into a bug report. It updates when you plug a YubiKey in or pull it out.
 
 RestoreSafe checks your backups when it starts, after every operation, and each time you return to its window from another program, so a drive you connected or backups you deleted in Explorer show without a button; a changed `config.yaml` is read again then too. Where something can change while the window stays in front, such as a drive that is plugged in again, the message offers **Check again**.
@@ -206,10 +207,10 @@ The window checks your choices while you make them. Nothing is written before yo
 Every backup is a restore point. Restoring a differential needs the full backup of the same chain (same ID in the file name); RestoreSafe finds it automatically (**Show details** lists it). Files deleted before the differential was created are not restored. A folder is restored into `<name> (incomplete)` and gets its own name only once every file has matched its checksum. If a file does not match, the restore stops, deletes that file and leaves the folder as `<name> (incomplete)`, so a folder under its own name is always complete. Delete or rename such a folder before you restore it again.
 
 ### Verify a backup
-On the Restore backup page, select a backup run and click **Verify…**; it verifies all folders of the run, or only the one the folder filter shows. The Verify window shows the folders, how much is read, and how you unlock them; click **Start**. RestoreSafe decrypts everything and checks every file against its checksum - without writing any files to disk. Verifying a differential checks the complete restore point, including the unchanged files in its full backup. The progress and then the result appear at the top of the page, and the Status column shows the result ("Verified" or "Damaged") for each backup set.
+On the Restore backup page, select a backup run and click **Verify…**; it verifies all folders of the run, or only the one the folder filter shows. The Verify window shows the folders, how much is read, and how you unlock them; click **Start**. RestoreSafe decrypts everything and checks every file against its checksum - without writing any files to disk. Verifying a differential checks the complete restore point, including the unchanged files in its full backup. The progress and then the result appear at the top of the page. The Status column shows which folders are verified, which one is being read and which still wait, and then the result ("Verified" or "Damaged") for each backup set. After a backup was found damaged, the next backup of that folder is a full one, and the damaged one doesn't count for `retention_keep`, so an older one is kept in its place.
 
 ### Delete a backup
-The cleanup after each backup (`retention_keep`) is all most people need. To delete a backup yourself, select its run on the Restore backup page and click **Delete…**; an unfinished backup can be deleted on its own. The Delete window lists everything that goes: all folders of the run, also those the folder filter hides, and for a full backup every differential that needs it, also those of later runs. Type the chain ID it names and click **Delete**. No password is needed, and the files don't go to the recycle bin. The run's log stays, so the run keeps its **Show log** link until the next cleanup. This is safer than deleting files in Explorer, where nothing says which full backup a differential needs.
+The cleanup after each backup (`retention_keep`) is all most people need. To delete a backup yourself, select its run on the Restore backup page and click **Delete…**; an unfinished backup can be deleted on its own. The cleanup never deletes an unfinished backup by itself, as it may be one whose files you are moving back. The Delete window lists everything that goes: all folders of the run, or only the one the folder filter shows, and for a full backup every differential that needs it, also those of later runs. Type the chain ID it names and click **Delete**. No password is needed, and the files don't go to the recycle bin. The run's log stays, so a run keeps its **Show log** link even without backups until the next cleanup, or until you delete the run once more. A backup that was cancelled or failed without a result can be deleted the same way. This is safer than deleting files in Explorer, where nothing says which full backup a differential needs.
 
 ### Excluding files and unreadable files
 Use `exclude` in `config.yaml` to leave out files and directories (case-insensitive):
@@ -221,7 +222,7 @@ Use `exclude` in `config.yaml` to leave out files and directories (case-insensit
 | `/Cache` or `Projects/*/build` | A path from the source directory root (patterns containing `/`) |
 | `logs/` | Directories named `logs` only (trailing `/`) |
 
-A file that cannot be read (for example a mail archive locked by an open mail program) aborts the backup by default (`on_unreadable_file: fail`). With `on_unreadable_file: skip`, RestoreSafe backs up everything else, lists the file as a warning, and keeps your older backups of that directory until a backup without skipped files succeeds. In a differential, a changed file that cannot be read keeps its older version from the full backup. Files deleted while the backup runs are simply not included. A file that another program holds locked counts as unreadable also when RestoreSafe runs as administrator, so it is never copied while it may be changing.
+A file that cannot be read (for example a mail archive locked by an open mail program) aborts the backup by default (`on_unreadable_file: fail`). With `on_unreadable_file: skip`, RestoreSafe backs up everything else, lists the file as a warning, and keeps your older backups of that directory until a backup without skipped files succeeds. In a differential, a changed file that cannot be read keeps its older version from the full backup. Files deleted while the backup runs are simply not included, and a file you move to another folder meanwhile can be missing until the next backup. A file that another program holds locked counts as unreadable also when RestoreSafe runs as administrator, so it is never copied while it may be changing.
 
 ## Full and differential backups
 
@@ -279,6 +280,8 @@ Everything inside a backup is encrypted: the contents of your files, their names
 
 So whoever can read your backup directory can read these names, though not the files themselves. Keep the backup directory where only you can read it (a NAS share of your own, a cloud folder you don't share). If a name must not be known, rename the file or leave it out of the backup with `exclude`.
 
+**Your own PC.** While RestoreSafe works, your keys are in the memory of your PC, and Windows can write parts of that memory to the system drive: to the page file, or to `hiberfil.sys` when the PC hibernates. RestoreSafe clears keys and passwords as soon as it no longer needs them, but it can't clear what Windows has already written. Encrypt your system drive, for example with BitLocker, so that a stolen PC doesn't give them away. This also protects the original files on it.
+
 ### Your unlock methods
 
 | `authentication_mode` | You unlock with | Recovery code |
@@ -293,7 +296,7 @@ With a YubiKey, RestoreSafe always creates a recovery code, whatever `recovery_c
 
 **Your first backup (key setup).** RestoreSafe creates your keys:
 
-1. You choose a password (at least `password_min_length` characters, 12 by default) and enter it twice.
+1. You choose a password (at least `password_min_length` characters, 12 by default) and enter it twice. RestoreSafe refuses passwords that are easy to guess, such as common words with a year or a row of keys. Safe choices are a password your password manager creates, or six random words.
 2. You register your YubiKey (two Windows Security prompts). If it has no PIN yet, Windows asks you to create one.
 3. With a YubiKey or `recovery_code: true`: RestoreSafe shows your recovery code once. Click **Copy** to put it in your password manager, or write it down on paper. Windows keeps the copied code out of the clipboard history and the cloud clipboard. Paste it before you click **Continue**: Continue takes it off the clipboard, and the code is never shown again.
 4. Then every source directory gets a full backup.
@@ -380,7 +383,7 @@ Sample:
 
 ### Special cases
 
-If several configured source directories have the same directory name (for example all end with `Documents`), RestoreSafe keeps the directory name and adds an extra alias derived from the remaining path and the drive letter. Only this added alias part is adjusted. The source directory name itself stays unchanged.
+If several configured source directories have the same directory name (for example all end with `Documents`), RestoreSafe keeps the directory name and adds an extra alias derived from the remaining path and the drive letter. Only this added alias part is adjusted. The source directory name itself stays unchanged. The alias stays while one of these directories can't be reached, for example because its drive isn't connected.
 In the added alias part, every character outside `a-zA-Z0-9` is encoded as UTF-8 hex bytes in the form `~XX~`:
 
 Examples **without** special characters in that added alias part:
@@ -406,10 +409,12 @@ C:\Root~A\Documents → [Documents__from__C_Root~7E~A]_ABC123_2026-01-15_FULL-00
 
 Restore reproduces directory structure, file names, file contents, creation and modification times, and the read-only, hidden, and system attributes. The following is intentionally **not** preserved:
 
-- **Symbolic links are dropped.** Symlinks (and other non-regular entries such as junctions, devices, and named pipes) in the source are skipped and are not recreated on restore. This is a deliberate security choice: recreating symlinks during extraction is a common path-traversal attack vector, so RestoreSafe never writes them. Only directories and regular files are restored.
+- **Symbolic links are dropped.** Symlinks (and other non-regular entries such as junctions, app aliases, sockets, devices, and named pipes) in the source are skipped and are not recreated on restore. This is a deliberate security choice: recreating symlinks during extraction is a common path-traversal attack vector, so RestoreSafe never writes them. Only directories and regular files are restored.
 - **Names Windows can't create are not backed up.** A file or folder named exactly like a device (`CON`, `NUL`, `AUX`, `COM1`; `aux.c` is fine), ending with a dot or a space, or containing `< > " | ? *` or a control character is left out of the backup, named in the log and counted on the result card. Rename it to back it up.
 - **Permissions are not carried over.** Original permission bits, ownership, and Windows ACLs are not restored; restored files get the default permissions of the destination.
 - **Other metadata is not restored:** last-access times, alternate data streams, and EFS encryption or NTFS compression flags.
+- **A few programs change files without a trace.** RestoreSafe finds changed files by their size and times, without reading them all. A program that changes a file only through memory mapping, as some databases do, leaves both as they were unless it sets the time itself: Windows doesn't. A differential then keeps the version of the full backup. If you back up the files of such a program, export its data into the folder, or choose **Full backup instead**, which reads every file.
+- **A backup directory is for one PC, and a folder is known by its name.** RestoreSafe tells the folders in a backup directory apart by their names only. If two PCs that both back up a folder `Documents` share a backup directory, or you replace a source folder by another one of the same name, their backups form one series: the cleanup counts them together, so backups of one can make room for those of the other. The Create backup window lists what is removed before you start. Give each PC a backup directory of its own, and give a new folder another name.
 - **Changed files are copied whole.** A differential stores every changed file completely, even if only a small part of it changed (e.g. a large mail archive or virtual disk).
 
 If you require symlink or permission fidelity, capture that metadata with a separate tool before backing up.
@@ -462,9 +467,9 @@ If your YubiKey is lost or broken, restore with your recovery code, which Restor
 ### Prerequisites
 
 - [Go](https://go.dev/dl/) 1.27 or later
-- Nothing else: the developer tools (`goversioninfo`, `staticcheck`, `govulncheck`, `deadcode`) are pinned in `go.mod` and run with `go tool <name>`.
+- Nothing else: the developer tools (`staticcheck`, `govulncheck`, `deadcode`) are pinned in `go.mod` and run with `go tool <name>`.
 
-Branches, commits, pull requests, and the rules every change keeps are in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); the CI jobs, and how to fix a failure, in [docs/GUIDE-ci.md](docs/GUIDE-ci.md); the setup of a development machine, the builds, and the release steps in [docs/GUIDE-development.md](docs/GUIDE-development.md).
+Branches, commits, pull requests, and the rules every change keeps are in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md); the CI jobs, and how to fix a failure, in [docs/GUIDE-ci.md](docs/GUIDE-ci.md); the setup of a development machine, the builds and the benchmarks in [docs/GUIDE-development.md](docs/GUIDE-development.md).
 
 ### Build
 
@@ -472,27 +477,28 @@ Branches, commits, pull requests, and the rules every change keeps are in [docs/
 .\scripts\build-release.ps1
 ```
 
-This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `build\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable is then moved to `sandbox\` for manual testing.
+This builds the released state: it updates the local `main` from `origin`, switches to it, and switches back to your branch afterwards (it needs a clean working tree). It compiles `RestoreSafe.exe` (a Windows application with the icon, manifest, and version information from `winres\`) and creates `RestoreSafe-<version>.zip`, its checksum `SHA256SUMS.txt`, and `RELEASE-NOTES-<version>.md` (from `release-notes\`) in `dist\`. The executable itself is in `sandbox\` for manual testing.
 
-`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the commit, for example `2.2.0+dev.56.a87e1ef`, so you can tell it from a release.
+`build-dev.ps1` compiles only `sandbox\RestoreSafe.exe` from the branch you are on and leaves `dist\` as it is. Its version names the time and the commit, for example `2.4.0+dev.20261226T1010Z.5c924b2`, so you can tell it from a release.
 
 ### Project layout
 
 | Folder | Content |
 |---|---|
 | `cmd/restoresafe` | Entry point of `RestoreSafe.exe` |
-| `internal/gui` | The window application: `gui/flow` (operation lifecycle and questions), `gui/view` (what every page and dialog shows, as plain Go), `gui/widget` (drawn controls and the theme), `gui/win32` (the Windows API it uses) |
+| `internal/gui` | The window application: `gui/flow` (operation lifecycle and questions), `gui/view` (what every page and dialog shows, as plain Go), and the pages and dialogs. The controls, the theme and the Windows API it uses are in [safekit](https://github.com/phsc84/safekit), shared with two other programs |
 | `internal/workflow` | Backup, restore, verify, and the startup health check, plus what they share (unlocking, restore points); `workflow/interact` is the contract between the workflows and the GUI |
 | `internal/format` | The backup format: TAR archive, container, manifest, set writer, inventory, and file names |
 | `internal/security` | Encryption and key derivation (`cryptox`), recovery codes, YubiKey through Windows WebAuthn |
 | `internal/config`, `logging`, `fsx`, `buildinfo` | Configuration, log files, file system helpers, version |
-| `build` | Icon, application manifest, and version information embedded by `build-release.ps1` and `build-dev.ps1` |
+| `winres` | The version, and what Windows shows about the program; the icon is in `assets/icon` |
 | `docs` | Specifications and the GUI test checklist |
+| `tools` | Programs for development only |
 | `scripts/gui-test` | PowerShell UI automation: smoke test, status conditions, access keys (see its README) |
 
 Imports point downward only (`gui` → `workflow` → `format` → `security`, ...); `go test ./internal/architecture` checks this.
 
-The design of the 2.0 backup format (container, manifest, keys, full and differential backups) is described in [docs/SPEC-core.md](docs/SPEC-core.md), the window application in [docs/SPEC-gui.md](docs/SPEC-gui.md). The manual GUI test checklist is [docs/GUIDE-gui-test.md](docs/GUIDE-gui-test.md).
+The design of the 2.0 backup format (container, manifest, keys, full and differential backups) is described in [docs/SPEC-core.md](docs/SPEC-core.md), the window application in [docs/SPEC-gui.md](docs/SPEC-gui.md). The manual GUI test checklist is [docs/GUIDE-test.md](docs/GUIDE-test.md).
 
 ### YubiKey tests with a real key
 
@@ -501,3 +507,7 @@ The WebAuthn calls can only be tested with a YubiKey and its Windows Security pr
 ```bat
 go test -tags yubikeyhw -count=1 -v -run TestHWDiagnose ./internal/security/yubikey/
 ```
+
+## License
+
+RestoreSafe is licensed under the GNU General Public License v3.0; see [LICENSE](LICENSE). Third-party code and its licences are listed in [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES); the ZIP of a release has the licence texts in its folder `licenses`.

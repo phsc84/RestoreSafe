@@ -16,11 +16,11 @@ import (
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/health"
 
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 	"golang.org/x/sys/windows"
 )
 
@@ -46,17 +46,14 @@ const (
 	msgDestChecked = win32.WM_APP + 6  // the Restore backup window's check of the choices is done
 	msgReloaded    = win32.WM_APP + 7  // the configuration file was read again
 	msgAskUpdate   = win32.WM_APP + 10 // offer to update the configuration file, if it needs it
-	msgConfigStat  = win32.WM_APP + 11 // the configuration file was compared with the one in use
+	msgWorked      = win32.WM_APP + 11 // a worker of work has finished
 )
 
 const (
 	windowClass   = "RestoreSafeMainWindow"
 	windowStyle   = win32.WS_OVERLAPPEDWINDOW | win32.WS_CLIPCHILDREN
 	windowExStyle = win32.WS_EX_CONTROLPARENT
-	// goversioninfo numbers resources in order: the manifest gets ID 1 and
-	// the icon group ID 2; without a manifest the icon group is ID 1.
-	appIconID         = 2
-	appIconIDFallback = 1
+	appIconID     = 1 // safekit docs/SPEC-winres.md
 )
 
 // app is the main window. There is one per process; the window procedure
@@ -72,6 +69,9 @@ type app struct {
 	plan    *planDialog    // open Create backup window, if any
 	restore *restoreDialog // open Restore backup window, if any
 	verify  *verifyDialog  // open Verify window, if any
+	editor  *configEditor  // open configuration editor, if any
+	// openingEditor is set while the file is read for the editor.
+	openingEditor bool
 	// credential is the open credential dialog, if any.
 	credential *credentialDialog
 	// lastDestination is where the last restore of this session went.
@@ -91,6 +91,9 @@ type app struct {
 	// configStamp is the file as it was last read; afterReload waits for the
 	// reload under way (withCurrentConfig).
 	configStamp config.Stamp
+	// configCopy is the copy of the configuration file that the last update
+	// since the start saved, "" without one.
+	configCopy  string
 	afterReload []func(ok bool)
 	// replan is set when a backup ends because the file changed while its
 	// plan was open: it is planned again in the same window. starting is set
@@ -124,6 +127,11 @@ type app struct {
 	fontFace string
 	fontPt   int
 
+	// cover is the window as it was, while atOnce changes it; shownRun is
+	// the operation that refreshRun has shown last.
+	cover    *widget.Cover
+	shownRun runShown
+
 	machine flow.Machine // the stage of the operation
 	run     *runState    // its worker, nil when none runs
 
@@ -135,7 +143,7 @@ type app struct {
 	pendingSn     *health.Snapshot
 	pendingDest   *destCheck
 	pendingReload *reloaded
-	pendingStats  []configStat
+	pendingWork   []func() // what work goes on with on the window's thread
 }
 
 // Run shows the main window and runs the message loop until it is closed. It
@@ -318,6 +326,7 @@ func (a *app) snapshotDone() {
 	first := a.snapshot == nil
 	a.snapshot = s
 	a.checking = false
+	defer a.atOnce()()
 	a.keysChecked()
 	if a.recheck {
 		a.recheck = false
@@ -342,129 +351,6 @@ func (a *app) open(path string, isFile bool) {
 	}
 }
 
-// message handles the messages of the main window.
-func (a *app) message(hwnd win32.HWND, msg uint32, wparam, lparam uintptr) uintptr {
-	if msg == win32.WM_GETMINMAXINFO {
-		s := widget.Scale(win32.DpiForWindow(hwnd))
-		minRect := win32.WindowRectForClient(win32.Rect{Right: s.Px(widget.WindowMinWidth), Bottom: s.Px(widget.WindowMinHeight)}, windowStyle, windowExStyle, uint32(s))
-		win32.MinMaxInfoParam(lparam).MinTrackSize = win32.Point{X: minRect.Width(), Y: minRect.Height()}
-		return 0
-	}
-	if a.taskbarCreated != 0 && msg == a.taskbarCreated {
-		a.taskbar.Release()
-		a.taskbar, _ = win32.NewTaskbar(hwnd) //nolint:errcheck // the taskbar shows no progress then
-		a.updateTaskbar()
-		return 0
-	}
-	switch msg {
-	case win32.WM_SIZE:
-		a.layout()
-		return 0
-	case win32.WM_DPICHANGED:
-		a.dpi = uint32(win32.HiWord(wparam))
-		a.createFonts() //nolint:errcheck // keeps the previous font on failure
-		a.restyle()
-		win32.SetWindowPos(hwnd, *win32.RectParam(lparam))
-		a.layout()
-		return 0
-	case win32.WM_SETTINGCHANGE, win32.WM_SYSCOLORCHANGE:
-		a.paletteChanged()
-		return win32.DefWindowProc(hwnd, msg, wparam, lparam)
-	case win32.WM_ACTIVATEAPP:
-		if wparam != 0 {
-			a.returned()
-		}
-		return 0
-	case win32.WM_COMMAND:
-		if win32.LoWord(wparam) == win32.IDOK && a.page == view.PageRestore && win32.Focus() == a.shell.restore.list {
-			// Enter in the list restores the selection (GUI spec BK-4).
-			if a.shell.restore.bar.Restore.Enabled {
-				a.do(view.ActionRestore)
-			}
-			return 0
-		}
-	case msgSnapshot:
-		a.snapshotDone()
-		return 0
-	case msgBridge:
-		if a.run != nil {
-			switch wparam {
-			case flow.NoteQuestion:
-				a.run.b.ShowNext()
-			case flow.NoteProgress:
-				a.onProgress()
-			}
-		}
-		return 0
-	case msgRunLog:
-		a.shell.restore.showRunLog(int(int32(wparam)))
-		return 0
-	case msgListFocus:
-		a.shell.restore.focusChanged()
-		return 0
-	case msgWorkerDone:
-		a.onWorkerDone()
-		return 0
-	case msgReloaded:
-		a.reloadDone()
-		return 0
-	case msgAskUpdate:
-		a.askConfigUpdate()
-		return 0
-	case msgConfigStat:
-		a.configStatDone()
-		return 0
-	case msgYubiKeyDiagnosed:
-		a.yubiKeyDiagnosed()
-		return 0
-	case msgYubiKeyTested:
-		a.yubiKeyTested()
-		return 0
-	case win32.WM_DEVICECHANGE:
-		if wparam == win32.DBT_DEVNODES_CHANGED {
-			a.deviceChanged()
-		}
-		return 1
-	case win32.WM_TIMER:
-		if wparam == yubiKeyTimerID {
-			a.devicesSettled()
-			return 0
-		}
-	case msgDestChecked:
-		a.mu.Lock()
-		c := a.pendingDest
-		a.pendingDest = nil
-		a.mu.Unlock()
-		if a.restore != nil {
-			a.restore.destChecked(c)
-		}
-		return 0
-	case win32.WM_CLOSE:
-		a.onClose()
-		return 0
-	case win32.WM_QUERYENDSESSION:
-		if a.onQueryEndSession() {
-			return 1
-		}
-		return 0
-	case win32.WM_ENDSESSION:
-		if wparam != 0 {
-			a.onEndSession()
-		}
-		return 0
-	case win32.WM_DESTROY:
-		for _, f := range []windows.Handle{a.font, a.monoFont} {
-			win32.DeleteObject(f)
-		}
-		a.theme.Fonts.Close()
-		a.taskbar.Release()
-		delete(handlers, hwnd)
-		win32.PostQuitMessage(0)
-		return 0
-	}
-	return win32.DefWindowProc(hwnd, msg, wparam, lparam)
-}
-
 // restyle creates the theme's fonts for the new DPI and applies them.
 func (a *app) restyle() {
 	s := widget.Scale(a.dpi)
@@ -480,8 +366,5 @@ func (a *app) restyle() {
 
 // appIcon loads the application icon in the given size.
 func appIcon(size int32) windows.Handle {
-	if icon := win32.LoadIcon(appIconID, size); icon != 0 {
-		return icon
-	}
-	return win32.LoadIcon(appIconIDFallback, size)
+	return win32.LoadIcon(appIconID, size)
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/testutil"
+	"github.com/phsc84/restoresafe/internal/testutil/inventory"
 )
 
 func TestVerifyOwnDataChecksTheSetsOwnFiles(t *testing.T) {
@@ -160,7 +161,7 @@ func TestReportUnrestorableNamesNamesEachOnce(t *testing.T) {
 	if n := ReportUnrestorableNames(m, "Docs", log); n != 2 {
 		t.Fatalf("ReportUnrestorableNames = %d, want 2", n)
 	}
-	for _, want := range []string{"[Docs] 2 file(s) or folder(s) weren't restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok\aux ("aux" is a device name)`} {
+	for _, want := range []string{"[Docs] 2 file(s) or folder(s) can't be restored because Windows doesn't allow their names", `dir. ("dir." ends with a dot or a space)`, `ok\aux ("aux" is a device name)`} {
 		if !strings.Contains(out(), want) {
 			t.Fatalf("expected %q in %q", want, out())
 		}
@@ -202,5 +203,31 @@ func TestReportMetadataFailuresNamesEachFile(t *testing.T) {
 	log, quiet := testutil.NewLog(t, "info")
 	if ReportMetadataFailures(nil, "Docs", log) != 0 || strings.Contains(quiet(), "Docs") {
 		t.Fatalf("no failures report nothing, got %q", quiet())
+	}
+}
+
+// OnBaseError tells damage in the full backup from damage in the differential
+// (SF-107); without it, the error is the same.
+func TestVerifySaysInWhichSetTheDamageIs(t *testing.T) {
+	t.Parallel()
+	for _, inBase := range []bool{true, false} {
+		fx, diff := diffFixture(t)
+		damaged := diff
+		if inBase {
+			damaged = fx.Entry
+		}
+		inventory.DamageData(t, fx.BackupDir, damaged)
+		set, base := openSet(t, fx.BackupDir, diff), openSet(t, fx.BackupDir, fx.Entry)
+		var reported error
+		_, err := Verify(context.Background(), set, base, fx.Master, Output{OnBaseError: func(err error) { reported = err }})
+		if !errors.Is(err, cryptox.ErrCorrupted) {
+			t.Fatalf("damage in the full backup %v: %v", inBase, err)
+		}
+		if inBase && reported != err || !inBase && reported != nil {
+			t.Errorf("damage in the full backup %v: reported %v, returned %v", inBase, reported, err)
+		}
+		if _, plain := Verify(context.Background(), set, base, fx.Master, Output{}); plain == nil || plain.Error() != err.Error() {
+			t.Errorf("without OnBaseError: %v, want %v", plain, err)
+		}
 	}
 }

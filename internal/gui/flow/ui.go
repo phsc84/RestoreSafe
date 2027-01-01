@@ -17,7 +17,7 @@ type Dialogs interface {
 	// for the lock of the backup directory.
 	LockWait(text string, answer func())
 	// ConfirmStart asks to start "restore" or "verification".
-	ConfirmStart(action string, answer func(bool, error))
+	ConfirmStart(answer func(bool, error))
 	// ChooseUnlockMethod answers true for the recovery code. A dialog that
 	// takes the password with the choice answers it as secret, which the
 	// caller zeroes; nil otherwise.
@@ -50,9 +50,6 @@ var _ interact.UI = (*UI)(nil)
 
 // NewUI returns the interact.UI of an operation.
 func NewUI(b *Bridge, d Dialogs) *UI { return &UI{b: b, d: d} }
-
-// Bridge returns the bridge of the operation.
-func (u *UI) Bridge() *Bridge { return u.b }
 
 func (u *UI) Progress(p interact.Progress) { u.b.Progress(p) }
 func (u *UI) ShowResult(r interact.Result) { u.b.SetResult(r) }
@@ -89,9 +86,9 @@ func (u *UI) ConfirmBackupStart(opts interact.BackupStartOptions) (interact.Back
 }
 
 // ConfirmStart asks whether to start the restore or verification shown.
-func (u *UI) ConfirmStart(action string) (bool, error) {
+func (u *UI) ConfirmStart() (bool, error) {
 	v, err := u.b.Ask(func(answer func(any, error)) {
-		u.d.ConfirmStart(action, func(ok bool, err error) { answer(ok, err) })
+		u.d.ConfirmStart(func(ok bool, err error) { answer(ok, err) })
 	}, false, nil)
 	return v.(bool), err
 }

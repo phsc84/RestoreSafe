@@ -8,12 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// QueryFreeSpaceBytes returns available free bytes for the filesystem containing path.
-func QueryFreeSpaceBytes(path string) (uint64, error) {
-	free, _, err := QueryDiskSpace(path)
-	return free, err
-}
-
 // QueryDiskSpace returns the free bytes available to this user and the total
 // size of the filesystem containing path.
 func QueryDiskSpace(path string) (free, total uint64, err error) {
@@ -32,14 +26,11 @@ func QueryDiskSpace(path string) (free, total uint64, err error) {
 
 // FileSystemName returns the name of the file system that holds path, as
 // Windows reports it: "NTFS", "ReFS", "FAT32", "exFAT", or that of a network
-// share's server. path must exist.
+// share's server. path must exist. The drive it leads to counts: Windows
+// names the local drive for a symbolic link to a network folder.
 func FileSystemName(path string) (string, error) {
-	pathPtr, err := windows.UTF16PtrFromString(path)
+	root, err := volumeRoot(path)
 	if err != nil {
-		return "", problem.Errorf("Windows doesn't allow the path %s.", problem.Path(path)).WithCause(err)
-	}
-	root := make([]uint16, windows.MAX_PATH+1)
-	if err := windows.GetVolumePathName(pathPtr, &root[0], uint32(len(root))); err != nil {
 		return "", problem.Errorf("The drive of %s can't be read: %w.", problem.Path(path), err)
 	}
 	name := make([]uint16, windows.MAX_PATH+1)
@@ -47,4 +38,40 @@ func FileSystemName(path string) (string, error) {
 		return "", problem.Errorf("The drive of %s can't be read: %w.", problem.Path(path), err)
 	}
 	return windows.UTF16ToString(name), nil
+}
+
+// volumeRoot returns the root of the drive or share that path, which exists,
+// leads to, ending in \ and NUL.
+func volumeRoot(path string) ([]uint16, error) {
+	p, err := windows.UTF16PtrFromString(FinalPath(path))
+	if err != nil {
+		return nil, err
+	}
+	root := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(p, &root[0], uint32(len(root))); err != nil {
+		return nil, err
+	}
+	return root, nil
+}
+
+// FreeSpace is the free space of a file system, read once: a plan, its
+// checks and its report show the same number. Err is set when it can't be
+// read.
+type FreeSpace struct {
+	Bytes uint64
+	Err   error
+}
+
+// ReadFreeSpace reads the free space of the file system containing path.
+func ReadFreeSpace(path string) FreeSpace {
+	free, _, err := QueryDiskSpace(path)
+	return FreeSpace{Bytes: free, Err: err}
+}
+
+// Known returns the free bytes, or -1 when they are unknown.
+func (f FreeSpace) Known() int64 {
+	if f.Err != nil {
+		return -1
+	}
+	return int64(f.Bytes)
 }

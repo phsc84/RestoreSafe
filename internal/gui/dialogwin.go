@@ -1,8 +1,8 @@
 package gui
 
 import (
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // dialogWindow is the frame of the plan and credential dialogs: a window
@@ -82,6 +82,17 @@ func (d *dialogWindow) resize(w, h int32, place bool) {
 	}
 	win32.SetWindowPos(d.hwnd, win32.Rect{Left: r.Left, Top: r.Top, Right: r.Left + frame.Width(), Bottom: r.Top + frame.Height()})
 	win32.SetWindowPos(d.panel.HWND(), win32.Rect{Right: w, Bottom: h})
+}
+
+// keepOnScreen moves the dialog into the work area of its owner's monitor.
+func (d *dialogWindow) keepOnScreen() {
+	work, _, ok := win32.MonitorOf(win32.WindowRect(d.owner))
+	if !ok {
+		return
+	}
+	r := win32.WindowRect(d.hwnd)
+	x, y := max(min(r.Left, work.Right-r.Width()), work.Left), max(min(r.Top, work.Bottom-r.Height()), work.Top)
+	win32.SetWindowPos(d.hwnd, win32.Rect{Left: x, Top: y, Right: x + r.Width(), Bottom: y + r.Height()})
 }
 
 // dpiChanged gives the dialog fonts at scale s, takes the size Windows

@@ -11,29 +11,15 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
+
+	"golang.org/x/sys/windows"
 
 	"github.com/phsc84/restoresafe/internal/format/manifest"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
-	"golang.org/x/sys/windows"
+	"github.com/phsc84/restoresafe/internal/security/cryptox"
 )
-
-// Action tells the extractor what to do with one TAR entry.
-type Action int
-
-const (
-	// ActionExtract restores (or, in verify mode, checks) the entry.
-	ActionExtract Action = iota
-	// ActionSkip reads past the entry without restoring it (superseded
-	// content or a void entry).
-	ActionSkip
-)
-
-// Decide maps a TAR entry name to the manifest entry that describes the
-// expected content and the action to take; an entry with an offset binds the
-// TAR header to it, also when the action is ActionSkip. Returning an error
-// aborts the section as corrupt.
-type Decide func(name string) (*manifest.Entry, Action, error)
 
 // Restorer restores (or verifies) one restore point: the target manifest plus
 // one or more data sections.
@@ -43,12 +29,23 @@ type Restorer struct {
 	ownOnly    bool
 	target     *manifest.Manifest
 	done       map[string]bool
+	reserved   map[string]bool // the entries of reserve
 	failures   []string
 	// noMetadata are the files and folders whose times or attributes the
 	// destination refused (core spec 7.2), with the reason.
 	noMetadata []MetadataFailure
 	buf        []byte
+	// drive flushes the restored files (core spec 7.7).
+	drive flusher
 }
+
+// flusher is a *fsx.Flusher; tests replace newFlusher to see a drive fail.
+type flusher interface {
+	File(f *os.File) error
+	Finish() error
+}
+
+var newFlusher = func(dir string) flusher { return fsx.NewFlusher(dir) }
 
 // MetadataFailure is a file or folder that was restored and checked, but
 // whose times or attributes the destination didn't take, as some network
@@ -67,10 +64,14 @@ var testHookSetMetadata func(path string) error
 // in this set, e.g. to verify a differential's own data without its base.
 func (r *Restorer) ExpectOwnContentOnly() { r.ownOnly = true }
 
-// NewRestorer prepares a restore of target into destDir. In verify mode
+// NewRestorer prepares a restore of target into destDir, which exists. In verify mode
 // (verifyOnly) nothing is written; every file's content is hashed and checked.
 func NewRestorer(target *manifest.Manifest, destDir string, verifyOnly bool) *Restorer {
-	return &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), buf: make([]byte, copyBufferSize)}
+	r := &Restorer{destDir: destDir, verifyOnly: verifyOnly, target: target, done: make(map[string]bool), reserved: make(map[string]bool), buf: make([]byte, copyBufferSize)}
+	if !verifyOnly {
+		r.drive = newFlusher(destDir)
+	}
+	return r
 }
 
 func (r *Restorer) targetPath(rel string) (string, error) {
@@ -95,6 +96,11 @@ func (r *Restorer) CreateDirectories() error {
 	if err := checkNotReparsePoint(r.destDir); err != nil {
 		return err
 	}
+	short := shortNames(r.target)
+	if err := r.reserve(short["."]); err != nil {
+		return err
+	}
+
 	for _, e := range r.target.Entries {
 		if e.Type != manifest.TypeDir || manifest.CheckWindowsName(e.Path) != nil {
 			continue
@@ -103,14 +109,24 @@ func (r *Restorer) CreateDirectories() error {
 		if err != nil {
 			return err
 		}
-		if err := os.Mkdir(p, 0o750); err != nil {
-			return problem.Errorf("The folder %s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+		if !r.reserved[e.Path] {
+			if err := r.createDirectory(p); err != nil {
+				return err
+			}
 		}
-		if err := checkNotReparsePoint(p); err != nil {
+		if err := r.reserve(short[e.Path]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// createDirectory creates the folder p, which must not exist.
+func (r *Restorer) createDirectory(p string) error {
+	if err := os.Mkdir(p, 0o750); err != nil {
+		return problem.Errorf("The folder %s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+	}
+	return checkNotReparsePoint(p)
 }
 
 // ExtractSection consumes one TAR stream. Every entry is looked up with
@@ -131,41 +147,60 @@ func (r *Restorer) ExtractSection(tarStream io.Reader, decide Decide) error {
 			return r.checkZeroTail(counted)
 		}
 		if err != nil {
-			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return malformed(problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Use an unmodified backup created by RestoreSafe."))
 		}
+		name := listedName(hdr.Name)
 		if hdr.Typeflag != tar.TypeReg {
-			return problem.Errorf("The backup data holds %s as something other than a file (type %q).", problem.Path(hdr.Name), hdr.Typeflag).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return malformed(problem.Errorf("The backup data holds %s as something other than a file (type %q).", problem.Path(name), hdr.Typeflag).WithRemedy("Use an unmodified backup created by RestoreSafe."))
 		}
-		entry, action, err := decide(hdr.Name)
+		entry, action, err := decide(name)
 		if err != nil {
 			return err
 		}
 		if action == ActionSkip {
-			if err := checkOffset(entry, hdr.Name, start); err != nil {
+			if err := checkOffset(entry, name, start); err != nil {
 				return err
 			}
 			if _, err := io.Copy(io.Discard, tr); err != nil {
-				return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(hdr.Name), err)
+				return problem.Errorf("%s can't be read from the backup: %w.", problem.Path(name), err)
 			}
 			continue
 		}
-		if entry == nil || entry.Type != manifest.TypeFile || entry.Path != hdr.Name {
-			return problem.Errorf("Internal error: the file list has no entry for %s.", problem.Path(hdr.Name))
+		if entry == nil || entry.Type != manifest.TypeFile || entry.Path != name {
+			return problem.Errorf("Internal error: the file list has no entry for %s.", problem.Path(name))
 		}
 		if r.done[entry.Path] {
-			return problem.Errorf("The backup holds %s twice.", problem.Path(entry.Path)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return malformed(problem.Errorf("The backup holds %s twice.", problem.Path(entry.Path)).WithRemedy("Use an unmodified backup created by RestoreSafe."))
 		}
-		if err := checkOffset(entry, hdr.Name, start); err != nil {
+		if err := checkOffset(entry, name, start); err != nil {
 			return err
 		}
 		if hdr.Size != entry.Size {
-			return problem.Errorf("%s has %d bytes in the backup, but %d in the backup's file list.", problem.Path(entry.Path), hdr.Size, entry.Size).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+			return malformed(problem.Errorf("%s has %d bytes in the backup, but %d in the backup's file list.", problem.Path(entry.Path), hdr.Size, entry.Size).WithRemedy("Use an unmodified backup created by RestoreSafe."))
 		}
 		if err := r.extractFile(tr, entry); err != nil {
 			return err
 		}
 		r.done[entry.Path] = true
 	}
+}
+
+// malformed returns e, about content that decrypted well but doesn't have the
+// form RestoreSafe writes, as an error that means damage: a fault in the
+// memory of the PC that made the backup is enough for it.
+func malformed(e *problem.Error) error {
+	return e.WithCause(errors.Join(cryptox.ErrMalformed, e.Err))
+}
+
+// listedName returns the name of a TAR entry as the manifest has it. They
+// differ only for a name with half of a surrogate pair in a backup made
+// before such names were left out: the TAR entry kept it, JSON replaced each
+// invalid byte with U+FFFD, as the conversion to runes does.
+func listedName(name string) string {
+	if utf8.ValidString(name) {
+		return name
+	}
+	return string([]rune(name))
 }
 
 // blockSize is the TAR block size: every header starts at a multiple of it.
@@ -178,7 +213,7 @@ func checkOffset(e *manifest.Entry, name string, start int64) error {
 	if e == nil || e.Offset == nil || *e.Offset == start {
 		return nil
 	}
-	return problem.Errorf("%s starts at byte %d of the backup data, but at byte %d by the backup's file list.", problem.Path(name), start, *e.Offset).WithRemedy("Use an unmodified backup created by RestoreSafe.")
+	return malformed(problem.Errorf("%s starts at byte %d of the backup data, but at byte %d by the backup's file list.", problem.Path(name), start, *e.Offset).WithRemedy("Use an unmodified backup created by RestoreSafe."))
 }
 
 // checkZeroTail reads the rest of a data section after the end-of-archive
@@ -188,7 +223,7 @@ func (r *Restorer) checkZeroTail(rest io.Reader) error {
 		n, err := rest.Read(r.buf)
 		for _, b := range r.buf[:n] {
 			if b != 0 {
-				return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.")
+				return malformed(problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe."))
 			}
 		}
 		if errors.Is(err, io.EOF) {
@@ -222,9 +257,12 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	if err := checkNotReparsePoint(filepath.Dir(p)); err != nil {
 		return err
 	}
+	if err := r.release(e.Path, p); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640)
 	if err != nil {
-		return problem.Errorf("%s can't be created: %w.", problem.Path(p), err).WithRemedy("Check that you may write to the restore destination.")
+		return cantCreate(p, err)
 	}
 	var out io.Writer = f
 	if testHookRestoreWriter != nil {
@@ -232,6 +270,9 @@ func (r *Restorer) extractFile(content io.Reader, e *manifest.Entry) error {
 	}
 	_, copyErr := io.CopyBuffer(io.MultiWriter(out, hasher), content, r.buf)
 	var hashErr, timesErr error
+	if copyErr == nil {
+		copyErr = r.drive.File(f)
+	}
 	if copyErr == nil {
 		hashErr = r.checkHash(e, hasher.Sum(nil))
 	}
@@ -290,15 +331,17 @@ func (r *Restorer) finishMetadata(p string, e *manifest.Entry, timesErr error) {
 
 func (r *Restorer) checkHash(e *manifest.Entry, sum []byte) error {
 	if hex.EncodeToString(sum) != e.Hash {
-		return problem.Errorf("The content of %s doesn't match its checksum.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
+		return problem.Errorf("The content of %s doesn't match its checksum.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.").WithCause(cryptox.ErrCorrupted)
 	}
 	return nil
 }
 
 // Finish checks that every file of the target manifest was restored exactly
 // once, then applies directory timestamps and attributes (deepest first,
-// because writing files changes the parent directory's times). It returns an
-// error listing the missing files if the restore is incomplete.
+// because writing files changes the parent directory's times), and flushes
+// what is still in memory, so that a power cut can't take content from a
+// restore that was reported as complete. It returns an error listing the
+// missing files if the restore is incomplete.
 func (r *Restorer) Finish() error {
 	var missing []string
 	for _, e := range r.target.Entries {
@@ -311,7 +354,7 @@ func (r *Restorer) Finish() error {
 	}
 	if len(missing) > 0 {
 		r.failures = missing
-		return problem.Errorf("%d file(s) of the backup's file list are missing in its data, the first is %s.", len(missing), problem.Path(missing[0])).WithRemedy("The backup is damaged or incomplete; use another backup.")
+		return problem.Errorf("%d file(s) of the backup's file list are missing in its data, the first is %s.", len(missing), problem.Path(missing[0])).WithRemedy("The backup is damaged or incomplete; use another backup.").WithCause(cryptox.ErrCorrupted)
 	}
 	if r.verifyOnly {
 		return nil
@@ -335,6 +378,9 @@ func (r *Restorer) Finish() error {
 			return err
 		}
 		r.finishMetadata(p, &d, timesWith(p, func() error { return setTimes(p, d.CreationTime, d.ModTime) }))
+	}
+	if err := r.drive.Finish(); err != nil {
+		return problem.Errorf("The restored files can't be written completely to the drive of %s: %w.", problem.Path(r.destDir), err).WithRemedy("Check the drive and its connection, then restore again.")
 	}
 	return nil
 }
@@ -391,75 +437,4 @@ func StaleFiles(m *manifest.Manifest) []string {
 		}
 	}
 	return out
-}
-
-// CheckBaseReferences checks, before anything is written, that every file
-// the differential's target takes from the full backup (origin "F", stale
-// ones included) is there with the same size and checksum, with content in
-// the full backup's data and not void (core spec 7.5 step 1). Otherwise
-// Finish would find it missing only after the full backup's data was read.
-func CheckBaseReferences(target, base *manifest.Manifest) error {
-	byPath := make(map[string]*manifest.Entry, len(base.Entries))
-	for i := range base.Entries {
-		byPath[base.Entries[i].Path] = &base.Entries[i]
-	}
-	for _, e := range target.Entries {
-		if e.Type != manifest.TypeFile || e.Origin != manifest.OriginFull {
-			continue
-		}
-		b, ok := byPath[e.Path]
-		if !ok || b.Type != manifest.TypeFile || b.Size != e.Size || b.Hash != e.Hash || !b.HasContentInSet() || b.Void {
-			return problem.Errorf("The differential takes %s from its full backup, which doesn't hold it as it should.", problem.Path(e.Path)).WithRemedy("The backup is damaged; use another backup.")
-		}
-	}
-	return nil
-}
-
-// DecideFromBase returns the Decide function for the full backup's data
-// section when restoring a differential: only files the target takes from the
-// full backup (origin "F", including stale files) are extracted and checked
-// against the target's hash; superseded, deleted, and void entries are read
-// past without being written. The TAR entries are bound to the base manifest
-// as DecideOwn binds them, so each header must start at the base entry's
-// offset.
-func DecideFromBase(target, base *manifest.Manifest) Decide {
-	own := DecideOwn(base)
-	byPath := make(map[string]*manifest.Entry, len(target.Entries))
-	for i := range target.Entries {
-		byPath[target.Entries[i].Path] = &target.Entries[i]
-	}
-	return func(name string) (*manifest.Entry, Action, error) {
-		b, action, err := own(name)
-		if err != nil || action == ActionSkip {
-			return nil, ActionSkip, err
-		}
-		if e, ok := byPath[name]; ok && e.Type == manifest.TypeFile && e.Origin == manifest.OriginFull {
-			at := *e
-			at.Offset = b.Offset
-			return &at, ActionExtract, nil
-		}
-		return b, ActionSkip, nil
-	}
-}
-
-// DecideOwn returns the Decide function for a set's own data section: every
-// file whose content is in the set (all files of a full backup, the new and
-// changed files of a differential) is extracted, void entries are skipped,
-// and any other TAR entry is an error.
-func DecideOwn(m *manifest.Manifest) Decide {
-	byPath := make(map[string]*manifest.Entry, len(m.Entries))
-	for i := range m.Entries {
-		byPath[m.Entries[i].Path] = &m.Entries[i]
-	}
-	return func(name string) (*manifest.Entry, Action, error) {
-		e, ok := byPath[name]
-		switch {
-		case ok && e.HasContentInSet():
-			return e, ActionExtract, nil
-		case ok && e.Void:
-			return nil, ActionSkip, nil
-		default:
-			return nil, ActionSkip, problem.Errorf("The backup data holds %s, which isn't in the backup's file list.", problem.Path(name)).WithRemedy("Use an unmodified backup created by RestoreSafe.")
-		}
-	}
 }

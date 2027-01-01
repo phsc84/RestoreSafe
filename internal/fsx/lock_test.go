@@ -113,6 +113,25 @@ func TestLockWithoutLockFile(t *testing.T) {
 	lock.Release() // holds nothing; must not panic
 }
 
+// A drive or server without file locks doesn't mean that another RestoreSafe
+// is at work: a restore must go on, and a backup say what is wrong.
+func TestLockOnADriveWithoutLocks(t *testing.T) {
+	old := lockFile
+	t.Cleanup(func() { lockFile = old })
+	lockFile = func(*os.File, uint32) error { return windows.ERROR_NOT_SUPPORTED }
+	dir := t.TempDir()
+
+	lock, err := AcquireReadLock(dir)
+	if !errors.Is(err, ErrLockUnavailable) {
+		t.Fatalf("a restore goes on without the lock, got %v", err)
+	}
+	lock.Release()
+	var busy *LockBusy
+	if _, err := AcquireBackupLock(dir); err == nil || errors.As(err, &busy) || !strings.Contains(err.Error(), "can't lock the backup directory") {
+		t.Fatalf("a backup needs the lock and names the reason, got %v", err)
+	}
+}
+
 // fakeHolders replaces the checks of who holds a lock for one test.
 func fakeHolders(t *testing.T, computer string, running, otherInstance bool) {
 	c, p, o := thisComputer, processRunning, otherInstanceRunning

@@ -2,8 +2,9 @@ package gui
 
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // Sizes of stacked items, in DIPs.
@@ -133,6 +134,14 @@ func labelColumn(hwnd win32.HWND) cell {
 func (s *stack) icon(glyph view.Glyph, color widget.Color) win32.HWND {
 	if glyph == view.GlyphNone {
 		return 0
+	}
+	if glyph == view.GlyphUp && s.t.Fonts.Glyphs { // in a ring, as the info icon
+		hwnd, err := newRingIcon(s.t, s.panel.HWND(), glyphUp, color, s.panel.Back())
+		if err != nil {
+			return 0
+		}
+		s.panel.Adopt(hwnd)
+		return hwnd
 	}
 	i, err := widget.NewIcon(s.t, s.panel.HWND(), s.panel.Back(), widget.TextIconSmall)
 	if err != nil {

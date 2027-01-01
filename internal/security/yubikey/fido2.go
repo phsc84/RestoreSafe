@@ -9,7 +9,6 @@ package yubikey
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -113,39 +112,35 @@ func ProbeCapability() error {
 // hmac-secret from it using a random salt, and appends it to password.
 // noPassword must be true when the backup uses no password (YubiKey-only mode)
 // so that restore can skip the password prompt.
-// Returns the combined key and a JSON challenge string to store alongside the backup.
-func CombineWithPassword(password []byte, noPassword bool) (combined []byte, challengeJSON string, err error) {
+// Returns the combined key and the challenge to store in the backup header.
+func CombineWithPassword(password []byte, noPassword bool) (combined []byte, cd ChallengeData, err error) {
 	salt := make([]byte, fido2SaltSize)
 	if _, err := rand.Read(salt); err != nil {
-		return nil, "", problem.Errorf("Internal error: no random salt: %w.", err)
+		return nil, ChallengeData{}, problem.Errorf("Internal error: no random salt: %w.", err)
 	}
 	credID, err := fido2MakeCredFn()
 	if err != nil {
-		return nil, "", problem.Errorf("The YubiKey can't be registered: %w.", err)
+		return nil, ChallengeData{}, problem.Errorf("The YubiKey can't be registered: %w.", err)
 	}
 
 	secret, err := fido2GetHmacFn(credID, salt)
 	if err != nil {
-		return nil, "", problem.Errorf("The YubiKey gave no secret: %w.", err)
+		return nil, ChallengeData{}, problem.Errorf("The YubiKey gave no secret: %w.", err)
 	}
 	defer cryptox.ZeroBytes(secret)
 	if err := validateFIDO2Secret(secret); err != nil {
-		return nil, "", err
+		return nil, ChallengeData{}, err
 	}
 
-	cd := ChallengeData{
+	cd = ChallengeData{
 		Version:    1,
 		NoPassword: noPassword,
 		CredID:     base64.StdEncoding.EncodeToString(credID),
 		Salt:       base64.StdEncoding.EncodeToString(salt),
 	}
 	cd.Sum = challengeChecksum(cd)
-	jsonBytes, err := json.Marshal(cd)
-	if err != nil {
-		return nil, "", problem.Errorf("Internal error: the YubiKey data can't be encoded: %w.", err)
-	}
 
-	return CombinePasswordWithSecret(password, secret), string(jsonBytes), nil
+	return CombinePasswordWithSecret(password, secret), cd, nil
 }
 
 // DeriveFIDO2Secret asks the connected YubiKey for the hmac-secret of the

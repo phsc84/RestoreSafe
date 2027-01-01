@@ -14,6 +14,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
 	"github.com/phsc84/restoresafe/internal/testutil"
+	"github.com/phsc84/restoresafe/internal/testutil/filelock"
 	"github.com/phsc84/restoresafe/internal/testutil/inventory"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/interact/interacttest"
@@ -288,5 +289,84 @@ func TestRunReturnsErrorWhenStartIsNotAnswered(t *testing.T) {
 	runErr := Run(context.Background(), &interacttest.Script{}, &config.Config{BackupDirectory: fx.BackupDir, LogLevel: "info"}, "", Request{Sets: []naming.BackupEntry{fx.Entry}})
 	if runErr == nil {
 		t.Fatal("expected an error when the start prompt gets no answer, got nil")
+	}
+}
+
+// 2.4.0 SF-64: the verification of a differential that keeps the older
+// version of a file it couldn't read warns, as its restore does.
+func TestRunWarnsAboutAFileInItsOlderVersion(t *testing.T) {
+	t.Parallel()
+	fx := testutil.NewBackupFixture(t, []byte("pw"))
+	busy := filepath.Join(fx.SrcDir, "nested", "small.txt")
+	if err := os.WriteFile(busy, []byte("changed, then locked"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := filelock.Hold(t, busy)
+	diff := testutil.WriteDiffSet(t, fx.SrcDir, fx.BackupDir, fx.Entry, 1, "2026-03-20", fx.KeySet, fx.Master)
+	release()
+	infos := inventory.Read(t, fx.BackupDir)
+	selected, err := job.SelectSets(infos, []naming.BackupEntry{diff})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log, out := testutil.NewLog(t, "info")
+	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
+	ui := &interacttest.Script{}
+	if err := op.run(context.Background(), ui, 0); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	if len(ui.Results) != 1 || ui.Results[0].Warnings != 1 {
+		t.Fatalf("expected the result to count a warning, got %+v", ui.Results)
+	}
+	if !strings.Contains(out(), "1 file(s) are in this backup in the older version") || !strings.Contains(out(), `nested\small.txt`) {
+		t.Fatalf("expected the log to name the file, got %q", out())
+	}
+}
+
+// The full backup of the verified differential is the damaged one: both have
+// a failed result, so that the page names it and nothing counts on it after
+// the differential is deleted (SF-107).
+func TestVerifyNamesTheFullBackupWhoseDataIsDamaged(t *testing.T) {
+	t.Parallel()
+	for _, damaged := range []string{"full", "differential"} {
+		t.Run(damaged, func(t *testing.T) {
+			t.Parallel()
+			fx := testutil.NewBackupFixture(t, []byte("pw"))
+			if err := os.WriteFile(filepath.Join(fx.SrcDir, "nested", "small.txt"), []byte("changed content"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			diff := testutil.WriteDiffSet(t, fx.SrcDir, fx.BackupDir, fx.Entry, 1, "2026-03-20", fx.KeySet, fx.Master)
+			infos := inventory.Read(t, fx.BackupDir)
+			selected, err := job.SelectSets(infos, []naming.BackupEntry{diff})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{diff.String()}
+			hit := diff
+			if damaged == "full" {
+				hit = fx.Entry
+				want = append(want, fx.Entry.String())
+			}
+			inventory.DamageData(t, fx.BackupDir, hit)
+
+			logPath := filepath.Join(t.TempDir(), "verify.log")
+			log, err := logging.NewLogger(logPath, "info")
+			if err != nil {
+				t.Fatal(err)
+			}
+			op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, logPath: logPath, masters: unlock.MasterKeys{fx.KeySet.ID: fx.Master}, log: log}
+			runErr := op.run(context.Background(), &interacttest.Script{}, 0)
+			log.Close()
+			facts, err := logging.ReadFacts(logPath)
+			if runErr == nil || err != nil || len(facts.Verify) != len(want) {
+				t.Fatalf("got %v, facts %+v (%v), want those of %v", runErr, facts.Verify, err, want)
+			}
+			for _, set := range want {
+				if facts.Verify[set].Result != logging.ResultFailed {
+					t.Errorf("%s has no failed result: %+v", set, facts.Verify)
+				}
+			}
+		})
 	}
 }

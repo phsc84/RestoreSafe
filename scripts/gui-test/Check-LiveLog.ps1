@@ -99,7 +99,7 @@ try {
   Wait-Until { Find-Control $main RunDone -Enabled } 900 "result" | Out-Null
   "Result: " + (Text-Of $main RunTitle)
 } finally {
-  Stop-Process $p -Force -ErrorAction SilentlyContinue
+  Close-App $p $main
 }
 if ($failures) { "FAILED: $($failures.Count) check(s)"; exit 1 }
 "All checks passed."

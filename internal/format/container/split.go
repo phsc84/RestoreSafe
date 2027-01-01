@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/problem"
 )
 
@@ -30,19 +31,6 @@ type Writer struct {
 	paths        []string
 	onPartOpened func(seq int, path string)
 	syncOnClose  bool
-
-	fileWriteCalls int64
-	fileWriteBytes int64
-	partsOpened    int
-	partsClosed    int
-}
-
-// WriteStats contains low-level output stats of the split writer.
-type WriteStats struct {
-	FileWriteCalls int64
-	FileWriteBytes int64
-	PartsOpened    int
-	PartsClosed    int
 }
 
 // NewWriter creates a Writer. maxBytes is the maximum number of bytes per part.
@@ -58,9 +46,6 @@ func NewWriter(nameFunc NameFunc, maxBytes int64) *Writer {
 
 // SetPartOpenedHook registers a callback invoked when a new part file is opened.
 func (s *Writer) SetPartOpenedHook(hook func(seq int, path string)) {
-	if s == nil {
-		return
-	}
 	s.onPartOpened = hook
 }
 
@@ -68,9 +53,6 @@ func (s *Writer) SetPartOpenedHook(hook func(seq int, path string)) {
 // Sync before it is closed. It defaults to true. Disable it only where
 // durability does not matter, such as in tests.
 func (s *Writer) SetSyncOnClose(enabled bool) {
-	if s == nil {
-		return
-	}
 	s.syncOnClose = enabled
 }
 
@@ -97,8 +79,6 @@ func (s *Writer) Write(p []byte) (int, error) {
 		written, err := s.current.Write(p[:n])
 		total += written
 		s.written += int64(written)
-		s.fileWriteCalls++
-		s.fileWriteBytes += int64(written)
 		p = p[written:]
 
 		if err != nil {
@@ -124,17 +104,12 @@ func (s *Writer) Paths() []string {
 	return s.paths
 }
 
-// Stats returns collected low-level I/O statistics.
-func (s *Writer) Stats() WriteStats {
-	return WriteStats{
-		FileWriteCalls: s.fileWriteCalls,
-		FileWriteBytes: s.fileWriteBytes,
-		PartsOpened:    s.partsOpened,
-		PartsClosed:    s.partsClosed,
-	}
-}
-
 func (s *Writer) openNext() error {
+	// The preflight only estimates the number of parts. A part above the
+	// limit has a name nothing reads, so the set would look incomplete.
+	if s.seq >= naming.MaxPartSequence {
+		return problem.Errorf("The backup needs more than %d files of %d MB.", naming.MaxPartSequence, s.maxBytes>>20).WithRemedy("Set a larger split_size_mb in config.yaml, then start the backup again.")
+	}
 	s.seq++
 	path := filepath.Clean(s.nameFunc(s.seq))
 
@@ -142,7 +117,7 @@ func (s *Writer) openNext() error {
 		return writeError(path, err)
 	}
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return writeError(path, err)
 	}
@@ -150,7 +125,6 @@ func (s *Writer) openNext() error {
 	s.current = f
 	s.written = 0
 	s.paths = append(s.paths, path)
-	s.partsOpened++
 	if s.onPartOpened != nil {
 		s.onPartOpened(s.seq, path)
 	}
@@ -163,10 +137,8 @@ func (s *Writer) closeCurrent() error {
 	}
 
 	// Flush part data to disk before closing so a completed backup survives a
-	// power loss. Only the file contents are synced: on NTFS (the supported
-	// platform) directory-entry metadata is journaled in $LogFile and recovered
-	// on crash, and Windows offers no portable directory fsync, so there is no
-	// separate parent-directory sync to perform here.
+	// power loss. The names follow once the parts have their final ones
+	// (fsx.Flusher.Renamed).
 	path := s.current.Name()
 	var syncErr error
 	if s.syncOnClose {
@@ -174,7 +146,6 @@ func (s *Writer) closeCurrent() error {
 	}
 	closeErr := s.current.Close()
 	s.current = nil
-	s.partsClosed++
 	if err := errors.Join(syncErr, closeErr); err != nil {
 		if syncErr != nil {
 			err = syncErr // the close fails for the same reason

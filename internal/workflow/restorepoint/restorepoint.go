@@ -24,6 +24,17 @@ type Output struct {
 	// Check, when set, sees the target file list before anything is
 	// written; an error stops the restore there.
 	Check func(*manifest.Manifest) error
+	// OnBaseError, when set, gets the error that ends the reading when it is
+	// in the full backup of a differential, not in the differential itself.
+	OnBaseError func(error)
+}
+
+// baseFailed reports err, met in the full backup, and returns it.
+func (o Output) baseFailed(err error) error {
+	if o.OnBaseError != nil {
+		o.OnBaseError(err)
+	}
+	return err
 }
 
 // reading is one pass over the data sections of a restore point.
@@ -81,7 +92,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 		var baseSum string
 		baseManifest, baseSum, err = base.ReadManifest(baseKeys)
 		if err != nil {
-			return nil, nil, problem.Errorf("The full backup of %s can't be used: %w.", base.Header.Date, err)
+			return nil, nil, rd.out.baseFailed(problem.Errorf("The full backup of %s can't be used: %w.", base.Header.Date, err))
 		}
 		if err := checkBaseLink(set.Header, base.Header, baseSum); err != nil {
 			return nil, nil, err
@@ -108,7 +119,7 @@ func read(ctx context.Context, set, base *container.Set, master []byte, destDir 
 			return r.ExtractSection(tarStream, archive.DecideFromBase(m, baseManifest))
 		})
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, rd.out.baseFailed(err)
 		}
 		log.Info("  Reading new and changed files from differential %03d (%s)", set.Header.DiffNumber, set.Header.Date)
 	}
@@ -186,7 +197,7 @@ func ReportSkippedFiles(m *manifest.Manifest, directoryName string, log *logging
 	return len(skipped)
 }
 
-// ReportUnrestorableNames logs the files and folders a restore didn't
+// ReportUnrestorableNames logs the files and folders a restore doesn't
 // create because Windows can't create them under their names (core spec
 // 5.2.1; only backups made before 2.2 hold them). Their content was checked.
 // It returns their count.
@@ -195,7 +206,7 @@ func ReportUnrestorableNames(m *manifest.Manifest, directoryName string, log *lo
 	if len(paths) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) or folder(s) weren't restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
+	log.Warn("  [%s] %d file(s) or folder(s) can't be restored because Windows doesn't allow their names; their content in the backup is intact:", directoryName, len(paths))
 	for i, p := range paths {
 		log.Warn("    %s (%s)", problem.Path(p), reasons[i])
 	}
@@ -210,7 +221,7 @@ func ReportStaleFiles(m *manifest.Manifest, directoryName string, log *logging.L
 	if len(stale) == 0 {
 		return 0
 	}
-	log.Warn("  [%s] %d file(s) are restored in the older version of the full backup, because they couldn't be read when this differential was created:", directoryName, len(stale))
+	log.Warn("  [%s] %d file(s) are in this backup in the older version of the full backup, because they couldn't be read when this differential was created:", directoryName, len(stale))
 	for _, p := range stale {
 		log.Warn("    %s", problem.Path(p))
 	}

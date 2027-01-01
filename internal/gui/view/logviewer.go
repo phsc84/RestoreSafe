@@ -76,14 +76,14 @@ func LogWindowTitle(when, file string) string {
 	return fmt.Sprintf(logTitleOf, when, file)
 }
 
-// LogViewer are the labels of the log window's buttons.
+// LogViewer are the labels of the log window's checkbox and button.
 type LogViewer struct {
-	All, Warnings, Open string
+	OnlyWarnings, Open string
 }
 
 // LogViewerOf returns the labels of the log window.
 func LogViewerOf() LogViewer {
-	return LogViewer{All: logFilterAll, Warnings: logFilterWarnings, Open: buttonOpenLog}
+	return LogViewer{OnlyWarnings: logOnlyWarnings, Open: buttonOpenLog}
 }
 
 // LogUpdate compares the lines the log window shows with the log's text now

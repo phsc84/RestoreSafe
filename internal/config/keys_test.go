@@ -125,6 +125,28 @@ func TestEveryKeyIsKnown(t *testing.T) {
 	}
 }
 
+func TestDefaultOf(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]string{"reminder_days": "7", "argon2.time": "2", "argon2": "", "foo": ""} {
+		if got := DefaultOf(key); got != want {
+			t.Errorf("%s: %q, want %q", key, got, want)
+		}
+	}
+}
+
+func TestRaisedDefaults(t *testing.T) {
+	t.Parallel()
+	for memory, want := range map[int][]Raised{
+		511: nil, 513: nil, 4096: nil, // chosen, or the default
+		512: {{Key: "argon2.memory_mb", Used: 512, Now: 4096}},
+	} {
+		c := &Config{Argon2: Argon2{MemoryMB: memory}}
+		if got := c.RaisedDefaults(); !slices.Equal(got, want) {
+			t.Errorf("%d: %+v, want %+v", memory, got, want)
+		}
+	}
+}
+
 func TestMissingKeys(t *testing.T) {
 	t.Parallel()
 

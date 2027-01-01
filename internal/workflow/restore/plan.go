@@ -7,6 +7,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
@@ -15,17 +16,14 @@ import (
 
 // restorePlan describes the restore for the user, from the values the
 // details report was built from.
-func restorePlan(items []restorePreflightItem, restorePath string, ks *container.KeySet, details interact.Report) interact.RestorePlan {
+func restorePlan(items []restorePreflightItem, restorePath string, free fsx.FreeSpace, ks *container.KeySet, details interact.Report) interact.RestorePlan {
 	p := interact.RestorePlan{
 		Destination: restorePath,
 		NeededBytes: estimateRestoreBytes(items),
-		FreeBytes:   -1,
+		FreeBytes:   free.Known(),
 		Unlock:      job.UnlockPlan(ks),
 		Issues:      details.Issues,
 		Details:     details,
-	}
-	if free, err := queryRestoreTargetFreeBytes(restorePath); err == nil {
-		p.FreeBytes = int64(free)
 	}
 	for _, item := range items {
 		sp := interact.RestoreSetPlan{SetPlan: item.SetPlan(), OutputDir: item.OutputDir, ExistingDir: item.ExistingDir}
@@ -53,6 +51,7 @@ func PlanDestination(cfg *config.Config, backupDir string, infos []catalog.SetIn
 	}
 	items := buildRestorePreflight(selected, infos, destination)
 	first := selected[0].Header
-	details := restorePreflightReport(cfg, backupDir, destination, items, first.KeySet.AuthMode, yubikey.CheckConnected)
-	return restorePlan(items, destination, &first.KeySet, details), nil
+	free := readTargetSpace(destination)
+	details := restorePreflightReport(cfg, backupDir, destination, free, items, first.KeySet.AuthMode, yubikey.CheckConnected)
+	return restorePlan(items, destination, free, &first.KeySet, details), nil
 }

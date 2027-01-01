@@ -169,9 +169,6 @@ func TestKeySetQueriesAndSummary(t *testing.T) {
 	if _, err := ks.Unlock(len(ks.Slots), nil); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Errorf("Unlock of a slot that doesn't exist: %v", err)
 	}
-	if !ks.Slots[0].UsesPassword() || ks.Slots[1].UsesPassword() {
-		t.Error("UsesPassword: a password + YubiKey slot needs the password, a recovery slot doesn't")
-	}
 	if ks.Created().IsZero() {
 		t.Error("Created must parse CreatedUTC")
 	}

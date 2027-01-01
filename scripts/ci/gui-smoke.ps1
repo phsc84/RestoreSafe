@@ -6,9 +6,12 @@
 #
 # .\scripts\ci\gui-smoke.ps1 -Work C:\...\gui-smoke [-Binary C:\...\RestoreSafe.exe] [-ShotNames stable]
 #
+# The binary it builds counts the coverage of the window (internal\gui, cmd)
+# and leaves it in $Work\gui.cover, for SPEC-quality section 7.
 # -Binary runs a given binary instead of building one (the visual A/B job runs
 # build A and B through the same scripts, SPEC-test 6);
-# -ShotNames stable names the smoke test's shots by step.
+# -ShotNames stable names the smoke test's shots by step and parks the mouse in
+# the screen's corner before every shot. Otherwise the mouse stays where it is.
 #
 # Exit code 0 when all three pass; screenshots are in $Work\shots and
 # $Work\states.
@@ -29,11 +32,14 @@ if ($Binary) {
   Push-Location $repo
   try {
     # The manifest in the resources selects Common Controls 6, which the
-    # window needs; resource.syso is generated, as by build-release.ps1.
-    go tool goversioninfo -64 -o cmd/restoresafe/resource.syso build/versioninfo.json
-    if ($LASTEXITCODE -ne 0) { throw "goversioninfo failed" }
-    go build -trimpath -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
+    # window needs; they are generated, as by build-dev.ps1.
+    Remove-Item cmd\restoresafe\*.syso
+    go tool winres make "-version=$(go tool winres version -release)" -o cmd/restoresafe/rsrc_windows_amd64.syso
+    if ($LASTEXITCODE -ne 0) { throw "winres failed" }
+    go build -trimpath -cover "-coverpkg=./internal/gui/...,./cmd/..." -ldflags="-H=windowsgui" -o $exe ./cmd/restoresafe
     if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+    $env:GOCOVERDIR = Join-Path $Work "cover"
+    New-Item -ItemType Directory -Force $env:GOCOVERDIR | Out-Null
   } finally { Pop-Location }
 }
 
@@ -99,6 +105,7 @@ function Show-Diagnostics {
 }
 
 $gui = Join-Path $repo "scripts\gui-test"
+$park = $ShotNames -eq "stable"
 & (Join-Path $gui "Smoke-BackupRestore.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
   -RestoreTo (Join-Path $Work "restored") -ScreenshotDir (Join-Path $Work "shots") -ShotNames $ShotNames
 if ($LASTEXITCODE -ne 0) {
@@ -107,8 +114,15 @@ if ($LASTEXITCODE -ne 0) {
   exit 1
 }
 & (Join-Path $gui "Check-Interactions.ps1") -Exe $exe -Config $config -Password "correct horse battery" `
-  -ScreenshotDir (Join-Path $Work "shots")
+  -ScreenshotDir (Join-Path $Work "shots") -ParkMouse:$park
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-Interactions failed"; exit 1 }
-& (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states")
+& (Join-Path $gui "Check-States.ps1") -Exe $exe -Config $config -Out (Join-Path $Work "states") -ParkMouse:$park
 if ($LASTEXITCODE -ne 0) { Write-Host "Check-States failed"; exit 1 }
+if (-not $Binary) {
+  Push-Location $repo
+  try {
+    go tool covdata textfmt "-i=$env:GOCOVERDIR" "-o=$(Join-Path $Work 'gui.cover')"
+    if ($LASTEXITCODE -ne 0) { Write-Host "The coverage can't be read"; exit 1 }
+  } finally { Pop-Location }
+}
 exit 0

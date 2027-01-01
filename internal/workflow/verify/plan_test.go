@@ -35,7 +35,7 @@ func TestVerifyPlanDescribesTheVerification(t *testing.T) {
 	if len(p.Sets) != 1 || p.Sets[0].Base != fx.Entry || p.Bytes != p.Sets[0].Bytes || p.HasErrors() {
 		t.Fatalf("the differential must be verified with its full backup: %+v", p)
 	}
-	if p.Unlock.Methods != config.AuthModePassword.Label() || p.Details.Title != "Verification preflight" {
+	if !p.Unlock.Password || p.Details.Title != "Verification preflight" {
 		t.Fatalf("unexpected unlock or details: %+v", p)
 	}
 

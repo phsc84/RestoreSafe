@@ -129,7 +129,7 @@ func TestUnlockPlanFollowsTheKeySet(t *testing.T) {
 			}
 		}
 		p := UnlockPlan(ks)
-		if p.Methods != tc.mode.Label() || p.Password != tc.password || p.YubiKey != tc.yubiKey || p.RecoveryCode != tc.recovers {
+		if p.Password != tc.password || p.YubiKey != tc.yubiKey || p.RecoveryCode != tc.recovers {
 			t.Fatalf("%v: UnlockPlan = %+v", tc.mode, p)
 		}
 	}

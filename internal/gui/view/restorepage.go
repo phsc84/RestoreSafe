@@ -25,11 +25,10 @@ type FilterOption struct {
 	Folder string
 }
 
-// Status is a status cell: text with a meaning and an icon.
+// Status is a status cell: text with a meaning.
 type Status struct {
-	Text  string
-	Tone  Tone
-	Glyph Glyph
+	Text string
+	Tone Tone
 }
 
 // InfoLine is a line above the list: a problem, an information or the
@@ -39,9 +38,6 @@ type InfoLine struct {
 	Tone   Tone
 	Glyph  Glyph
 	Button *Button
-	// Path is set when Text is one line that starts with a path: it is
-	// shortened in the middle rather than wrapped.
-	Path bool
 }
 
 // BackupRow is one backup set in the list (GUI spec BK-2).
@@ -73,8 +69,6 @@ type BackupRow struct {
 type RunGroup struct {
 	RunID  naming.BackupID
 	Header string
-	Tone   Tone
-	Glyph  Glyph
 	// Expanded is set for the newest run.
 	Expanded bool
 	Rows     []BackupRow
@@ -89,6 +83,9 @@ type RunGroup struct {
 	Placeholder string
 	// Deleted is set for a run whose sets were deleted by hand (BK-10).
 	Deleted bool
+	// LogOnly names what Delete… deletes of a run without sets, whose log is
+	// all that is left: "cancelled backup of today, 09:12"; "" for others.
+	LogOnly string
 }
 
 // RestorePage is everything the Restore backup page shows (GUI spec 7).
@@ -117,7 +114,7 @@ func RestorePageOf(s *health.Snapshot, cfg *config.Config, r *flow.Run, folder s
 }
 
 func backupColumns() []string {
-	return []string{columnFolder, columnType, columnBasedOn, columnSize, columnChain, columnStatus}
+	return []string{columnFolder, PlanColumnType, columnBasedOn, columnSize, columnChain, columnStatus}
 }
 
 // filtersOf lists "All folders", the configured folders and the folders
@@ -196,7 +193,7 @@ func problemLines(s *health.Snapshot, cfg *config.Config, now time.Time) []InfoL
 	openDir := &Button{Text: buttonOpenBackupDir, Action: ActionOpenBackupDir, Enabled: true}
 	for _, p := range s.Problems {
 		switch p.Code {
-		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest, interact.CodeVerifyFailed, interact.CodeSetFutureDate:
+		case interact.CodeBaseMissing, interact.CodeSetIncomplete, interact.CodeIncompleteNewest, interact.CodeIncompleteOlder, interact.CodeVerifyFailed, interact.CodeSetFutureDate:
 			h := problemHero(p, s, cfg, now, Button{})
 			line := InfoLine{Text: h.Title + ". " + h.Line, Tone: ToneWarning, Glyph: GlyphWarning}
 			if p.Status == interact.StatusError {
@@ -219,18 +216,38 @@ func problemLines(s *health.Snapshot, cfg *config.Config, now time.Time) []InfoL
 	return lines
 }
 
+// groupAt is a run with the time it is sorted by.
+type groupAt struct {
+	at time.Time
+	g  RunGroup
+}
+
 // groupsOf builds one group per run, newest first: the runs that wrote
 // sets, the runs whose log tells they failed or were cancelled without a
-// set, and the incomplete sets by day.
+// set, and the incomplete sets.
 func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []RunGroup {
-	type groupAt struct {
-		at time.Time
-		g  RunGroup
+	all := writtenRuns(s, r, folder, now)
+	if folder == AllFolders {
+		all = append(all, loggedRuns(s, now)...)
 	}
-	var all []groupAt
-	keysOfRun := keySetsByRun(s)
+	all = append(all, incompleteSets(s, r, folder, now)...)
 
-	// Runs with complete sets, oldest first, to tell when the keys changed.
+	slices.SortStableFunc(all, func(a, b groupAt) int { return b.at.Compare(a.at) })
+	groups := make([]RunGroup, len(all))
+	for i, ga := range all {
+		groups[i] = ga.g
+	}
+	if len(groups) > 0 {
+		groups[0].Expanded = true
+	}
+	return groups
+}
+
+// writtenRuns are the runs with complete sets of folder.
+func writtenRuns(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
+	var out []groupAt
+	keysOfRun := keySetsByRun(s)
+	// Oldest first, to tell when the keys changed.
 	runs := slices.Clone(s.Runs)
 	slices.Reverse(runs)
 	var previous time.Time
@@ -249,83 +266,77 @@ func groupsOf(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []R
 		}
 		var bytes int64
 		for _, info := range s.Sets {
-			if info.Complete() && naming.BackupID(info.Header.RunID) == run.RunID {
-				bytes += info.SizeBytes
-				if folder == AllFolders || info.Entry.DirectoryName == folder {
-					row := rowOf(s, info, r, now)
-					row.Day = Day(run.Created, now)
-					g.Rows = append(g.Rows, row)
-				} else {
-					g.Hidden++
-				}
+			if !info.Complete() || naming.BackupID(info.Header.RunID) != run.RunID {
+				continue
 			}
+			bytes += info.SizeBytes
+			if folder != AllFolders && info.Entry.DirectoryName != folder {
+				g.Hidden++
+				continue
+			}
+			row := rowOf(s, info, r, now)
+			row.Day = Day(run.Created, now)
+			g.Rows = append(g.Rows, row)
 		}
 		if len(g.Rows) == 0 {
 			continue
 		}
-		g.Header, g.Tone, g.Glyph = runHeader(g.When, len(run.Entries), bytes, s.Facts[run.RunID], newKeys)
-		all = append(all, groupAt{run.Created, g})
+		g.Header = runHeader(g.When, len(run.Entries), bytes, s.Facts[run.RunID], newKeys)
+		out = append(out, groupAt{run.Created, g})
 	}
+	return out
+}
 
-	// Runs that left only their log.
+// loggedRuns are the runs that left only their log.
+func loggedRuns(s *health.Snapshot, now time.Time) []groupAt {
+	var out []groupAt
 	withSets := map[naming.BackupID]bool{}
 	for _, run := range s.Runs {
 		withSets[run.RunID] = true
 	}
-	if folder == AllFolders {
-		for _, l := range s.Logs {
-			b, deleted := s.Facts[l.RunID].Backup, s.Facts[l.RunID].Delete
-			// A run whose sets were deleted by hand keeps its log, which says
-			// so (BK-10).
-			if withSets[l.RunID] || (deleted == nil && (b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled))) {
-				continue
-			}
-			at := l.Modified
-			if b != nil && !b.Time.IsZero() {
-				at = b.Time
-			}
-			g := RunGroup{RunID: l.RunID, LogPath: l.Path, When: When(at, now)}
-			g.Placeholder = runNoSets
-			switch {
-			case deleted != nil:
-				g.Placeholder, g.Deleted = runDeletedSets, true
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now)), ToneSecondary, GlyphNone
-			case b.Result == logging.ResultFailed:
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runFailed, capitalize(g.When)), ToneError, GlyphError
-			default:
-				g.Header, g.Tone, g.Glyph = fmt.Sprintf(runCancelled, capitalize(g.When)), ToneSecondary, GlyphNone
-			}
-			all = append(all, groupAt{at, g})
-		}
-	}
-
-	// Incomplete sets, by day.
-	byDay := map[string]*RunGroup{}
-	for _, info := range s.Sets {
-		if info.Complete() || (folder != AllFolders && info.Entry.DirectoryName != folder) {
+	for _, l := range s.Logs {
+		b, deleted := s.Facts[l.RunID].Backup, s.Facts[l.RunID].Delete
+		// A run whose sets were deleted by hand keeps its log, which says
+		// so (BK-10).
+		if withSets[l.RunID] || (deleted == nil && (b == nil || (b.Result != logging.ResultFailed && b.Result != logging.ResultCancelled))) {
 			continue
 		}
-		g := byDay[info.Entry.Date]
-		if g == nil {
-			g = &RunGroup{Header: fmt.Sprintf(runIncomplete, info.Entry.Date), Tone: ToneError, Glyph: GlyphError}
-			byDay[info.Entry.Date] = g
+		at := l.Modified
+		if b != nil && !b.Time.IsZero() {
+			at = b.Time
 		}
-		g.Rows = append(g.Rows, rowOf(s, info, r, now))
+		g := RunGroup{RunID: l.RunID, LogPath: l.Path, When: When(at, now)}
+		g.Placeholder = runNoSets
+		switch {
+		case deleted != nil:
+			g.Placeholder, g.Deleted = runDeletedSets, true
+			g.LogOnly = fmt.Sprintf(logOfDeleted, g.When)
+			g.Header = fmt.Sprintf(runDeleted, capitalize(g.When), ShortDay(deleted.Time, now))
+		case b.Result == logging.ResultFailed:
+			g.Header = fmt.Sprintf(runFailed, capitalize(g.When))
+			g.LogOnly = fmt.Sprintf(logOfFailed, g.When)
+		default:
+			g.Header = fmt.Sprintf(runCancelled, capitalize(g.When))
+			g.LogOnly = fmt.Sprintf(logOfCancelled, g.When)
+		}
+		out = append(out, groupAt{at, g})
 	}
-	for day, g := range byDay {
-		at, _ := time.ParseInLocation("2006-01-02", day, time.Local)
-		all = append(all, groupAt{at, *g})
-	}
+	return out
+}
 
-	slices.SortStableFunc(all, func(a, b groupAt) int { return b.at.Compare(a.at) })
-	groups := make([]RunGroup, len(all))
-	for i, ga := range all {
-		groups[i] = ga.g
+// incompleteSets are the incomplete sets of folder. Each is a group of its
+// own, as it is selected and deleted alone (BK-4, SF-102).
+func incompleteSets(s *health.Snapshot, r *flow.Run, folder string, now time.Time) []groupAt {
+	var out []groupAt
+	for _, info := range s.Sets {
+		e := info.Entry
+		if info.Complete() || (folder != AllFolders && e.DirectoryName != folder) {
+			continue
+		}
+		at, _ := time.ParseInLocation("2006-01-02", e.Date, time.Local)
+		out = append(out, groupAt{at, RunGroup{Header: fmt.Sprintf(runIncomplete, e.DirectoryName, e.Date), Rows: []BackupRow{rowOf(s, info, r, now)}}})
 	}
-	if len(groups) > 0 {
-		groups[0].Expanded = true
-	}
-	return groups
+	return out
 }
 
 // keySetsByRun returns when the key set of each run was created.
@@ -340,26 +351,22 @@ func keySetsByRun(s *health.Snapshot) map[naming.BackupID]time.Time {
 }
 
 // runHeader words a run: "Today, 09:12 · 3 folders · 3.4 GB · 1 warning".
-func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, newKeys bool) (string, Tone, Glyph) {
+func runHeader(when string, folders int, bytes int64, facts logging.RunFacts, newKeys bool) string {
 	parts := []string{capitalize(when), plural(folders, folderOne, folderMany), Size(bytes)}
-	tone, glyph := ToneNeutral, GlyphNone
 	if b := facts.Backup; b != nil {
 		switch {
 		case b.Result == logging.ResultCancelled:
 			parts = append(parts, runPartCancelled)
-			tone, glyph = ToneWarning, GlyphWarning
 		case b.Result == logging.ResultFailed:
 			parts = append(parts, runPartFailed)
-			tone, glyph = ToneError, GlyphError
 		case b.Warnings > 0:
 			parts = append(parts, plural(b.Warnings, warningOne, warningMany))
-			tone, glyph = ToneWarning, GlyphWarning
 		}
 	}
 	if newKeys {
 		parts = append(parts, runPartNewKeys)
 	}
-	return strings.Join(parts, " · "), tone, glyph
+	return strings.Join(parts, " · ")
 }
 
 // rowOf words one backup set (GUI spec BK-2).
@@ -375,7 +382,6 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 		Size:       Size(info.SizeBytes),
 		Chain:      string(e.ChainID),
 		Usable:     true,
-		Status:     Status{Text: statusComplete, Tone: ToneSuccess, Glyph: GlyphCheck},
 	}
 	for _, f := range s.Folders {
 		if f.BackupName == e.DirectoryName {
@@ -396,25 +402,15 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 			row.BasedOn = basedOnNone
 		}
 	}
-	verified, hasVerify := s.Verified[set]
 	switch {
 	case !info.Complete():
-		row.Status = Status{Text: statusIncomplete, Tone: ToneError, Glyph: GlyphError}
+		row.Status = Status{Text: statusIncomplete, Tone: ToneError}
 		row.Usable, row.Reason = false, reasonIncomplete
 	case !baseFound:
-		row.Status = Status{Text: statusBaseMissing, Tone: ToneError, Glyph: GlyphError}
+		row.Status = Status{Text: statusBaseMissing, Tone: ToneError}
 		row.Usable, row.Reason = false, reasonBaseMissing
-	case hasVerify && verified.Result == logging.ResultFailed:
-		row.Status = Status{Text: statusDamaged, Tone: ToneError, Glyph: GlyphError}
-	case s.SetFacts[set].Unread() == 1:
-		row.Status = Status{Text: statusSkippedOne, Tone: ToneWarning, Glyph: GlyphWarning}
-	case s.SetFacts[set].Unread() > 1:
-		row.Status = Status{Text: fmt.Sprintf(statusSkipped, Count(s.SetFacts[set].Unread())), Tone: ToneWarning, Glyph: GlyphWarning}
-	case hasVerify:
-		row.Status = Status{Text: fmt.Sprintf(statusVerified, When(verified.Time, now)), Tone: ToneSuccess, Glyph: GlyphCheck}
-	}
-	if st, ok := verifying(r, e); ok {
-		row.Status = st
+	default:
+		row.Status = contentStatus(s, e, r, now)
 	}
 	tip := []string{set}
 	if row.Path != "" {
@@ -429,25 +425,6 @@ func rowOf(s *health.Snapshot, info catalog.SetInfo, r *flow.Run, now time.Time)
 	tip = append(tip, ExactSize(info.SizeBytes))
 	row.Tip = strings.Join(tip, "\n")
 	return row
-}
-
-// verifying returns the status of e while the verification r reads it.
-func verifying(r *flow.Run, e naming.BackupEntry) (Status, bool) {
-	if r == nil || r.Op != flow.OpVerify || r.Verify == nil || r.Stage != flow.StageRunning {
-		return Status{}, false
-	}
-	p := r.Progress
-	if p.Phase != interact.PhaseVerifying || p.Index < 1 || p.Index > len(r.Verify.Sets) {
-		return Status{}, false
-	}
-	if r.Verify.Sets[p.Index-1].Set != e {
-		return Status{}, false
-	}
-	text := statusVerifying
-	if f := p.Fraction(); f >= 0 {
-		text = fmt.Sprintf(statusVerifyingPct, int(f*100))
-	}
-	return Status{Text: text, Tone: ToneNeutral}, true
 }
 
 // RunLogLink is the link in a run's header that opens its log (GUI spec

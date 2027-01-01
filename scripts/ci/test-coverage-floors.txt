@@ -4,17 +4,18 @@
 # through without a reason in the refactoring plan.
 internal/security/cryptox        94
 internal/security/recovery       98
+internal/security/password       98
 internal/config                  94
 internal/format/manifest         92
 internal/format/naming           92
 internal/workflow/plan           93
 internal/workflow/health         95
 internal/problem                 100
-internal/format/archive          85
+internal/format/archive          92
 internal/format/catalog          94
-internal/format/container        85
-internal/format/setwriter        85
-internal/workflow/backup         86
+internal/format/container        95
+internal/format/setwriter        94
+internal/workflow/backup         94
 internal/workflow/restore        90
 internal/workflow/verify         93
 internal/workflow/deletion       90
@@ -27,12 +28,10 @@ internal/fsx                     92
 internal/logging                 93
 internal/gui/view                92
 internal/gui/flow                95
-internal/gui/widget              85
 # yubikey: the CI runner has no YubiKey and no Yubico entries in the
 # registry, so the device loops don't run there (61 %; 72 % with a YubiKey
 # plugged in). Its floor follows the CI number (since 2.1.0; a local number broke CI once).
 internal/security/yubikey        61
 
-# The CI runner (SPEC-ci section 8).
-tools/ci/check                   90
 tools/visualdiff/compare         88
+

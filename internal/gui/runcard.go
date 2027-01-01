@@ -6,8 +6,9 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // Control IDs of the run card.
@@ -44,7 +45,6 @@ const (
 // backup. It shows the progress card while the operation runs (6.2), then
 // its result (6.3).
 type runCard struct {
-	a     *app
 	theme *widget.Theme
 	card  *card
 	mode  runMode
@@ -57,6 +57,7 @@ type runCard struct {
 	// Progress mode.
 	title, line, bytes win32.HWND
 	cancel, log        win32.HWND
+	logText            string
 	trail              *widget.Trail
 	bar                *widget.ProgressBar
 
@@ -96,7 +97,7 @@ func (r *runCard) showProgress(v view.ProgressCard) {
 			win32.SetAccessibleName(r.bar.HWND(), "Progress")
 		}
 		r.bytes = p.Label("", widget.TextSmall, t.Palette.TextSecondary)
-		r.log = r.acts.link(p, v.Log, idRunLog)
+		r.log, r.logText = r.acts.link(p, v.Log, idRunLog), v.Log.Text
 		p.Show(true)
 	}
 	win32.SetText(r.title, v.Title)
@@ -282,8 +283,12 @@ func (r *runCard) place(rect win32.Rect) {
 		}
 		area.Top(runGap)
 		bottom := widget.NewArea(s, area.Top(runLineHeight))
-		linkW, _ := t.Fonts.Measure(win32.Text(r.log), widget.TextSmall)
-		win32.SetWindowPos(r.log, bottom.RightPx(linkW+s.Px(linkPadding)))
+		// Measured by its label, as the text of the link has its markup. The text
+		// ends with the bar; the control reaches into the padding of the card.
+		linkW, _ := t.Fonts.Measure(r.logText, widget.TextSmall)
+		link := bottom.RightPx(linkW)
+		link.Right += s.Px(linkPadding)
+		win32.SetWindowPos(r.log, link)
 		bottom.Right(12)
 		win32.SetWindowPos(r.bytes, bottom.Rest())
 	case runResult:
@@ -350,8 +355,8 @@ func buttonWidth(t *widget.Theme, h win32.HWND) int32 {
 // newRunCardWith creates a run card that draws with theme, for a dialog
 // with a theme of its own.
 func newRunCardWith(a *app, theme *widget.Theme, parent win32.HWND) (*runCard, error) {
-	r := &runCard{a: a, theme: theme, acts: actions{}, do: a.do}
-	c, err := newCard(theme, parent, 0, r.acts)
+	r := &runCard{theme: theme, acts: actions{}, do: a.do}
+	c, err := newCard(theme, parent, r.acts)
 	if err != nil {
 		return nil, err
 	}

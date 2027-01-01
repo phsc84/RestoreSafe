@@ -5,8 +5,9 @@ import (
 	"testing"
 
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // testTheme returns a theme at 96 dpi and a hidden window of 400 × 300 px to

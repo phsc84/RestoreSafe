@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +47,7 @@ func deleteSnapshot() *health.Snapshot {
 func TestDeleteDialogNamesWhatGoes(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 9, 30, 9, 0, 0, 0, time.Local)
-	bar := ActionBar{DeleteRun: "RUN001", What: "1 Sep, 09:12", Hidden: 1}
+	bar := ActionBar{DeleteRun: "RUN001", What: "1 Sep, 09:12"}
 	d, ok := DeleteDialogOf(deleteSnapshot(), bar, now)
 	if !ok {
 		t.Fatal("expected a Delete window")
@@ -67,7 +68,7 @@ func TestDeleteDialogNamesWhatGoes(t *testing.T) {
 	if len(d.Folders) != 2 || d.Why != "The 2 differentials marked below are from later backups. They can't be restored without their full backup, so they go too." {
 		t.Fatalf("why %q", d.Why)
 	}
-	if !strings.HasPrefix(d.Total, "4 backups · ") || d.Hidden != "The folder filter on Restore backup hides 1 folder of this backup; it's deleted too." {
+	if !strings.HasPrefix(d.Total, "4 backups · ") || d.Hidden != "" {
 		t.Fatalf("total %q, hidden %q", d.Total, d.Hidden)
 	}
 	if d.Word != "RUN001" || d.Label != "Type RUN001 to delete:" || !strings.Contains(d.Note, "recycle bin") || !strings.Contains(d.Note, "No password") {
@@ -107,13 +108,46 @@ func TestDeleteDialogOfAnIncompleteSet(t *testing.T) {
 	}
 }
 
+// TestDeleteDialogOfOneFolder: with the folder filter on one folder, only
+// that folder's set of the run goes, a full backup with its differentials;
+// the window names the folder and says that the others stay (SF-86).
+func TestDeleteDialogOfOneFolder(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 9, 30, 9, 0, 0, 0, time.Local)
+	for _, tc := range []struct {
+		folder string
+		hidden int
+		list   []string
+		note   string
+	}{
+		{"Pics", 1, []string{"Pics_RUN001_2026-09-01_FULL"}, "The folder filter on Restore backup hides 1 other folder of this backup, which stays. Choose All folders to delete it too."},
+		{"Docs", 2, []string{"Docs_RUN001_2026-09-03_DIFF002", "Docs_RUN001_2026-09-02_DIFF001", "Docs_RUN001_2026-09-01_FULL"}, "The folder filter on Restore backup hides 2 other folders of this backup, which stay. Choose All folders to delete them too."},
+	} {
+		d, ok := DeleteDialogOf(deleteSnapshot(), ActionBar{DeleteRun: "RUN001", DeleteFolder: tc.folder, What: "1 Sep, 09:12", Hidden: tc.hidden}, now)
+		if !ok {
+			t.Fatalf("%s: expected a Delete window", tc.folder)
+		}
+		var got []string
+		for _, info := range d.List {
+			got = append(got, info.Entry.String())
+		}
+		if !slices.Equal(got, tc.list) || len(d.Sets) != 1 || len(d.Folders) != 1 {
+			t.Errorf("%s: list %v, sets %v, want %v", tc.folder, got, d.Sets, tc.list)
+		}
+		if d.What != tc.folder+" of 1 Sep, 09:12" || d.Heading != "Delete the backup of "+d.What+"?" || d.Hidden != tc.note {
+			t.Errorf("%s: what %q, heading %q, hidden %q", tc.folder, d.What, d.Heading, d.Hidden)
+		}
+		checkWriting(t, d)
+	}
+}
+
 // TestRestorePageOffersDelete: Delete… for a run and for an incomplete set,
-// not for a run without sets.
+// not without a selection.
 func TestRestorePageOffersDelete(t *testing.T) {
 	t.Parallel()
 	p, _, _ := restorePageOf(t, scenario.Protected)
 	g := p.Groups[0]
-	if bar := SelectionOf(p, g.RunID, ""); !bar.Delete.Enabled || bar.DeleteRun != g.RunID || bar.DeleteSet != "" {
+	if bar := SelectionOf(p, g.RunID, ""); !bar.Delete.Enabled || bar.DeleteRun != g.RunID || bar.DeleteSet != "" || bar.DeleteFolder != "" {
 		t.Fatalf("run selection %+v", bar)
 	}
 	if bar := SelectionOf(p, "", ""); bar.Delete.Enabled {
@@ -125,6 +159,9 @@ func TestRestorePageOffersDelete(t *testing.T) {
 			continue
 		}
 		set := gr.Rows[0].Set
+		if len(gr.Rows) != 1 || !strings.HasPrefix(gr.Header, "Unfinished backup of Docs from 20") {
+			t.Fatalf("an incomplete set is a group of its own: %+v", gr)
+		}
 		if bar := SelectionOf(inc, "", set); !bar.Delete.Enabled || bar.DeleteSet != set || bar.DeleteRun != "" || bar.Restore.Enabled {
 			t.Fatalf("incomplete set %+v", bar)
 		}
@@ -162,9 +199,14 @@ func TestRestorePageKeepsTheLogOfADeletedRun(t *testing.T) {
 		t.Fatalf("the deleted run with its log: %+v", g)
 	}
 	bar := SelectionOf(p, "DEL001", "")
-	if bar.Delete.Enabled || bar.Restore.Enabled || !strings.Contains(bar.Text, "its backups were deleted") {
+	if !bar.Delete.Enabled || bar.DeleteLog != "DEL001" || bar.DeleteRun != "" || bar.Restore.Enabled || !strings.Contains(bar.Text, "its backups were deleted") {
 		t.Fatalf("selection of a deleted run %+v", bar)
 	}
+	c := DeleteLogConfirm(bar)
+	if !strings.HasPrefix(c.Instruction, "Delete the log of the deleted backup of ") || !strings.Contains(c.Content, "which backups were deleted") {
+		t.Fatalf("deleting its log: %+v", c)
+	}
+	checkWriting(t, c)
 }
 
 // runningDeletion is a deletion of 4 sets, started.
@@ -223,6 +265,30 @@ func TestResultCardOfADeletion(t *testing.T) {
 
 	c = end(nil, context.Canceled, logging.RunFacts{Delete: &logging.Fact{Kind: logging.FactDelete, Result: logging.ResultCancelled, Removed: 1}})
 	if c.Tone != ToneNeutral || c.Title != "Deletion cancelled" || c.Lines[0] != "1 of 4 backups were deleted. Every differential that's left still has its full backup." {
+		t.Fatalf("cancelled: %+v", c)
+	}
+}
+
+// A deletion of a log alone counts no backups (BK-10, SF-101).
+func TestResultCardOfADeletedLog(t *testing.T) {
+	t.Parallel()
+	end := func(res *interact.Result, err error) *ResultCard {
+		m := runningDeletion()
+		r := m.Current()
+		r.What, r.Delete = "cancelled backup of 1 Sep, 09:12", &flow.DeletePlan{LogOnly: true}
+		m.Done(flow.End{Result: res, Err: err}, planNow.Add(time.Second))
+		return ResultCardOf(m.Current())
+	}
+	c := end(&interact.Result{}, nil)
+	if c.Tone != ToneSuccess || c.Title != "The cancelled backup of 1 Sep, 09:12 is deleted" || len(c.Lines) != 0 || c.Log != nil {
+		t.Fatalf("deleted: %+v", c)
+	}
+	checkWriting(t, c)
+	c = end(nil, errors.New("The log x.log can't be deleted: Windows denies access."))
+	if c.Tone != ToneError || c.Title != "Deletion failed" || len(c.Lines) != 1 {
+		t.Fatalf("failed: %+v", c)
+	}
+	if c = end(nil, context.Canceled); c.Title != "Deletion cancelled" || len(c.Lines) != 0 {
 		t.Fatalf("cancelled: %+v", c)
 	}
 }

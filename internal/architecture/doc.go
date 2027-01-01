@@ -5,11 +5,11 @@
 // every layer below it):
 //
 //	cmd             restoresafe
-//	gui             gui, gui/win32
+//	gui             gui, gui/flow, gui/view
 //	workflow        interact, plan, backup, restore, verify, deletion, health, unlock, restorepoint, job, keycheck
 //	format          archive, container, manifest, catalog, naming, setwriter
 //	config, logging config -> security/cryptox (Argon2 bounds); logging -> buildinfo, fsx
-//	security        cryptox, recovery, yubikey (recovery and yubikey -> cryptox)
+//	security        cryptox, password, recovery, yubikey (recovery and yubikey -> cryptox)
 //	fsx, buildinfo, problem  no imports from higher layers (fsx -> problem)
 //
 // format imports config (exclude patterns in archive and setwriter, the
@@ -24,16 +24,15 @@
 //     the contract does not depend on workflow code.
 //   - workflow/plan imports no other workflow package: backup and health
 //     act on its decisions, so it sits below them.
-//   - gui/win32 has no internal imports.
-//   - gui/view and gui/flow import neither gui/win32 nor gui/widget nor the
-//     Windows API directly: what decides what the user sees is plain Go.
+//   - Only gui itself imports the window toolkit (win32 and widget of
+//     github.com/phsc84/safekit).
+//   - gui/view and gui/flow import neither the toolkit nor the Windows API
+//     directly: what decides what the user sees is plain Go.
 //   - gui/flow does not import gui/view: view words the runs of flow.
-//   - gui/widget imports only gui/win32 from the module: widgets know nothing
-//     about backups.
 //   - testutil, e2e, and architecture are test support: exempt from the
 //     layers, never imported by production code.
-//   - tools holds development tools (the CI runner, locktest): outside the
-//     layers, separate from the program in both directions.
+//   - tools holds development tools (visual, locktest, kdfbench, licences):
+//     outside the layers, separate from the program in both directions.
 //
 // The test fails for a package that belongs to no layer.
 package architecture

@@ -37,6 +37,12 @@ func TestKindOfClassifiesByAttributesAndTag(t *testing.T) {
 		{"deduplicated file", reparse, 0x80000013, true, kindFile},
 		{"WOF-compressed file", reparse, 0x80000017, false, kindFile},
 		{"device or pipe", 0, 0, false, kindOther},
+		{"app alias", reparse, 0x8000001B, false, kindLink},
+		{"socket file", reparse, 0x80000023, false, kindOther},
+		{"pipe of WSL", reparse, 0x80000024, false, kindOther},
+		{"character device of WSL", reparse, 0x80000025, false, kindOther},
+		{"block device of WSL", reparse, 0x80000026, false, kindOther},
+		{"symbolic link of WSL", reparse, 0xA000001D, false, kindLink},
 	} {
 		if got := kindOf(tc.attrs, tc.tag, tc.regular); got != tc.want {
 			t.Errorf("%s: kind %d, want %d", tc.name, got, tc.want)
@@ -127,5 +133,49 @@ func TestBuildTarBacksUpAWOFCompressedFile(t *testing.T) {
 	}
 	if fi, err := os.Stat(path); err != nil || m.Entries[0].Size != fi.Size() {
 		t.Fatalf("size %d, file %v", m.Entries[0].Size, err)
+	}
+}
+
+// A folder that fs reports as irregular (here a junction in its place) is
+// classified once: were its tag readable for the record but not for the
+// walk, the folder would be backed up empty without a word (SF-41). Not
+// parallel: it replaces classifyFn.
+func TestIrregularFolderIsClassifiedOnce(t *testing.T) {
+	src, content := t.TempDir(), t.TempDir()
+	mustWrite(t, filepath.Join(content, "inside.txt"), []byte("mine"))
+	junction(t, filepath.Join(src, "cloud"), content)
+	t.Cleanup(func() { classifyFn = classify })
+
+	for _, tc := range []struct {
+		name    string
+		first   error // of reading the tag; later reads succeed
+		paths   string
+		skipped int
+	}{
+		{"readable", nil, "cloud d, cloud/inside.txt f", 0},
+		{"not readable at first", windows.ERROR_ACCESS_DENIED, "cloud s", 1},
+	} {
+		calls := 0
+		classifyFn = func(path string, info os.FileInfo) (entryKind, error) {
+			if filepath.Base(path) != "cloud" {
+				return classify(path, info)
+			}
+			if calls++; calls == 1 && tc.first != nil {
+				return kindOther, tc.first
+			}
+			return kindDir, nil
+		}
+		var stats BuildStats
+		m, _, err := buildWith(t, BuildOptions{SourceDir: src, SkipUnreadable: true, Stats: &stats})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range m.Entries {
+			got = append(got, e.Path+" "+e.Type)
+		}
+		if strings.Join(got, ", ") != tc.paths || stats.Skipped != tc.skipped {
+			t.Errorf("%s: %v, %+v", tc.name, got, stats)
+		}
 	}
 }

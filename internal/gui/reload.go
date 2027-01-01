@@ -6,7 +6,8 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/fsx"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // reloaded is the result of reading the configuration file again. updating
@@ -86,16 +87,10 @@ func (a *app) reloadDone() {
 		a.refreshShell()
 		return
 	}
-	a.useConfig(r.cfg)
 	if r.copyPath != "" {
-		a.inform(view.ConfigUpdated(a.opts.ConfigPath, r.copyPath), win32.TD_INFORMATION_ICON)
+		a.configCopy = r.copyPath
 	}
-}
-
-// configStat is the stamp of the configuration file and what waits for it.
-type configStat struct {
-	stamp config.Stamp
-	then  func(changed bool)
+	a.useConfig(r.cfg)
 }
 
 // statConfig calls then with whether the configuration file has changed
@@ -103,24 +98,10 @@ type configStat struct {
 // on an unreachable network drive.
 func (a *app) statConfig(then func(changed bool)) {
 	path := a.opts.ConfigPath
-	go func() {
-		s := configStat{stamp: config.StampOf(path), then: then}
-		a.mu.Lock()
-		a.pendingStats = append(a.pendingStats, s)
-		a.mu.Unlock()
-		win32.PostMessage(a.hwnd, msgConfigStat, 0, 0) //nolint:errcheck
-	}()
-}
-
-// configStatDone continues statConfig with the stamp of the file.
-func (a *app) configStatDone() {
-	a.mu.Lock()
-	stats := a.pendingStats
-	a.pendingStats = nil
-	a.mu.Unlock()
-	for _, s := range stats {
-		s.then(s.stamp != a.configStamp)
-	}
+	a.work(func() func() {
+		stamp := config.StampOf(path)
+		return func() { then(stamp != a.configStamp) }
+	})
 }
 
 // withCurrentConfig calls then once the configuration in use is the one in
@@ -178,6 +159,9 @@ func (a *app) useConfig(cfg *config.Config) {
 		a.diagnoseYubiKey()
 	}
 	a.refreshShell()
+	if a.editor != nil {
+		a.editor.showHints()
+	}
 	a.offerConfigUpdate()
 }
 
@@ -201,28 +185,25 @@ func (a *app) offerPostponedUpdate() {
 }
 
 // askConfigUpdate shows the dialog of offerConfigUpdate and updates the
-// file when the user chooses to. It never covers an open plan: an operation
-// that is being started comes first.
+// file, or opens it in the editor, when the user chooses to. It never covers
+// an open plan: an operation that is being started comes first.
 func (a *app) askConfigUpdate() {
 	n := view.ConfigNoticeOf(a.opts.Config, a.opts.ConfigPath)
 	if n == nil || a.askingUpdate {
 		return
 	}
-	if a.starting || a.machine.Busy() || a.restore != nil {
+	if a.starting || a.machine.Busy() || a.restore != nil || a.editor != nil {
 		a.askLater = true
 		return
 	}
 	a.askingUpdate = true
-	button, _ := a.taskDialog(a.dialogOwner(), win32.TaskDialog{
-		Instruction: n.Instruction,
-		Content:     n.Content,
-		Icon:        win32.TD_INFORMATION_ICON,
-		Buttons:     []win32.TaskButton{{ID: win32.IDOK, Text: n.Update}, {ID: win32.IDCANCEL, Text: n.Later}},
-		Default:     win32.IDOK,
-	})
+	choice := a.askConfigNotice(n)
 	a.askingUpdate = false
-	if button == win32.IDOK {
+	switch choice {
+	case idNoticeUpdate:
 		a.updateConfig()
+	case idNoticeEdit:
+		a.editConfig()
 	}
 }
 

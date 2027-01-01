@@ -7,8 +7,9 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // Control IDs of the Restore backup page.
@@ -58,6 +59,8 @@ type restorePage struct {
 	view  view.RestorePage
 
 	title, filter win32.HWND
+	// filterAt is where layout placed filter.
+	filterAt win32.Rect
 	// run is the restore or verification at the top of the page: its
 	// progress, then its result.
 	run *runCard
@@ -102,13 +105,14 @@ func newRestorePage(a *app) (*restorePage, error) {
 	b.run.decorate = func(c *view.ResultCard) {
 		view.AddProblemHint(c, a.snapshot, a.opts.Config, time.Now(), true)
 	}
-	if b.lines, err = newCard(t, panel.HWND(), 0, b.acts); err != nil {
+	if b.lines, err = newCard(t, panel.HWND(), b.acts); err != nil {
 		return nil, err
 	}
 	b.lines.panel.OnCommand = b.command
 	b.list = b.child(win32.WC_LISTVIEW, win32.WS_TABSTOP|win32.WS_BORDER|win32.LVS_REPORT|win32.LVS_SINGLESEL|win32.LVS_SHOWSELALWAYS|win32.LVS_NOSORTHEADER, idBackupsList)
 	win32.ListSetup(b.list)
-	widget.StyleListHeader(t, b.list)
+	widget.StyleListHeader(t, b.list, nil)
+	win32.Subclass(b.list, b.listMessage)
 	win32.ListEnableInfoTips(b.list)
 	for i, c := range view.RestorePageOf(nil, nil, nil, "", time.Now()).Columns {
 		win32.ListInsertColumn(b.list, i, c, t.Scale.Px(150), i == 3)

@@ -12,6 +12,8 @@ import (
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/testutil"
+	"github.com/phsc84/restoresafe/internal/workflow/interact"
+	"github.com/phsc84/restoresafe/internal/workflow/unlock"
 )
 
 // keyProofEnv is a backup directory with one full backup whose keys have a
@@ -133,5 +135,43 @@ func TestBackupFactsCarryTheSetNonce(t *testing.T) {
 	name, nonce := infos[0].Entry.String(), infos[0].Header.FactNonce()
 	if facts.Sets[name].Nonce != nonce || facts.Verify[name].Nonce != nonce || len(nonce) != 16 {
 		t.Fatalf("facts %+v / %+v, want nonce %s", facts.Sets[name], facts.Verify[name], nonce)
+	}
+}
+
+// Core spec 6.3: what is proven must be what is reused. The backup directory
+// is read once for the plan and again for the proof, with the user's
+// password entry in between; whoever controls it (a NAS, another PC) can
+// show a changed header first and the real one for the proof.
+func TestBackupStopsWhenTheKeysChangeBetweenPlanAndProof(t *testing.T) {
+	env := keyProofEnv(t)
+	part := encFiles(t, env.dir)[0]
+	genuine, err := os.ReadFile(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changeRecoverySlot(t, env.dir)
+
+	prev := unlockKeySetFn
+	t.Cleanup(func() { unlockKeySetFn = prev })
+	unlockKeySetFn = func(interact.UI, *container.KeySet, unlock.Options, *logging.Logger) ([]byte, error) {
+		if err := os.WriteFile(part, genuine, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return append([]byte(nil), env.master...), nil
+	}
+
+	_, err = runWithAnswers(t, env, startAnswers("y"))
+	infos, _ := catalog.Inventory(env.dir)
+	if err == nil {
+		want := env.ks.Slots[env.ks.SlotIndexes(container.SlotRecovery)[0]].Check
+		for _, info := range infos {
+			slot := info.Header.KeySet.Slots[info.Header.KeySet.SlotIndexes(container.SlotRecovery)[0]]
+			t.Logf("%s: recovery check %s, genuine %s", info.Entry, slot.Check, want)
+		}
+		t.Fatal("the backup copied a key set that was never proven")
+	}
+	testutil.CheckMessage(t, err)
+	if len(infos) != 1 {
+		t.Fatalf("nothing may be written, got %d sets", len(infos))
 	}
 }

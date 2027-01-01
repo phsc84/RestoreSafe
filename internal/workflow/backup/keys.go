@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"reflect"
 	"unicode/utf8"
 
 	"github.com/phsc84/restoresafe/internal/config"
@@ -13,6 +15,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/problem"
 	"github.com/phsc84/restoresafe/internal/security/cryptox"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/security/recovery"
 	"github.com/phsc84/restoresafe/internal/security/yubikey"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
@@ -30,19 +33,15 @@ var (
 	unlockKeySetFn          = unlock.KeySet
 )
 
-// maxEnrollAttempts bounds retries of each enrollment step (password entry,
-// recovery code confirmation).
-const maxEnrollAttempts = 3
-
 // obtainKeys unlocks the planned key set or runs enrollment. The caller must
 // zero the returned master key.
 func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.Keys, log *logging.Logger) (*container.KeySet, []byte, error) {
 	if keys.Existing != nil {
-		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{Action: "backup"}, log)
+		master, err := unlockKeySetFn(u, keys.Existing, unlock.Options{}, log)
 		if err != nil {
 			return nil, nil, err
 		}
-		if err := proveKeySet(backupDir, keys.Source, master); err != nil {
+		if err := proveKeySet(backupDir, keys.Source, keys.Existing, master); err != nil {
 			cryptox.ZeroBytes(master)
 			return nil, nil, err
 		}
@@ -56,13 +55,18 @@ func obtainKeys(u interact.UI, cfg *config.Config, backupDir string, keys plan.K
 // unlocked master key, before the key set is copied into a new set (core spec
 // 4.4.1, 6.3). The header is plaintext: someone who can write to the backup
 // directory could change a slot that the unlocked one doesn't prove, such as
-// the recovery slot, and every later backup would copy it.
-func proveKeySet(backupDir string, source naming.BackupEntry, master []byte) error {
+// the recovery slot, and every later backup would copy it. The set is read
+// again for this, so existing, the key set the plan read before the user
+// unlocked it, must be the one that is proven.
+func proveKeySet(backupDir string, source naming.BackupEntry, existing *container.KeySet, master []byte) error {
 	set, err := catalog.OpenSet(backupDir, source)
 	if err != nil {
 		return problem.Errorf("The keys of the backup %s can't be checked: %w.", source, err).WithRemedy(keySetRemedy)
 	}
 	defer set.Close()
+	if !reflect.DeepEqual(set.Header.KeySet, *existing) {
+		return problem.Errorf("The keys of the backup %s changed while the backup was being prepared. No backup was written.", source).WithRemedy("Start the backup again. If this happens again, check who else can write to the backup directory.")
+	}
 	keys, err := set.SectionKeys(master)
 	if err != nil {
 		return err
@@ -120,11 +124,9 @@ type newSlot struct {
 	shown []byte
 }
 
-// enrollKeySet creates a new key set: a new password (unless YubiKey-only),
-// YubiKey registration, and a recovery code (if configured, and always with a
-// YubiKey). Every slot is checked to unlock before anything is written.
+// enrollKeySet creates a new key set with the slots of newSlots. Every slot
+// is checked to unlock before anything is written.
 func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*container.KeySet, []byte, error) {
-	mode := cfg.AuthenticationMode
 	// The plan blocked this already; a value outside the limits must never be
 	// cut to the size of a parameter below.
 	if _, err := newKeyIssues(cfg); err != nil {
@@ -137,30 +139,75 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 		Threads:  uint8(cfg.Argon2.Threads),
 	}
 
-	var slots []newSlot
+	slots, err := newSlots(u, cfg)
 	defer func() {
 		for _, s := range slots {
 			cryptox.ZeroBytes(s.secret)
 			cryptox.ZeroBytes(s.shown)
 		}
 	}()
+	if err != nil {
+		return nil, nil, err
+	}
 
+	ks, master, err := container.NewKeySet(cfg.AuthenticationMode)
+	if err != nil {
+		return nil, nil, err
+	}
+	proven := false
+	defer func() {
+		if !proven {
+			cryptox.ZeroBytes(master)
+		}
+	}()
+	for _, s := range slots {
+		if err := memory.Ensure(params.MemoryKB); err != nil {
+			return nil, nil, err
+		}
+		if err := ks.AddSlot(master, s.slotType, s.label, s.secret, params, s.challenge, s.check); err != nil {
+			return nil, nil, err
+		}
+	}
+	for i, s := range slots {
+		if err := memory.Ensure(params.MemoryKB); err != nil {
+			return nil, nil, err
+		}
+		if err := proveSlot(ks, master, i, s); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err := ks.Validate(); err != nil {
+		return nil, nil, problem.Errorf("Internal error: the new keys are invalid: %w.", err)
+	}
+
+	log.Info("New keys created (%s).", ks.Summary())
+	proven = true
+	return ks, master, nil
+}
+
+// newSlots asks for what the new keys need: a new password (unless
+// YubiKey-only), the YubiKey's registration, and a recovery code (if
+// configured, and always with a YubiKey). The caller zeroes the slots it
+// returns, also those that come with an error.
+func newSlots(u interact.UI, cfg *config.Config) ([]newSlot, error) {
+	mode := cfg.AuthenticationMode
 	var password []byte
 	if mode != config.AuthModeYubiKey {
 		pw, err := readNewPassword(u, cfg.PasswordMinLength)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		password = pw
 		defer cryptox.ZeroBytes(password)
 	}
 
+	var slots []newSlot
 	if mode == config.AuthModePassword {
 		slots = append(slots, newSlot{slotType: container.SlotPassword, label: "Password", secret: append([]byte(nil), password...)})
 	} else {
-		slot, err := registerYubiKey(u, password, mode)
+		slot, err := registerYubiKey(password, mode)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		slots = append(slots, slot)
 	}
@@ -168,106 +215,78 @@ func enrollKeySet(u interact.UI, cfg *config.Config, log *logging.Logger) (*cont
 	if cfg.CreatesRecoveryCode() {
 		code, shown, err := createRecoveryCode(u)
 		if err != nil {
-			return nil, nil, err
+			return slots, err
 		}
 		slots = append(slots, newSlot{slotType: container.SlotRecovery, label: "Recovery code", secret: code.Secret(), check: code.Check(), shown: shown})
 		code.Zero()
 	}
+	return slots, nil
+}
 
-	ks, master, err := container.NewKeySet(mode)
+// proveSlot checks that slot i of ks, made from s, unlocks master, before any
+// backup is written with these keys.
+func proveSlot(ks *container.KeySet, master []byte, i int, s newSlot) error {
+	secret, err := secretToProve(s)
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	for _, s := range slots {
-		if err := memory.Ensure(params.MemoryKB); err != nil {
-			cryptox.ZeroBytes(master)
-			return nil, nil, err
+	check, err := ks.Unlock(i, secret)
+	cryptox.ZeroBytes(secret)
+	defer cryptox.ZeroBytes(check)
+	if err != nil || !bytes.Equal(check, master) {
+		if s.shown != nil {
+			return errShownCodeDoesntUnlock
 		}
-		if err := ks.AddSlot(master, s.slotType, s.label, s.secret, params, s.challenge, s.check); err != nil {
-			cryptox.ZeroBytes(master)
-			return nil, nil, err
-		}
+		return fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
 	}
-
-	// Prove every slot opens before any backup is written with these keys.
-	for i, s := range slots {
-		if err := memory.Ensure(params.MemoryKB); err != nil {
-			cryptox.ZeroBytes(master)
-			return nil, nil, err
-		}
-		secret, err := secretToProve(s)
-		if err != nil {
-			cryptox.ZeroBytes(master)
-			return nil, nil, err
-		}
-		check, err := ks.Unlock(i, secret)
-		cryptox.ZeroBytes(secret)
-		if err != nil || !bytes.Equal(check, master) {
-			cryptox.ZeroBytes(master)
-			if s.shown != nil {
-				return nil, nil, errShownCodeDoesntUnlock
-			}
-			return nil, nil, fmt.Errorf("Internal error: the new key slot %d doesn't unlock. No backup was written.", i)
-		}
-		cryptox.ZeroBytes(check)
-	}
-	if err := ks.Validate(); err != nil {
-		cryptox.ZeroBytes(master)
-		return nil, nil, problem.Errorf("Internal error: the new keys are invalid: %w.", err)
-	}
-
-	log.Info("New keys created (%s).", ks.Summary())
-	return ks, master, nil
+	return nil
 }
 
-// enrollAttempt describes try n of a question while keys are created,
-// after failure.
-func enrollAttempt(n int, failure error) interact.Attempt {
-	return interact.Attempt{N: n, Left: maxEnrollAttempts - n + 1, Failure: failure}
-}
-
-// readNewPassword asks for a new password (entered twice) of at least
-// minLength characters, allowing corrections.
+// readNewPassword asks for a new password (entered twice) that has at least
+// minLength characters and isn't easy to guess (SPEC-password). It asks until
+// it gets one or the user cancels: nobody is guessing here. Why a password
+// was refused is shown, but never logged.
 func readNewPassword(u interact.UI, minLength int) ([]byte, error) {
 	if minLength < config.PasswordMinLengthFloor {
 		minLength = config.DefaultPasswordMinLength
 	}
+	personal := []string{os.Getenv("USERNAME"), os.Getenv("COMPUTERNAME")}
 	var failure error
-	for attempt := 1; attempt <= maxEnrollAttempts; attempt++ {
-		pw, err := u.NewPassword(interact.NewPasswordQuestion{MinLength: minLength, Attempt: enrollAttempt(attempt, failure)})
-		if err != nil {
-			if errors.Is(err, interact.ErrPasswordMismatch) || errors.Is(err, interact.ErrPasswordEmpty) {
-				failure = err
-				continue
-			}
-			return nil, err
-		}
-		if n := utf8.RuneCount(pw); n < minLength {
-			cryptox.ZeroBytes(pw)
-			failure = fmt.Errorf("The password has %d characters; at least %d are required.", n, minLength)
+	for attempt := 1; ; attempt++ {
+		pw, err := u.NewPassword(interact.NewPasswordQuestion{MinLength: minLength, Attempt: interact.Attempt{N: attempt, Failure: failure}})
+		if errors.Is(err, interact.ErrPasswordMismatch) || errors.Is(err, interact.ErrPasswordEmpty) {
+			failure = err
 			continue
 		}
-		return pw, nil
+		if err != nil {
+			return nil, err
+		}
+		failure = password.Check(pw, minLength, personal)
+		if failure == nil {
+			return pw, nil
+		}
+		if errors.Is(failure, password.ErrTooShort) {
+			failure = fmt.Errorf("The password has %d characters; at least %d are required.", utf8.RuneCount(pw), minLength)
+		}
+		cryptox.ZeroBytes(pw)
 	}
-	return nil, problem.New("No valid new password was entered. No backup was written.")
 }
 
 // registerYubiKey registers the connected YubiKey: Windows asks for its PIN
 // twice, to register the credential and to derive the secret.
-func registerYubiKey(u interact.UI, password []byte, mode config.AuthMode) (newSlot, error) {
+func registerYubiKey(password []byte, mode config.AuthMode) (newSlot, error) {
 	if err := checkYubiKeyConnectedFn(); err != nil {
 		return newSlot{}, yubikey.ErrRequired
 	}
-	combined, challengeJSON, err := combineWithPasswordFn(password, mode == config.AuthModeYubiKey)
+	combined, challenge, err := combineWithPasswordFn(password, mode == config.AuthModeYubiKey)
 	if err != nil {
 		return newSlot{}, err
 	}
-	cd, err := yubikey.ParseChallengeJSON(challengeJSON)
-	if err != nil {
+	if err := challenge.Validate(); err != nil {
 		cryptox.ZeroBytes(combined)
 		return newSlot{}, problem.Errorf("The YubiKey can't be registered: %w.", err)
 	}
-	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &cd}, nil
+	return newSlot{slotType: container.RegularSlotType(mode), label: "YubiKey", secret: combined, challenge: &challenge}, nil
 }
 
 // errShownCodeDoesntUnlock stops an enrollment whose recovery code, read as

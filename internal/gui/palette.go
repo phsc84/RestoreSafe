@@ -2,8 +2,9 @@ package gui
 
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // The colors and glyphs of the widgets for the tones, badges, segments and
@@ -47,12 +48,16 @@ func badgeColors(p widget.Palette, k view.BadgeKind) (fore, back widget.Color) {
 	return p.Full, p.FullBack
 }
 
-// segmentColor is the color of a segment of the storage bar.
+// segmentColor is the color of a segment of the storage bar and of its square
+// in the legend.
 func segmentColor(p widget.Palette, k view.SegmentKind) widget.Color {
-	if k == view.SegmentBackups {
+	switch k {
+	case view.SegmentBackups:
 		return p.BarBackups
+	case view.SegmentOther:
+		return p.BarOther
 	}
-	return p.BarOther
+	return p.SurfaceAlt
 }
 
 // glyphOf is the widget glyph of a view glyph.
@@ -72,6 +77,8 @@ func glyphOf(g view.Glyph) widget.Glyph {
 		return widget.GlyphDrive
 	case view.GlyphKey:
 		return widget.GlyphKey
+	case view.GlyphUp:
+		return glyphUp
 	}
 	return widget.GlyphShield
 }

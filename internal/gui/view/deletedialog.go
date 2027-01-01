@@ -2,7 +2,6 @@ package view
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -37,8 +36,10 @@ type DeleteDialog struct {
 	Why     string
 	Folders []DeleteFolder
 	Total   string
-	Hidden  string
-	Note    string
+	// Hidden says that the folder filter left folders of the backup out,
+	// which stay; "" when it didn't.
+	Hidden string
+	Note   string
 	// Label asks for Word, the chain ID of the first row.
 	Label, Word string
 
@@ -59,16 +60,14 @@ func DeleteDialogOf(s *health.Snapshot, bar ActionBar, now time.Time) (d DeleteD
 	if s == nil {
 		return d, false
 	}
+	d.Sets = setsToDelete(s, bar)
 	switch {
 	case bar.DeleteRun != "":
-		for _, info := range s.Sets {
-			if info.Complete() && naming.BackupID(info.Header.RunID) == bar.DeleteRun {
-				d.Sets = append(d.Sets, info.Entry)
-			}
-		}
-		slices.SortFunc(d.Sets, func(a, b naming.BackupEntry) int { return strings.Compare(a.DirectoryName, b.DirectoryName) })
 		d.What = bar.What
-		d.Heading = fmt.Sprintf(deleteHeading, bar.What)
+		if bar.DeleteFolder != "" {
+			d.What = fmt.Sprintf(deleteFolderOf, bar.DeleteFolder, bar.What)
+		}
+		d.Heading = fmt.Sprintf(deleteHeading, d.What)
 		switch {
 		case bar.Hidden == 1:
 			d.Hidden = deleteHiddenOne
@@ -76,11 +75,6 @@ func DeleteDialogOf(s *health.Snapshot, bar ActionBar, now time.Time) (d DeleteD
 			d.Hidden = fmt.Sprintf(deleteHidden, bar.Hidden)
 		}
 	case bar.DeleteSet != "":
-		for _, info := range s.Sets {
-			if info.Entry.String() == bar.DeleteSet {
-				d.Sets = []naming.BackupEntry{info.Entry}
-			}
-		}
 		d.What, d.Alone = bar.DeleteSet, true
 		d.Heading = fmt.Sprintf(deleteHeadingAlone, bar.DeleteSet)
 	}
@@ -126,6 +120,36 @@ func DeleteDialogOf(s *health.Snapshot, bar ActionBar, now time.Time) (d DeleteD
 	d.Word = string(list[0].Entry.ChainID)
 	d.Label = fmt.Sprintf(deleteLabel, d.Word)
 	return d, true
+}
+
+// DeleteLogConfirm asks before the log of a run without sets is deleted. No
+// backup is lost, so nothing has to be typed (BK-10, SF-101).
+func DeleteLogConfirm(bar ActionBar) Confirm {
+	c := Confirm{Instruction: fmt.Sprintf(deleteLogHeading, bar.What), Content: deleteLogContent, Yes: ButtonDeleteConfirm, No: ButtonDeleteCancel}
+	if bar.LogDeleted {
+		c.Content = deleteLogOfDeleted
+	}
+	return c
+}
+
+// setsToDelete returns the sets bar selects: those of a run, by folder, or
+// of its folder bar.DeleteFolder alone, or one incomplete set.
+func setsToDelete(s *health.Snapshot, bar ActionBar) []naming.BackupEntry {
+	var sets []naming.BackupEntry
+	if bar.DeleteRun != "" {
+		for _, info := range runSets(s, bar.DeleteRun) {
+			if bar.DeleteFolder == "" || info.Entry.DirectoryName == bar.DeleteFolder {
+				sets = append(sets, info.Entry)
+			}
+		}
+		return sets
+	}
+	for _, info := range s.Sets {
+		if bar.DeleteSet != "" && info.Entry.String() == bar.DeleteSet {
+			sets = append(sets, info.Entry)
+		}
+	}
+	return sets
 }
 
 // Matches reports whether typed is the word the window asks for: any case,

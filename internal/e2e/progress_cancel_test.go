@@ -39,12 +39,12 @@ func (o *observedUI) Progress(p interact.Progress) {
 	}
 }
 
-// last returns the last report of step for item.
-func (o *observedUI) last(step, item string) (interact.Progress, bool) {
+// last returns the last report of phase for item.
+func (o *observedUI) last(phase interact.Phase, item string) (interact.Progress, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for i := len(o.reports) - 1; i >= 0; i-- {
-		if p := o.reports[i]; p.Step == step && p.Item == item {
+		if p := o.reports[i]; p.Phase == phase && p.Item == item {
 			return p, true
 		}
 	}
@@ -78,7 +78,7 @@ func TestProgressIsReportedForBackupAndRestore(t *testing.T) {
 		t.Fatalf("backup: %v", err)
 	}
 	s.done()
-	p, ok := o.last("Backing up", "Docs")
+	p, ok := o.last(interact.PhaseBackingUp, "Docs")
 	if !ok || p.Total != 2*1024*1024+5 || p.Done != p.Total {
 		t.Fatalf("backup progress must end at the source size, got %+v (found %v)", p, ok)
 	}
@@ -86,7 +86,7 @@ func TestProgressIsReportedForBackupAndRestore(t *testing.T) {
 	if len(infos) != 1 || p.Written <= 0 || p.Written != runLog(t, cfg.BackupDirectory, infos[0]).Sets[infos[0].Entry.String()].Bytes {
 		t.Fatalf("the last backup report must carry the size of the set written, got %d", p.Written)
 	}
-	if p, ok := o.last("Verifying", "Docs"); !ok || p.Done <= 0 || p.Done > p.Total {
+	if p, ok := o.last(interact.PhaseVerifying, "Docs"); !ok || p.Done <= 0 || p.Done > p.Total {
 		t.Fatalf("unexpected post-backup verification progress %+v (found %v)", p, ok)
 	}
 
@@ -98,7 +98,7 @@ func TestProgressIsReportedForBackupAndRestore(t *testing.T) {
 	}
 	s.done()
 	// Done counts decrypted bytes, Total the encrypted section.
-	if p, ok := o.last("Restoring", "Docs"); !ok || p.Done < 2*1024*1024 || p.Done > p.Total {
+	if p, ok := o.last(interact.PhaseRestoring, "Docs"); !ok || p.Done < 2*1024*1024 || p.Done > p.Total {
 		t.Fatalf("unexpected restore progress %+v (found %v)", p, ok)
 	}
 	assertTreesEqual(t, docs, filepath.Join(dest, "Docs"))

@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"bytes"
 	"fmt"
@@ -533,31 +532,29 @@ func TestRunKeepsACompleteRestoreThatCantBeRenamed(t *testing.T) {
 	}
 }
 
-// renameWhenFree tries again while a file in the folder is held open, as a
-// virus scanner does, and gives up after renameTimeout. Not parallel: it
-// shortens the timing.
-func TestRenameWhenFreeWaitsForAHeldFile(t *testing.T) {
-	wait, timeout := renameWait, renameTimeout
-	renameWait, renameTimeout = 10*time.Millisecond, 300*time.Millisecond
-	t.Cleanup(func() { renameWait, renameTimeout = wait, timeout })
-
-	dir := t.TempDir()
-	from, to := filepath.Join(dir, "Docs (incomplete)"), filepath.Join(dir, "Docs")
-	if err := os.MkdirAll(from, 0o750); err != nil {
+// Damage that a restore finds counts like that of a verification, so the
+// next backup isn't based on it (SF-107).
+func TestRestoreRecordsTheDamageItFinds(t *testing.T) {
+	t.Parallel()
+	fx := testutil.NewRestoreFixture(t, []byte("pw"))
+	if err := os.WriteFile(filepath.Join(fx.SrcDir, "nested", "small.txt"), []byte("edited"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	held := filepath.Join(from, "scanned.txt")
-	if err := os.WriteFile(held, []byte("x"), 0o600); err != nil {
+	diff := testutil.WriteDiffSet(t, fx.SrcDir, fx.BackupDir, fx.Entry, 1, "2026-03-20", fx.KeySet, fx.Master)
+	infos := inventory.Read(t, fx.BackupDir)
+	selected, err := job.SelectSets(infos, []naming.BackupEntry{diff})
+	if err != nil {
 		t.Fatal(err)
 	}
-	release := filelock.Hold(t, held)
-	start := time.Now()
-	if err := renameWhenFree(from, to); err == nil || time.Since(start) < renameTimeout {
-		t.Fatalf("expected the rename to fail after %v, got %v after %v", renameTimeout, err, time.Since(start))
+	inventory.DamageData(t, fx.BackupDir, fx.Entry)
+	log, out := testutil.NewLog(t, "info")
+	op := &operation{selected: selected, inventory: infos, backupDir: fx.BackupDir, restorePath: fx.RestoreRoot, masters: masterKeys(fx.BackupFixture), log: log}
+	if err := op.run(context.Background(), &interacttest.Script{}, 0); err == nil {
+		t.Fatal("the restore must fail")
 	}
-	go func() { time.Sleep(50 * time.Millisecond); release() }()
-	renameTimeout = 5 * time.Second
-	if err := renameWhenFree(from, to); err != nil {
-		t.Fatalf("the rename must succeed once the file is free, got %v", err)
+	for _, set := range []naming.BackupEntry{fx.Entry, diff} {
+		if !strings.Contains(out(), `"kind":"verify","result":"failed","set":"`+set.String()+`"`) {
+			t.Errorf("no failed result for %s:\n%s", set, out())
+		}
 	}
 }

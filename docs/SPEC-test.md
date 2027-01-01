@@ -4,7 +4,7 @@
 |---|---|
 | Status | Living. Section 9 is planned, not built |
 | Covers | What RestoreSafe's tests must catch, which kinds there are, when each runs, and the rules for writing them |
-| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-gui-test.md](GUIDE-gui-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 11 |
+| How to | Run and fix a CI job: [GUIDE-ci.md](GUIDE-ci.md). Test the window by hand: [GUIDE-test.md](GUIDE-test.md). Drive the window by script: [scripts/gui-test](../scripts/gui-test/README.md). Measure throughput: [GUIDE-development.md](GUIDE-development.md) section 4 |
 
 ## 1. What the tests are for
 
@@ -28,16 +28,16 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 | View tests | `internal/gui/view`, `internal/gui/flow` | What each page and dialog shows, without a window |
 | Rule tests | `internal/architecture` and others | Broken layers, messages against the writing rules, unsafe pointers |
 | GUI scripts | `scripts/gui-test` | The real window: backup, restore, verify, the hero of each condition |
-| Comparison of two builds | `tools/ci visual` (section 6) | Every visible change, wanted or not |
+| Comparison of two builds | `tools/visual` (section 6) | Every visible change, wanted or not |
 | Throughput | opt-in benchmarks | A backup or restore that became slower |
-| Manual tests | GUIDE-gui-test | What only a person or real hardware can judge |
+| Manual tests | GUIDE-test | What only a person or real hardware can judge |
 
 ## 3. What runs when
 
 | When | What |
 |---|---|
 | While working | The tests of the changed package |
-| Every push | `go run ./tools/ci fast` (static analysis, tests, coverage floors), by the pre-push hook; then all five CI jobs on GitHub: also race, fuzzing and the GUI scripts at 100 % |
+| Every push | all five CI jobs on GitHub: static analysis, tests with coverage floors, race, fuzzing and the GUI scripts at 100 % |
 | A change of the window | The GUI scripts, the comparison with the last commit, the rows of the checklist it touches |
 | A release | The release gate (section 8) |
 | A refactoring round | The baseline of [SPEC-refactoring.md](SPEC-refactoring.md) section 4, with throughput against the last release |
@@ -68,11 +68,11 @@ RestoreSafe is worth nothing when a backup can't be restored. The tests focus on
 
 ## 6. Comparing two builds
 
-`go run ./tools/ci visual` builds **A** (`-base`, default the newest release) and **B** (`-head`, default the working tree), takes the same screenshots of both in one run on the same machine, and reports what differs. A release without visible changes so needs no visual review. Comparing with the previous build instead of stored images avoids false alarms from a Windows update, fonts or another machine, which affect A and B alike.
+`go run ./tools/visual` builds **A** (`-base`, default the newest release) and **B** (`-head`, default the working tree), takes the same screenshots of both in one run on the same machine, and reports what differs. A release without visible changes so needs no visual review. Comparing with the previous build instead of stored images avoids false alarms from a Windows update, fonts or another machine, which affect A and B alike.
 
 It takes over mouse and keyboard for about 4 minutes and isn't part of `ci.yml`. It reports FAIL whenever something visible changed; a person decides from `<out>/visual/report/report.html`, which shows A, B and the difference.
 
-**Screenshots.** A shot has a stable name with its scaling, e.g. `shots/plan-1@144`, so a step inserted later doesn't rename the others. It is a PNG in physical pixels, cropped to the visible frame. An unchanged build has to give identical pixels: `Save-StableShot` parks the mouse, draws the title bar inactive, hides focus outlines and access-key underlines, and repeats until two shots in a row are equal. Both builds run in the same directory, since its path shows in the windows.
+**Screenshots.** A shot has a stable name with its scaling, e.g. `shots/plan-1@144`, so a step inserted later doesn't rename the others. It is a PNG in physical pixels, cropped to the visible frame. An unchanged build has to give identical pixels: `Save-StableShot -ParkMouse` parks the mouse, draws the title bar inactive, hides focus outlines and access-key underlines, and repeats until two shots in a row are equal. Both builds run in the same directory, since its path shows in the windows.
 
 **Comparison** (`tools/visualdiff`):
 
@@ -89,7 +89,7 @@ It takes over mouse and keyboard for about 4 minutes and isn't part of `ci.yml`.
 
 ## 7. Manual tests
 
-[GUIDE-gui-test.md](GUIDE-gui-test.md) holds what automation can't judge: real YubiKeys and Windows Security prompts, Narrator, high contrast, changing the scaling, pulling a drive or network cable, logging off during a backup, and the usability session. It is a guide of what to test, not a record of results. A row that a script could cover gets a script.
+[GUIDE-test.md](GUIDE-test.md) holds what automation can't judge: real YubiKeys and Windows Security prompts, Narrator, high contrast, changing the scaling, pulling a drive or network cable, logging off during a backup, and the usability session. It is a guide of what to test, not a record of results. A row that a script could cover gets a script.
 
 A check that needs a person or hardware for one item of a plan names who does it and before which release, in the item itself.
 
@@ -99,9 +99,9 @@ A release ships only when all five CI jobs are green and every dependency and to
 
 - the GUI scripts pass at 100 % and 150 %;
 - the rows of the checklist that the changes touch are tested by hand (all rows for a major release or a redesign of the window), or accepted with a reason;
-- the usability session, when one is due (GUIDE-gui-test section 10), found no task that failed.
+- the usability session, when one is due (GUIDE-test section 10), found no task that failed.
 
-After the build, the ZIP is downloaded from the draft release and tested before it is published ([GUIDE-development.md](GUIDE-development.md) section 13).
+After the build, the ZIP is downloaded from the draft release and tested before it is published ([CONTRIBUTING.md](CONTRIBUTING.md) section 7).
 
 ## 9. Planned
 
@@ -117,7 +117,7 @@ A test-only program that opens every page and dialog directly from view models, 
 | VC-4 | A test compares the catalog with the view constructors of `gui/view` and fails on a screen without a shot. |
 | VC-5 | With the tag, `win32.DpiForWindow` returns the scaling the gallery sets: 96, 120, 144, 168, 192 and 240 dpi, default and minimum window size, and dialogs on a work area of 1366 × 768. |
 
-Limits: check boxes, scroll bars, the title bar and task dialogs follow the real scaling, and high contrast is a setting of the system, so a gallery can only give RestoreSafe's own drawing those colors. Changing the scaling by hand with the main window and a dialog open (GUIDE-gui-test section 8) stays; it takes the same path as moving to another monitor. Virtual monitors, a VM or scripted scaling changes aren't worth their cost: scaling defects are cosmetic and can't affect a backup.
+Limits: check boxes, scroll bars, the title bar and task dialogs follow the real scaling, and high contrast is a setting of the system, so a gallery can only give RestoreSafe's own drawing those colors. Changing the scaling by hand with the main window and a dialog open (GUIDE-test section 8) stays; it takes the same path as moving to another monitor. Virtual monitors, a VM or scripted scaling changes aren't worth their cost: scaling defects are cosmetic and can't affect a backup.
 
 ### 9.2 Structure snapshots
 

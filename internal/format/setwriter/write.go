@@ -72,7 +72,6 @@ type Result struct {
 	Parts []string
 	// Header is the header of the new set.
 	Header   *container.Header
-	Write    *container.WriteResult
 	Manifest manifest.Footer
 	Stats    archive.BuildStats
 }
@@ -87,41 +86,14 @@ var errWriteStopped = errors.New("the backup can't be written any more")
 // never looks like a complete set. On error, all parts written so far are
 // removed; a cancelled ctx is such an error, matching the context's.
 func Write(ctx context.Context, p Params) (*Result, error) {
-	setType := manifest.SetTypeFull
-	var baseManifest *manifest.Manifest
-	if p.Base != nil {
-		setType = manifest.SetTypeDiff
-		baseManifest = p.Base.Manifest
-		if p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.ChainID) || p.Base.Header.DirectoryName != p.Entry.DirectoryName {
-			return nil, fmt.Errorf("Internal error: differential %s does not match its base %s_%s.", p.Entry.String(), p.Base.Header.DirectoryName, p.Base.Header.ChainID)
-		}
-	} else if p.Entry.DiffNumber != 0 {
-		return nil, fmt.Errorf("Internal error: differential %s has no base.", p.Entry.String())
-	}
-
-	h, err := container.NewHeader(setType, string(p.Entry.ChainID), string(p.RunID), p.Entry.DirectoryName, p.Entry.Date, p.KeySet)
+	h, err := newHeader(p)
 	if err != nil {
 		return nil, err
 	}
-	if p.Base != nil {
-		h.DiffNumber = p.Entry.DiffNumber
-		h.BaseDate = p.Base.Header.Date
-		h.BaseManifestSHA256 = p.Base.ManifestSHA256
-	}
-
-	sw := container.NewWriter(func(seq int) string {
-		return naming.PartFileName(p.OutputDir, p.Entry, seq) + naming.TempSuffix
-	}, p.SplitSizeBytes)
-	sw.SetSyncOnClose(p.SyncParts)
-	if p.OnPartOpened != nil {
-		sw.SetPartOpenedHook(func(seq int, path string) {
-			p.OnPartOpened(seq, strings.TrimSuffix(path, naming.TempSuffix))
-		})
-	}
+	sw := newPartWriter(p)
 	bw := bufio.NewWriterSize(sw, container.SplitWriteBufferSize)
-
 	mb := manifest.NewBuilder(manifest.Header{
-		SetType:       setType,
+		SetType:       h.SetType,
 		ChainID:       string(p.Entry.ChainID),
 		DiffNumber:    p.Entry.DiffNumber,
 		DirectoryName: p.Entry.DirectoryName,
@@ -133,17 +105,7 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 	pr, pw := io.Pipe()
 	tarErrCh := make(chan error, 1)
 	go func() {
-		err := archive.BuildTar(ctx, pw, archive.BuildOptions{
-			SourceDir:      p.SourceDir,
-			ExcludeDirs:    p.ExcludeDirs,
-			Exclude:        p.Exclude,
-			SkipUnreadable: p.SkipUnreadable,
-			OnSkip:         p.OnSkip,
-			OnLeftOut:      p.OnLeftOut,
-			Stats:          &stats,
-			Base:           baseManifest,
-			Progress:       p.Progress,
-		}, mb)
+		err := archive.BuildTar(ctx, pw, buildOptions(p, &stats), mb)
 		pw.CloseWithError(err) //nolint:errcheck
 		tarErrCh <- err
 	}()
@@ -159,7 +121,7 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 
 	tarDone := false
 	var tarErr error
-	res, writeErr := container.Write(out, h, p.Master, p.SplitSizeBytes, dataIn, func(w io.Writer) error {
+	trailer, writeErr := container.Write(out, h, p.Master, p.SplitSizeBytes, dataIn, func(w io.Writer) error {
 		tarErr = <-tarErrCh
 		tarDone = true
 		if tarErr != nil {
@@ -183,16 +145,81 @@ func Write(ctx context.Context, p Params) (*Result, error) {
 		removeAll(tempParts)
 		return nil, err
 	}
-	if len(tempParts) != res.Trailer.PartCount {
+	if len(tempParts) != trailer.PartCount {
 		removeAll(tempParts)
-		return nil, fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.", len(tempParts), res.Trailer.PartCount)
+		return nil, fmt.Errorf("Internal error: wrote %d part(s), trailer expects %d.", len(tempParts), trailer.PartCount)
 	}
 
 	finalParts, err := FinalizeParts(tempParts)
 	if err != nil {
 		return nil, err
 	}
-	return &Result{Parts: finalParts, Header: h, Write: res, Manifest: mb.Footer(), Stats: stats}, nil
+	if p.SyncParts {
+		// Before retention deletes an older backup (core spec 4.7).
+		if err := flushNames(p.OutputDir, finalParts); err != nil {
+			return nil, problem.Errorf("The names of the finished backup files can't be written to the drive of %s: %w.", problem.Path(p.OutputDir), err).WithRemedy("Check the drive and its connection, then start the backup again.")
+		}
+	}
+	return &Result{Parts: finalParts, Header: h, Manifest: mb.Footer(), Stats: stats}, nil
+}
+
+// flushNames brings the names of the renamed parts to the drive of dir;
+// tests replace it.
+var flushNames = func(dir string, parts []string) error { return fsx.NewFlusher(dir).Renamed(parts) }
+
+// newHeader returns the header of the backup p describes, and refuses a
+// differential that doesn't belong to its base.
+func newHeader(p Params) (*container.Header, error) {
+	setType := manifest.SetTypeFull
+	if p.Base != nil {
+		setType = manifest.SetTypeDiff
+		if p.Entry.DiffNumber < 1 || p.Base.Header.ChainID != string(p.Entry.ChainID) || p.Base.Header.DirectoryName != p.Entry.DirectoryName {
+			return nil, fmt.Errorf("Internal error: differential %s does not match its base %s_%s.", p.Entry.String(), p.Base.Header.DirectoryName, p.Base.Header.ChainID)
+		}
+	} else if p.Entry.DiffNumber != 0 {
+		return nil, fmt.Errorf("Internal error: differential %s has no base.", p.Entry.String())
+	}
+	h, err := container.NewHeader(setType, string(p.Entry.ChainID), string(p.RunID), p.Entry.DirectoryName, p.Entry.Date, p.KeySet)
+	if err != nil {
+		return nil, err
+	}
+	if p.Base != nil {
+		h.DiffNumber = p.Entry.DiffNumber
+		h.BaseDate = p.Base.Header.Date
+		h.BaseManifestSHA256 = p.Base.ManifestSHA256
+	}
+	return h, nil
+}
+
+// newPartWriter returns the writer of the parts, under their temporary names.
+func newPartWriter(p Params) *container.Writer {
+	sw := container.NewWriter(func(seq int) string {
+		return naming.PartFileName(p.OutputDir, p.Entry, seq) + naming.TempSuffix
+	}, p.SplitSizeBytes)
+	sw.SetSyncOnClose(p.SyncParts)
+	if p.OnPartOpened != nil {
+		sw.SetPartOpenedHook(func(seq int, path string) {
+			p.OnPartOpened(seq, strings.TrimSuffix(path, naming.TempSuffix))
+		})
+	}
+	return sw
+}
+
+func buildOptions(p Params, stats *archive.BuildStats) archive.BuildOptions {
+	o := archive.BuildOptions{
+		SourceDir:      p.SourceDir,
+		ExcludeDirs:    p.ExcludeDirs,
+		Exclude:        p.Exclude,
+		SkipUnreadable: p.SkipUnreadable,
+		OnSkip:         p.OnSkip,
+		OnLeftOut:      p.OnLeftOut,
+		Stats:          stats,
+		Progress:       p.Progress,
+	}
+	if p.Base != nil {
+		o.Base, o.BaseTime = p.Base.Manifest, p.Base.Header.Created()
+	}
+	return o
 }
 
 // FinalizeParts renames temporary parts to their final names in ascending
@@ -208,7 +235,7 @@ func FinalizeParts(tempParts []string) ([]string, error) {
 		if _, err := os.Stat(dst); err == nil {
 			return nil, problem.Errorf("The backup file %s already exists.", problem.Path(dst)).WithRemedy("Delete or rename it, then start the backup again.")
 		}
-		if err := os.Rename(tmp, dst); err != nil {
+		if err := fsx.RenameWhenFree(tmp, dst); err != nil {
 			return nil, problem.Errorf("The finished backup file can't get its name %s: %w.", problem.Path(dst), err).WithRemedy("Check that you may write to the backup directory.")
 		}
 		final[i] = dst

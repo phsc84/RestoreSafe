@@ -4,11 +4,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/format/archive"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
 	"github.com/phsc84/restoresafe/internal/format/container"
 	"github.com/phsc84/restoresafe/internal/format/naming"
@@ -45,44 +47,27 @@ func TestValidateSourceDirectoriesIncludesFailureCount(t *testing.T) {
 	}
 }
 
-func TestEstimatePartCountUsesCeilingDivision(t *testing.T) {
+func TestEstimatePartCount(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		size, split, want int64
+	const kib = 1 << 10
+	for _, tc := range []struct {
+		name  string
+		size  int64
+		files int
+		split int64
+		want  int64
 	}{
-		{size: 0, split: 100, want: 0},
-		{size: 1, split: 100, want: 1},
-		{size: 100, split: 100, want: 1},
-		{size: 101, split: 100, want: 2},
-		{size: 999 * 100, split: 100, want: 999},
-		{size: 999*100 + 1, split: 100, want: 1000},
-		{size: 100, split: 0, want: 0},
-		{size: 100, split: -5, want: 0},
-	}
-	for _, tc := range cases {
-		if got := estimatePartCount(tc.size, tc.split); got != tc.want {
-			t.Fatalf("estimatePartCount(%d, %d) = %d, want %d", tc.size, tc.split, got, tc.want)
-		}
-	}
-}
-
-func TestEstimatePartCountWithMarginAddsHeadroom(t *testing.T) {
-	t.Parallel()
-	const split = 100
-	cases := []struct{ size, want int64 }{
-		// 5% margin: 2000 → 2100 → 21 parts (vs. 20 without margin).
-		{size: 2000, want: 21},
-		// 1000 → 1050 → 11 parts (vs. 10 without margin).
-		{size: 1000, want: 11},
-		{size: 0, want: 0},
-	}
-	for _, tc := range cases {
-		got := estimatePartCountWithMargin(tc.size, split)
-		if got != tc.want {
-			t.Fatalf("estimatePartCountWithMargin(%d, %d) = %d, want %d", tc.size, split, got, tc.want)
-		}
-		if got < estimatePartCount(tc.size, split) {
-			t.Fatalf("margin estimate %d is below raw estimate for size %d", got, tc.size)
+		{"nothing", 0, 0, 100, 0},
+		{"rounds up", 1, 0, 100, 1},
+		{"5 % on top", 2000, 0, 100, 21},
+		{"5 % on top, rounded up", 1000, 0, 100, 11},
+		{"2 KiB per file", 0, 3, 2 * kib, 3},
+		{"size and files", 200 * kib, 100, 10 * kib, 41},
+		{"no split size", 100, 1, 0, 0},
+		{"negative split size", 100, 1, -5, 0},
+	} {
+		if got := estimatePartCount(tc.size, tc.files, tc.split); got != tc.want {
+			t.Errorf("%s: %d parts, want %d", tc.name, got, tc.want)
 		}
 	}
 }
@@ -103,52 +88,38 @@ func TestPartCountAdvisoryWarnsOnlyWhenApproachingLimit(t *testing.T) {
 	}
 }
 
-func TestValidateBackupPartCountRejectsBackupsExceedingLimit(t *testing.T) {
+// The limit counts what a set stores beside the files' contents: with tiny
+// files, that is most of it (SF-33).
+func TestValidateBackupPartCount(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	sourceDir := filepath.Join(root, "huge")
-	if err := os.MkdirAll(sourceDir, 0o750); err != nil {
-		t.Fatalf("failed to create source dir: %v", err)
-	}
-	// With a 1 MB split, MaxPartSequence+1 MB of data exceeds the part limit.
-	oneMB := 1024 * 1024
-	payload := make([]byte, (naming.MaxPartSequence+1)*oneMB)
-	if err := os.WriteFile(filepath.Join(sourceDir, "big.bin"), payload, 0o600); err != nil {
-		t.Fatalf("failed to write source file: %v", err)
-	}
-
-	cfg := &config.Config{SplitSizeMB: 1}
-	sources := []plan.Source{{Resolved: sourceDir}}
-
-	err := validateBackupPartCount(cfg, sources)
-	if err == nil {
-		t.Fatal("expected error when backup would exceed the part limit, got nil")
-	}
-	if !strings.Contains(err.Error(), "one backup can have") || !strings.Contains(err.Error(), "split_size_mb") {
-		t.Fatalf("expected clear remedy mentioning part files and split_size_mb, got: %q", err.Error())
-	}
-}
-
-func TestValidateBackupPartCountAllowsBackupsWithinLimit(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	sourceDir := filepath.Join(root, "ok")
-	if err := os.MkdirAll(sourceDir, 0o750); err != nil {
-		t.Fatalf("failed to create source dir: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(sourceDir, "small.bin"), []byte("12345"), 0o600); err != nil {
-		t.Fatalf("failed to write source file: %v", err)
-	}
-
+	const mib = 1 << 20
 	cfg := &config.Config{SplitSizeMB: 1}
 	sources := []plan.Source{
-		{Resolved: sourceDir},
-		{Resolved: filepath.Join(root, "skipped"), Skip: true},
-		{Resolved: filepath.Join(root, "errored"), Err: errors.New("inaccessible")},
+		{Resolved: `C:\Docs`, BackupName: "Docs"},
+		{Resolved: `C:\Skipped`, BackupName: "Skipped", Skip: true},
+		{Resolved: `C:\Errored`, BackupName: "Errored", Err: errors.New("inaccessible")},
 	}
-
-	if err := validateBackupPartCount(cfg, sources); err != nil {
-		t.Fatalf("expected no error for a small backup, got: %v", err)
+	for name, tc := range map[string]struct {
+		measure  archive.SourceMeasure
+		rejected bool
+	}{
+		"small":               {archive.SourceMeasure{Total: 5, Files: 1}, false},
+		"too large":           {archive.SourceMeasure{Total: 1000 * mib, Files: 1}, true},
+		"exactly the limit":   {archive.SourceMeasure{Total: 951 * mib}, false},
+		"one over the limit":  {archive.SourceMeasure{Total: 952 * mib}, true},
+		"tiny files, fits":    {archive.SourceMeasure{Total: 500_000, Files: 500_000}, false},
+		"tiny files, doesn't": {archive.SourceMeasure{Total: 520_000, Files: 520_000}, true},
+	} {
+		err := validateBackupPartCount(cfg, sources, sourceSizes{measures: map[string]archive.SourceMeasure{"Docs": tc.measure, "Skipped": {Total: 5000 * mib}}})
+		if (err != nil) != tc.rejected {
+			t.Errorf("%s: got %v, want rejected %v", name, err, tc.rejected)
+		}
+		if err != nil && (!strings.Contains(err.Error(), "one backup can have") || !strings.Contains(err.Error(), "split_size_mb")) {
+			t.Errorf("%s: the remedy isn't clear: %q", name, err)
+		}
+	}
+	if err := validateBackupPartCount(cfg, sources, sourceSizes{}); err != nil {
+		t.Errorf("sources that weren't measured: %v", err)
 	}
 }
 
@@ -168,7 +139,7 @@ func TestProposalReportOmitsPartCountWhenWellBelowLimit(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 0, AuthenticationMode: config.AuthModePassword, LogLevel: "info"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -227,7 +198,7 @@ func TestProposalReportShowsYubiKeyOKAfterAuthentication(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 2, AuthenticationMode: config.AuthModePasswordYubiKey, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -263,7 +234,7 @@ func TestProposalReportShowsYubiKeyWarnAfterAuthentication(t *testing.T) {
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 2, AuthenticationMode: config.AuthModePasswordYubiKey, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return errors.New("no YubiKey detected") }))
@@ -304,7 +275,7 @@ func TestProposalReportOrdersSourceBeforeTargetAndPlacesNeededSpaceInSummary(t *
 	}
 
 	cfg := &config.Config{SplitSizeMB: 64, RetentionKeep: 0, AuthenticationMode: config.AuthModePassword, LogLevel: "debug"}
-	sources := []plan.Source{{Resolved: sourceDir}}
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}}
 
 	var sb strings.Builder
 	interacttest.WriteReport(&sb, firstBackup(cfg, backupDir, sources).report(func() error { return nil }))
@@ -345,14 +316,11 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 	if err := os.MkdirAll(sourceDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	payload := make([]byte, (naming.MaxPartSequence+1)*1024*1024)
-	if err := os.WriteFile(filepath.Join(sourceDir, "big.bin"), payload, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	cfg := &config.Config{SplitSizeMB: 1}
-	sources := []plan.Source{{Resolved: sourceDir}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
+	partErr := validateBackupPartCount(cfg, []plan.Source{{Resolved: sourceDir, BackupName: "huge"}}, sourceSizes{measures: map[string]archive.SourceMeasure{"huge": {Total: 1 << 40}}})
+	sources := []plan.Source{{Resolved: sourceDir, BackupName: filepath.Base(sourceDir)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
-	issues, err := backupPreflightIssues(root, sources, estimateBackupSpace(cfg, root, sources, nil), validateBackupPartCount(cfg, sources), nil)
+	issues, err := backupPreflightIssues(fsx.ReadFreeSpace(root), sources, estimateBackupSpace(cfg, root, sources, nil), partErr, nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "One folder can't be backed up.") {
 		t.Fatalf("expected the source error first, got %v", err)
 	}
@@ -363,7 +331,7 @@ func TestBackupPreflightIssuesCollectsEveryFailedCheck(t *testing.T) {
 		t.Fatalf("expected codes %s and %s, got %+v", interact.CodeSourceInvalid, interact.CodePartLimit, issues)
 	}
 
-	if issues, err := backupPreflightIssues(root, nil, spaceEstimate{}, nil, nil); err != nil || len(issues) != 0 {
+	if issues, err := backupPreflightIssues(fsx.ReadFreeSpace(root), nil, spaceEstimate{}, nil, nil); err != nil || len(issues) != 0 {
 		t.Fatalf("no sources to check: got %+v, %v", issues, err)
 	}
 }
@@ -396,7 +364,7 @@ func TestSeveralYubiKeysBlockTheBackup(t *testing.T) {
 		t.Fatal("one YubiKey")
 	}
 
-	issues, blockErr := backupPreflightIssues(t.TempDir(), nil, spaceEstimate{}, nil, err)
+	issues, blockErr := backupPreflightIssues(fsx.ReadFreeSpace(t.TempDir()), nil, spaceEstimate{}, nil, err)
 	if blockErr == nil || len(issues) != 1 || issues[0].Code != interact.CodeYubiKeysConnected || issues[0].Status != interact.StatusError || issues[0].Remedy == "" {
 		t.Fatalf("the issue must block: %+v, %v", issues, blockErr)
 	}
@@ -406,9 +374,9 @@ func TestProposalReportStructure(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	cfg := &config.Config{SplitSizeMB: 64, AuthenticationMode: config.AuthModeYubiKey, LogLevel: "info"}
-	sources := []plan.Source{{Resolved: root}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
+	sources := []plan.Source{{Resolved: root, BackupName: filepath.Base(root)}, {Resolved: filepath.Join(root, "gone"), Err: errors.New("not found")}}
 
-	r := proposal{cfg: cfg, backupDir: root, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys"}}.report(func() error { return errors.New("no") })
+	r := proposal{cfg: cfg, backupDir: root, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys"}, free: fsx.ReadFreeSpace(root)}.report(func() error { return errors.New("no") })
 	if r.Title != "Backup preflight" || len(r.Sections) != 2 {
 		t.Fatalf("unexpected report: %+v", r)
 	}
@@ -448,14 +416,14 @@ func TestEstimateBackupSpaceMeasuresRunnableSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources := []plan.Source{
-		{Resolved: srcA},
+		{Resolved: srcA, BackupName: filepath.Base(srcA)},
 		{Resolved: srcB, Skip: true},
 		{Resolved: filepath.Join(root, "missing"), Err: os.ErrNotExist},
 		{Resolved: filepath.Join(root, "gone")},
 	}
 
 	est := estimateBackupSpace(&config.Config{}, filepath.Join(root, "Backups"), sources, nil)
-	if est.full != 5 || est.likely != 5 || est.anyDiff || len(est.sizes) != 1 {
+	if est.full != 5 || est.likely != 5 || est.anyDiff || len(est.folders) != 1 {
 		t.Fatalf("unexpected estimate %+v", est)
 	}
 	if len(est.warnings) != 1 || !strings.Contains(est.warnings[0], "gone") {
@@ -481,7 +449,7 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 	base := func(created time.Time) map[string]*plan.Folder {
 		return map[string]*plan.Folder{"Docs": {Base: &catalog.SetInfo{Header: &container.Header{CreatedUTC: created.UTC().Format(time.RFC3339)}}}}
 	}
-	sources := []plan.Source{{Resolved: src}}
+	sources := []plan.Source{{Resolved: src, BackupName: filepath.Base(src)}}
 
 	est := estimateBackupSpace(&config.Config{}, root, sources, base(time.Now().Add(time.Hour)))
 	if !est.anyDiff || est.full != 10 || est.likely != 0 {
@@ -491,26 +459,22 @@ func TestEstimateBackupSpaceCountsOnlyChangedFilesForDifferentials(t *testing.T)
 	if est.full != 10 || est.likely != 10 {
 		t.Fatalf("written after the full backup: %+v", est)
 	}
-	if got := est.neededText(); got != "about 10 B (files changed since the full backup); up to 10 B if everything is stored again" {
+	if got := est.neededText(); got != "about 10 B (files changed since the full backup); up to 10 B if everything is backed up again" {
 		t.Fatalf("unexpected text %q", got)
 	}
 
 	// The user chose a full backup: the measurement is reused, counting all
 	// files.
 	sizes := measureSources(&config.Config{}, root, sources, base(time.Now().Add(time.Hour)))
-	if est := sizes.estimate(map[string]*plan.Folder{"Docs": {}}); est.anyDiff || est.likely != 10 || est.folders["Docs"] != (folderSize{full: 10, likely: 10}) {
+	if est := sizes.estimate(map[string]*plan.Folder{"Docs": {}}); est.anyDiff || est.likely != 10 || !reflect.DeepEqual(est.folders["Docs"], folderSize{full: 10, likely: 10, files: 1, kept: map[string]int64{}}) {
 		t.Fatalf("full backup instead of the differential: %+v", est)
 	}
 }
 
 func TestValidateTargetSpaceForBackupFailsOnlyWhenTheEstimateDoesNotFit(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	free, err := fsx.QueryFreeSpaceBytes(dir)
-	if err != nil {
-		t.Skip("free space unknown")
-	}
-	tooMuch := int64(free) + 1<<30
+	free := fsx.FreeSpace{Bytes: 10 << 30}
+	tooMuch := int64(free.Bytes) + 1<<30
 
 	cases := []struct {
 		name     string
@@ -524,34 +488,26 @@ func TestValidateTargetSpaceForBackupFailsOnlyWhenTheEstimateDoesNotFit(t *testi
 		{"differential fits only by its estimate", spaceEstimate{full: tooMuch, likely: 1, anyDiff: true}, false, true},
 	}
 	for _, c := range cases {
-		for where, check := range map[string]func() (string, error){
-			"target": func() (string, error) { return validateTargetSpaceForBackup(dir, c.est) },
-		} {
-			warning, err := check()
-			if (err != nil) != c.wantErr || (warning != "") != c.wantWarn {
-				t.Errorf("%s / %s: warning %q, error %v", c.name, where, warning, err)
-			}
-			if warning != "" && !strings.Contains(warning, "Moved or renamed files count as new") {
-				t.Errorf("%s / %s: the warning must explain the risk: %q", c.name, where, warning)
-			}
+		warning, err := validateTargetSpaceForBackup(free, c.est)
+		if (err != nil) != c.wantErr || (warning != "") != c.wantWarn {
+			t.Errorf("%s: warning %q, error %v", c.name, warning, err)
+		}
+		if warning != "" && !strings.Contains(warning, "Moved or renamed files count as new") {
+			t.Errorf("%s: the warning must explain the risk: %q", c.name, warning)
 		}
 	}
 
 	// Unknown free space never blocks.
-	if w, err := validateTargetSpaceForBackup(filepath.Join(dir, "missing"), spaceEstimate{full: tooMuch, likely: tooMuch}); err != nil || w != "" {
+	if w, err := validateTargetSpaceForBackup(fsx.FreeSpace{Err: errors.New("no drive")}, spaceEstimate{full: tooMuch, likely: tooMuch}); err != nil || w != "" {
 		t.Fatalf("unknown free space: %q, %v", w, err)
 	}
 }
 
 func TestBackupPreflightIssuesWarnsForALargeDifferential(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	free, err := fsx.QueryFreeSpaceBytes(dir)
-	if err != nil {
-		t.Skip("free space unknown")
-	}
-	est := spaceEstimate{full: int64(free) + 1<<30, likely: 1, anyDiff: true}
-	issues, err := backupPreflightIssues(dir, nil, est, nil, nil)
+	free := fsx.FreeSpace{Bytes: 10 << 30}
+	est := spaceEstimate{full: int64(free.Bytes) + 1<<30, likely: 1, anyDiff: true}
+	issues, err := backupPreflightIssues(free, nil, est, nil, nil)
 	if err != nil || len(issues) != 1 || issues[0].Status != interact.StatusWarn || issues[0].Code != interact.CodeSpaceEstimateOnly {
 		t.Fatalf("expected one warning and no error, got %+v, %v", issues, err)
 	}
@@ -577,7 +533,7 @@ func estimateBackupSpace(cfg *config.Config, backupDir string, sources []plan.So
 // firstBackup is the proposal of a first backup of sources: new keys, every
 // folder a full backup.
 func firstBackup(cfg *config.Config, backupDir string, sources []plan.Source) proposal {
-	return proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys found in the backup directory"}, est: estimateBackupSpace(cfg, backupDir, sources, nil)}
+	return proposal{cfg: cfg, backupDir: backupDir, sources: sources, keys: plan.Keys{NewKeysReason: "No existing keys found in the backup directory"}, est: estimateBackupSpace(cfg, backupDir, sources, nil), free: fsx.ReadFreeSpace(backupDir)}
 }
 
 func TestKeyPlanForSaysWhichKeysLockTheBackups(t *testing.T) {

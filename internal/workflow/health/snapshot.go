@@ -12,6 +12,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
+	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/plan"
 )
 
@@ -42,8 +43,8 @@ type Problem struct {
 	// ChainID is the chain concerned (BASE_MISSING).
 	ChainID naming.BackupID
 	// Set is the backup set concerned (VERIFY_FAILED, INCOMPLETE_NEWEST,
-	// SET_INCOMPLETE; BASE_MISSING: the full backup when it is there but
-	// can't be used).
+	// INCOMPLETE_OLDER, SET_INCOMPLETE; BASE_MISSING: the full backup when
+	// it is there but can't be used).
 	Set naming.BackupEntry
 	// Fault says why Set can't be used (SET_INCOMPLETE, BASE_MISSING), and
 	// Parts are its missing parts (FaultMissingParts).
@@ -128,10 +129,9 @@ type Snapshot struct {
 	Keys    KeysSummary
 	// Retention lists what the next backup removes if it succeeds.
 	Retention []catalog.SetInfo
-	// Check is the health check, for "Check details" and for what it
-	// blocks.
-	Check   Result
-	Checked time.Time
+	// BlocksBackup is set while a problem keeps any backup from being made.
+	BlocksBackup bool
+	Checked      time.Time
 }
 
 // Params are the inputs of a snapshot.
@@ -149,11 +149,11 @@ type Params struct {
 func TakeSnapshot(p Params) Snapshot {
 	in := inspect(p.Config, p.ExeDir, p.ConfigPath, p.Now)
 	s := Snapshot{
-		BackupDir: in.backupDir,
-		Sets:      in.inventory.infos,
-		Runs:      catalog.BackupRunSummaries(in.inventory.infos),
-		Check:     buildResult(in.items),
-		Checked:   p.Now,
+		BackupDir:    in.backupDir,
+		Sets:         in.inventory.infos,
+		Runs:         catalog.BackupRunSummaries(in.inventory.infos),
+		BlocksBackup: blocksBackup(in.items),
+		Checked:      p.Now,
 	}
 	s.readFacts()
 
@@ -209,7 +209,6 @@ func hasStatus(problems []Problem, status interact.Status) bool {
 // run append to it.
 type RunLog struct {
 	RunID naming.BackupID
-	Date  string
 	Path  string
 	// Modified is when the log was last written.
 	Modified time.Time
@@ -221,25 +220,20 @@ type RunLog struct {
 func (s *Snapshot) readFacts() {
 	s.Facts = make(map[naming.BackupID]logging.RunFacts)
 	s.SetFacts = make(map[string]logging.Fact)
-	s.Verified = make(map[string]logging.Fact)
-	nonces := make(map[string]string)
-	for _, info := range s.Sets {
-		if info.Header != nil {
-			nonces[info.Entry.String()] = info.Header.FactNonce()
-		}
-	}
+	verified := job.NewVerifications(s.Sets)
+	s.Verified = verified.Newest
 	s.Logs = nil
 	entries, err := os.ReadDir(s.BackupDir)
 	if err != nil {
 		return
 	}
 	for _, e := range entries {
-		date, runID, ok := naming.ParseLogFileName(e.Name())
+		_, runID, ok := naming.ParseLogFileName(e.Name())
 		if !ok || e.IsDir() {
 			continue
 		}
 		path := filepath.Join(s.BackupDir, e.Name())
-		l := RunLog{RunID: runID, Date: date, Path: path}
+		l := RunLog{RunID: runID, Path: path}
 		if fi, err := e.Info(); err == nil {
 			l.Modified = fi.ModTime()
 		}
@@ -250,34 +244,41 @@ func (s *Snapshot) readFacts() {
 		}
 		s.Facts[runID] = facts
 		for set, fact := range facts.Sets {
-			if belongs(fact, nonces) {
+			if verified.Belongs(fact) {
 				s.SetFacts[set] = fact
 			}
 		}
-		for set, fact := range facts.Verify {
-			if !belongs(fact, nonces) {
-				continue
-			}
-			if known, ok := s.Verified[set]; !ok || fact.Time.After(known.Time) {
-				s.Verified[set] = fact
-			}
-		}
+		verified.Add(runID, facts)
 	}
+	verified.Mark(s.Sets)
 	slices.SortFunc(s.Logs, func(a, b RunLog) int { return b.Modified.Compare(a.Modified) })
 }
 
-// belongs reports whether fact is about the set of its name that is in the
-// backup directory now (GUI spec 11.4): a fact with a nonce only if the set
-// has that nonce, so a differential deleted by hand doesn't lend its result
-// to the next one, which gets its number; a fact without one (logs of 2.2
-// and earlier) by its name. nonces maps the names of the sets to their
-// FactNonce.
-func belongs(fact logging.Fact, nonces map[string]string) bool {
-	if fact.Nonce == "" {
-		return true
+// Verification returns the newest verification result that says something
+// about the whole restore point of e, and false without one. A differential
+// needs its full backup: when that is damaged, so is the restore point, unless
+// a later verification read both; and a verification right after the backup,
+// which read only the differential's own data, counts with one of the full
+// backup.
+func (s *Snapshot) Verification(e naming.BackupEntry) (logging.Fact, bool) {
+	fact, ok := s.Verified[e.String()]
+	if !e.IsDiff() || ok && fact.Result == logging.ResultFailed {
+		return fact, ok
 	}
-	nonce, ok := nonces[fact.Set]
-	return !ok || nonce == fact.Nonce
+	var base logging.Fact
+	for _, info := range s.Sets {
+		if !info.Entry.IsDiff() && info.Entry.ChainKey() == e.ChainKey() {
+			base = s.Verified[info.Entry.String()]
+		}
+	}
+	whole := ok && !fact.OwnData
+	switch {
+	case base.Result == logging.ResultFailed && !(whole && fact.Time.After(base.Time)):
+		return base, true
+	case whole || ok && base.Result == logging.ResultOK:
+		return fact, true
+	}
+	return logging.Fact{}, false
 }
 
 // LogOf returns the log of the run runID, or nil.

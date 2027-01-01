@@ -17,8 +17,6 @@ const (
 	CodeSourceDuplicate      Code = "SOURCE_DUPLICATE"
 	CodeSourceNested         Code = "SOURCE_NESTED" // inside another source: backed up twice
 	CodeFolderNotBackedUp    Code = "FOLDER_NOT_BACKED_UP"
-	CodeBackupDirNew         Code = "BACKUP_DIR_NEW"
-	CodeNoBackups            Code = "NO_BACKUPS"
 	CodeArgon2NotAdvised     Code = "ARGON2_BELOW_RECOMMENDED" // new keys can be created, but shouldn't
 	CodeArgon2OutOfRange     Code = "ARGON2_OUT_OF_RANGE"      // no new keys can be created
 	CodeNewKeysMemory        Code = "NEW_KEYS_MEMORY"          // new keys need more memory than usual
@@ -31,10 +29,10 @@ const (
 	CodeSpaceLow             Code = "SPACE_LOW"
 	CodeLegacyBackups        Code = "LEGACY_1X"
 	CodeLeftoverTempFiles    Code = "LEFTOVER_TMP"
-	CodeLastBackupFailed     Code = "LAST_BACKUP_FAILED"
 	CodeVerifyFailed         Code = "VERIFY_FAILED"
 	CodeSkippedFiles         Code = "SKIPPED_FILES"
 	CodeIncompleteNewest     Code = "INCOMPLETE_NEWEST"
+	CodeIncompleteOlder      Code = "INCOMPLETE_OLDER"
 	CodeBaseMissing          Code = "BASE_MISSING"
 	CodeSetIncomplete        Code = "SET_INCOMPLETE"
 	CodeSetFutureDate        Code = "SET_FUTURE_DATE" // dated more than a day after the clock
@@ -46,4 +44,6 @@ const (
 	CodeRestoreTargetInvalid Code = "RESTORE_TARGET_INVALID"
 	CodeRestoreTimesRounded  Code = "RESTORE_TIMES_ROUNDED"  // FAT32 or exFAT destination
 	CodeRestoreFileTooLarge  Code = "RESTORE_FILE_TOO_LARGE" // 4 GiB or more for FAT32
+	// CodeRestoreSpaceUncertain is a differential that may not fit.
+	CodeRestoreSpaceUncertain Code = "RESTORE_SPACE_UNCERTAIN"
 )

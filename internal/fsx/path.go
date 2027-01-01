@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -24,4 +25,17 @@ func NormalizePathKey(path string) string {
 	cleaned := filepath.Clean(path)
 	cleaned = strings.ReplaceAll(cleaned, "/", `\`)
 	return strings.ToLower(cleaned)
+}
+
+// SameFolder reports whether a and b, two paths that differ at most in case,
+// are the same file or folder. In a folder where names are case-sensitive, as
+// some that Linux programs on Windows use, "Data" and "data" are two. When
+// Windows doesn't tell, they count as the same.
+func SameFolder(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA != nil || errB != nil || os.SameFile(ia, ib)
 }

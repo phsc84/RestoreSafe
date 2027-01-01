@@ -28,11 +28,11 @@
       "parameters": {
         "strict_required_status_checks_policy": false,
         "required_status_checks": [
-          { "context": "static: format, vet, build, analysis", "integration_id": 15368 },
-          { "context": "test: tests and coverage", "integration_id": 15368 },
-          { "context": "race: race detector", "integration_id": 15368 },
-          { "context": "fuzz: fuzzing", "integration_id": 15368 },
-          { "context": "gui: smoke test", "integration_id": 15368 }
+          { "context": "static", "integration_id": 15368 },
+          { "context": "test", "integration_id": 15368 },
+          { "context": "race", "integration_id": 15368 },
+          { "context": "fuzz", "integration_id": 15368 },
+          { "context": "gui", "integration_id": 15368 }
         ]
       }
     }

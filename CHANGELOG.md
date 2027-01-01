@@ -4,6 +4,87 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2027-01-01
+
+### Security
+- A backup that reuses your keys now makes sure that the keys it checked are the ones it goes on with. Since 2.3.0 it checks the backup they were read from, but it read that backup a second time to do so: a backup directory under someone else's control, such as a manipulated NAS, could show a changed header first and the real one for the check, and the changed recovery code was copied into every later backup. Your files were never readable this way.
+- When the copied recovery code can't be taken off the clipboard, RestoreSafe now tells you and says what to do. Before, the code could stay there without a word when another program was using the clipboard at that moment. RestoreSafe also tries for a second before it gives up.
+
+### Added
+- **Edit config.yaml** opens the file in a window of RestoreSafe instead of another program. **Save** checks it first, names a mistake and marks its line, and what you save applies at once. The window has line numbers and colors, can search and undo, marks the lines you changed, and asks before it closes with unsaved changes.
+
+### Changed
+- **Delete…** on Restore backup now follows the folder filter, as **Restore…** and **Verify…** do: with one folder chosen, it deletes only that folder's backup, with the differentials that need it, and the other folders of the run stay. Before, it always deleted the whole run. With **All folders**, it still does.
+- The question whether to update `config.yaml` now explains each setting that is no longer used or missing: what it means for you, its default and what it does. It also says when `argon2.memory_mb` still has the value recommended before 2.2. **Update** needs no second dialog any more: the Settings page names the copy of the previous file. **Edit** changes nothing and opens the file with the explanations beside it.
+- The log window has a checkbox **Only warnings and errors** instead of two buttons.
+- While a backup is verified, the Status column of Restore backup says which folders are already verified and which are still waiting; before, only the folder being read was marked.
+- On the Create backup page, the sizes below the bar of the backup directory have a square in the color of their part of the bar, a small part stays visible, and there is no gap between the parts.
+- When you create new keys, RestoreSafe refuses a password that is easy to guess: digits only (fewer than 20), few different characters, or mostly common words, names, years, repetitions and rows of keys, such as `Password2026!`. The dialog names safe choices: a password your password manager creates, or six random words. Your existing passwords keep working. A refused new password no longer ends the backup after three tries.
+- The Create backup window counts the space each file needs beside its contents when it estimates the number of backup files, so a folder with very many small files is refused, or warned about, before the backup starts. It no longer counts files that `exclude` leaves out, and it reads each folder only once, which shortens the wait on large folders and network drives.
+- The README recommends a second, offline copy of your backups, and an encrypted system drive.
+- The ZIP has a new folder `licenses` with the licence of RestoreSafe and those of the code of others it contains. RestoreSafe doesn't need the folder to run.
+- The icon of RestoreSafe is sharp in the title bar and in lists at a display scaling of 125% and 150%, too.
+- **Delete…** on Restore backup also works for a backup that was cancelled or failed before a folder was backed up, and for one whose backups you deleted: it deletes the log, which is all that is left of it.
+
+### Fixed
+- Files of an older backup that you were moving or copying back into the backup directory could be deleted by the cleanup when a backup ran before all of them were there. After a move, that was the only copy. The cleanup no longer deletes an unfinished backup, and it leaves a backup alone that was put there while the backup was running. The Restore backup page names an unfinished backup; **Delete…** removes it when you don't need it.
+- A socket file, which programs such as Docker, Git or an SSH agent leave behind, ended the backup of its folder, because Windows can't open it. So did the app aliases in `AppData\Local\Microsoft\WindowsApps`, such as `python.exe`, when you backed up your whole user folder. Sockets, pipes and devices hold no data: they are now left out with a warning. App aliases are left out like links.
+- The Create backup window could show **0 B** for a differential although there was a new file: on some network drives, a copied file keeps all its old dates. Such files now count, and so do files that were renamed or moved. Only the size shown was wrong; the backup itself did contain them.
+- After you had renamed or moved a folder, the progress bar of a differential stayed near its end for a long time, because the files in it are backed up again and it didn't expect them. It now counts them from the start.
+- A power cut shortly after a restore could leave empty or incomplete files in a folder that the restore had reported as complete. The restore now writes everything to the drive before it gives the folder its final name. Restoring very many small files takes a little longer.
+- A restore to a network drive could report files as complete that the server never got in full, when it ran out of space or the connection broke just after a file was closed. The restore now waits until the server has each file, and fails when it doesn't take one, also when the destination is a symbolic link to a network folder.
+- A backup directory inside a folder to back up was not left out when one of the two was reached by another path, such as a junction or a mapped network drive, although the Create backup window said so. The backup then failed or held all older backups.
+- A differential of a folder on a FAT or exFAT drive could miss that a file had grown while a program had it open, such as a log, and keep its older version without saying so.
+- On such a drive, a change to a file that a program still had open went unnoticed too when the file kept its size: a differential kept the older version, and a file changed while it was copied could be backed up as a mixture of old and new content. RestoreSafe now reads files that are open for writing there, and checks that they stay the same while they are copied, also when a symbolic link leads to the drive.
+- A file that a program wrote again in the moment after the full backup had read it kept the same date, because drives note times only roughly: to 2 seconds on FAT32, to 0.01 seconds on exFAT and NTFS. When its size stayed the same too, every differential took it for unchanged. RestoreSafe now compares the content of files that were changed shortly before the full backup or during it.
+- When Windows could not tell for a moment whether a program was writing to a file on a FAT or exFAT drive, a differential took the file for unchanged. RestoreSafe now reads it to be sure.
+- When a folder to back up was itself a link, such as a junction, to a virtual drive whose paths Windows can't resolve, as some RAM disks and encrypted drives are, its backup was empty and still counted as successful. The folder is now backed up.
+- When the drive or network share with a folder to back up went away during the backup, RestoreSafe took the files it could no longer find for deleted ones. The backup ended as successful without them, and the cleanup could then delete older backups that still had them. Such a backup now fails, and older backups stay.
+- The status on the Create backup page stayed green when only some of your folders had a recent backup, for example because each backup failed at the same folder. It now turns amber and names the folder whose last backup is older than `reminder_days`.
+- With backups on a FAT or exFAT drive, such as many USB drives, a power cut right after a backup could undo its last step while the cleanup of older backups had already happened. The new backup then counted as unfinished and was removed by the next one. RestoreSafe now makes sure that the new backup is on the drive under its final name before it deletes an older one.
+- A file on a network share that comes and goes is now treated as one that can't be read, not as deleted, when Windows gives no clear answer.
+- When the drive with the backups went away while old backups were deleted, by the cleanup or with **Delete…**, RestoreSafe reported them as deleted although they were still there. The deletion now fails and says so.
+- After a clock that was some hours ahead was corrected, the cleanup could delete the full backup that the same run had just written, because older backups had a later date. The backup of the current run now always counts as the newest.
+- When RestoreSafe ended in the middle of deleting a backup, for example in a power cut, what was left could stop every later cleanup until you deleted it by hand. Later cleanups now go on, and the Restore backup page names what is left, so that you can delete it. A backup that another program is using is now left whole instead of losing some of its files.
+- A folder with a file named like a short name of Windows, such as `rechnu~1.pdf` beside `rechnung 2020.pdf`, could not be restored to a drive that gives files short names, as `C:` usually does: the restore stopped because the name was taken.
+- A file with an impossible date, such as the year 1601, which some programs set by mistake, was restored with another one, such as 2185. It now gets the date it had, also from existing backups.
+- Files with a path of more than 260 characters did not get back their attributes, such as hidden or read-only, when they were restored.
+- The cleanup of old backups keeps the log of a differential that can't be read, and never takes an unfinished backup for an old one because it can't read when it was written.
+- A file whose name holds half of a character, such as an emoji that a program cut in two, made the whole backup of its folder impossible to restore or verify. A backup now leaves such a file out with a warning, and backups that already hold one can be restored: the file gets a replacement character in its name.
+- A full backup whose last file was missing for a while, for example while you copied it back, was deleted by the cleanup of old backups, and its differentials could never be restored again. It now stays.
+- Two folders to back up whose names differ only in case, such as `C:\Data` and `D:\data`, could not both be backed up: the second failed each time and asked you to delete the file of the first. Both now get a name with their path, as folders with equal names do; the next backup of each is a full backup.
+- Where Windows tells folder names apart by case, as Linux programs can set it, a folder was left out when it had the same path as the backup directory but for case. It is now backed up.
+- A whole drive, such as `D:\`, or a whole network share as a folder to back up failed only after you had entered your password, with an unclear message. So did a folder whose name is too long for the names of the backup files. The Create backup page and the health check now say at once that it can't be used and what to do instead.
+- A file named only with a special space, such as a no-break space, made the backup of its folder fail with an internal error.
+- On a drive or server that has no file locks, RestoreSafe said that a backup was running and refused to restore. A restore now goes on with a warning; a backup says what is wrong.
+- The restore of a differential was refused for lack of space when the differential and its full backup together were larger than the free space, although the files to restore would have fitted. RestoreSafe now warns, and compares the size of the files once your keys are unlocked, before it writes anything.
+- Two files in one folder whose names differ only in case, as WSL allows, or that Windows tells apart although they have the same lower case (`İ` and `i`), made the backup of the folder fail at its end with an internal error. The second is now left out with a warning.
+- Two folders that differ only in case and lie in a folder with case-sensitive names, as WSL can create them, counted as the same folder, so the second was never backed up. Both are now.
+- A virus scanner that held a finished backup file for a moment ended the backup, and the next one deleted what was written. RestoreSafe now tries again for up to 30 seconds.
+- A folder with very many small files could need more than 999 backup files although the plan expected fewer; the backup was reported as finished but could not be restored. A backup that passes the limit now stops and asks for a larger `split_size_mb`.
+- Without `verify_after_backup`, a new backup is now opened once after it was written. If that fails, the run ends with a warning and deletes no old backups.
+- A file last changed on 1970-01-01 at 00:00 UTC, as some archives set it, keeps that time when it is restored; before, it got the time of the restore.
+- **Verify…** said that every file matched, without a warning, when the backup holds some files only in an older version because they could not be read when it was made. It now warns and the log names them, as a restore does; it also names files whose names Windows does not allow.
+- **Show log** below the progress bar flickered on Restore backup while a verification or restore ran, and was not at the right edge.
+- On Restore backup, a click on the line with the date of a backup did not always select the backup. It now does, whether its folders are shown or collapsed.
+- The window of a log or of details went on scrolling after the mouse wheel had stopped. It now stops with the wheel.
+- When the full backup that a differential needed turned out to be damaged, RestoreSafe made a new full backup instead, as it should, but the cleanup still counted the damaged one as a backup to keep. With `retention_keep: 2`, it then deleted the older, good one. The cleanup now reads the file list of each full backup it counts, leaves out a damaged one and keeps an older one instead. The Restore backup page shows the damaged backup as **Damaged**.
+- After a verification had found a full backup damaged, the next backup was still a differential of it. It ended as successful, but it couldn't be restored completely either. RestoreSafe now makes a new full backup then, and the cleanup doesn't count the damaged one as a backup to keep, so an older, good one stays. Damage that a restore comes across counts in the same way.
+- With `verify_after_backup: true`, Restore backup called a differential **Verified** although its full backup had never been verified, for example because you turned the setting on later, or had been found damaged. Right after a backup, only the differential's own data is read. It now counts as verified only when its full backup is too; **Verify…** reads both.
+- When a verification stopped because the network drive went away or another program had a file open, RestoreSafe called the backup damaged. It now says that the verification failed, and the backup keeps its status.
+- When a backup had been verified while the clock of the PC was ahead, or in another time zone, damage that a later verification found could be taken for the older result. Restore backup then went on to call the backup verified, and the next backup was a differential of it. The result found last now always counts.
+- When you deleted a damaged differential and then the log it left, RestoreSafe also forgot that its full backup was the damaged one, and the next backup was a differential of it again. It now keeps that result.
+- A restore that failed because the drive couldn't read a backup file, for example at a bad sector, didn't count as a sign of damage, and the next backup was a differential of that backup. It now counts like a wrong checksum. The same holds for content that decrypts well but doesn't have the right form.
+- When another program has a log in the backup directory locked, a backup now warns that it can't know whether that log names a damaged backup, and deletes no old backups.
+- Deleting the log of a run is refused while that log names a backup as damaged whose files aren't complete at the moment. Before, this was forgotten, and the next backup could be a differential of it.
+- When two folders to back up had the same name and the drive of one wasn't connected, the pages showed the other one as if it had never been backed up, because it lost its longer backup name. It now keeps it.
+- A page that is longer than the window flickered while you scrolled it. It no longer does.
+- The window flickered when you dragged the bar below a table, and before the result of a backup, restore or verification appeared. It no longer does.
+- After you had dragged the bar in the Create backup window, the text below the table could stay cut off.
+
+### Dependencies
+- `github.com/phsc84/safekit` 1.2.0 (new): the controls of the window, which were part of RestoreSafe before, are now in a module of their own by the same author, shared with two other programs. They look and work as before.
+
 ## [2.3.0] - 2026-12-21
 
 ### Security

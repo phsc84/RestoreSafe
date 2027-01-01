@@ -14,58 +14,51 @@ import (
 
 // spaceWarning is the warning for a differential that fits by its estimate
 // but not if it stored every file again.
-func spaceWarning(where string, est spaceEstimate, freeBytes uint64) string {
-	return fmt.Sprintf("Enough free space %s for the files changed since the full backup (about %s), but not if the differential stores everything again (up to %s; free: %s). Moved or renamed files count as new. If the space runs out, the backup stops and removes the unfinished backup set.",
-		where, fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)), fsx.FormatBytesBinary(freeBytes))
+func spaceWarning(est spaceEstimate, freeBytes uint64) string {
+	return fmt.Sprintf("Enough free space in the backup directory for the files changed since the full backup (about %s), but not if everything is backed up again (up to %s; free: %s). Moved or renamed files count as new. If the space runs out, the backup stops and removes the unfinished backup set.",
+		fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)), fsx.FormatBytesBinary(freeBytes))
 }
 
-// validateTargetSpaceForBackup checks the free space in the backup
+// validateTargetSpaceForBackup checks the free space of the backup
 // directory: an error when even the estimate does not fit, a warning when
 // only the estimate fits.
-func validateTargetSpaceForBackup(backupDir string, est spaceEstimate) (warning string, err error) {
-	freeBytes, err := fsx.QueryFreeSpaceBytes(backupDir)
-	if err != nil {
+func validateTargetSpaceForBackup(free fsx.FreeSpace, est spaceEstimate) (warning string, err error) {
+	if free.Err != nil {
 		return "", nil
 	}
-	if fsx.IsSpaceInsufficient(est.likely, freeBytes) {
-		return "", fsx.InsufficientBackupSpace(uint64(est.likely), freeBytes)
+	if fsx.IsSpaceInsufficient(est.likely, free.Bytes) {
+		return "", fsx.InsufficientBackupSpace(uint64(est.likely), free.Bytes)
 	}
-	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, freeBytes) {
-		return spaceWarning("in the backup directory", est, freeBytes), nil
+	if est.anyDiff && fsx.IsSpaceInsufficient(est.full, free.Bytes) {
+		return spaceWarning(est, free.Bytes), nil
 	}
 	return "", nil
 }
 
 const (
-	// partCountSafetyMarginPercent inflates the raw source size before
-	// estimating the part count. The encrypted stream carries the source data
-	// plus TAR framing (a 512-byte header and padding per file) and a small
-	// per-chunk encryption tag, so the on-disk size is always somewhat larger
-	// than the raw directory size. The margin keeps backups whose estimate sits
-	// just under the limit from silently crossing it at runtime.
+	// partCountSafetyMarginPercent and partCountBytesPerFile inflate the size
+	// of a source before estimating its part count: a set also holds, for
+	// each file, a TAR header, its padding and an entry in the file list,
+	// and a small tag per chunk. With many tiny files, that is far more than
+	// the files themselves.
 	partCountSafetyMarginPercent = 5
+	partCountBytesPerFile        = 2 << 10
 
-	// partCountWarnThreshold is the estimated part count (with margin) at which
-	// the preflight warns that a source is approaching the limit, so users can
+	// partCountWarnThreshold is the estimated part count at which the
+	// preflight warns that a source is approaching the limit, so users can
 	// raise split_size_mb before a growing backup eventually crosses it.
 	partCountWarnThreshold = naming.MaxPartSequence * 9 / 10
 )
 
-// estimatePartCount returns the number of fixed-size parts needed to hold
-// sizeBytes (ceiling division). splitSizeBytes <= 0 yields 0.
-func estimatePartCount(sizeBytes, splitSizeBytes int64) int64 {
+// estimatePartCount returns the number of parts that a full backup of a
+// source with sizeBytes in files files is expected to need. splitSizeBytes
+// <= 0 yields 0.
+func estimatePartCount(sizeBytes int64, files int, splitSizeBytes int64) int64 {
 	if splitSizeBytes <= 0 {
 		return 0
 	}
-	return (sizeBytes + splitSizeBytes - 1) / splitSizeBytes
-}
-
-// estimatePartCountWithMargin estimates the part count after inflating the raw
-// size by partCountSafetyMarginPercent to account for archive and encryption
-// overhead.
-func estimatePartCountWithMargin(sizeBytes, splitSizeBytes int64) int64 {
-	withMargin := sizeBytes + sizeBytes*partCountSafetyMarginPercent/100
-	return estimatePartCount(withMargin, splitSizeBytes)
+	stored := sizeBytes + sizeBytes*partCountSafetyMarginPercent/100 + int64(files)*partCountBytesPerFile
+	return (stored + splitSizeBytes - 1) / splitSizeBytes
 }
 
 // partCountAdvisory returns a preflight warning when the largest source is near
@@ -84,31 +77,19 @@ func partCountAdvisory(maxPartCount int64) string {
 // validateBackupPartCount rejects backups that would produce more part files
 // than the naming scheme can represent (see naming.MaxPartSequence). Each source
 // directory is written as its own sequence of parts starting at 1, so the limit
-// is checked per source. The estimate uses the source size and configured split
-// size (plus a safety margin for overhead); both are known before the backup starts.
-func validateBackupPartCount(cfg *config.Config, sources []plan.Source) error {
-	splitSizeBytes := cfg.SplitSizeMB * 1024 * 1024
-	if splitSizeBytes <= 0 {
-		return nil
-	}
-
+// is checked per source, from what was measured of it. A source that could not
+// be measured is left to the backup itself, which stops at the limit.
+func validateBackupPartCount(cfg *config.Config, sources []plan.Source, sizes sourceSizes) error {
 	for _, source := range sources {
-		if source.Err != nil || source.Skip {
+		m, ok := sizes.measures[source.BackupName]
+		if !ok || source.Skip {
 			continue
 		}
-
-		size, err := fsx.DirectorySizeBytes(source.Resolved)
-		if err != nil {
-			// Size could not be determined; the runtime path handles I/O errors.
-			continue
-		}
-
-		estimatedParts := estimatePartCountWithMargin(size, splitSizeBytes)
-		if estimatedParts > naming.MaxPartSequence {
-			return problem.Errorf("The backup of %s (%s) would need about %d files of %d MB; one backup can have %d.", problem.Path(source.Resolved), fsx.FormatBytesBinary(uint64(size)), estimatedParts, cfg.SplitSizeMB, naming.MaxPartSequence).WithRemedy("Set a larger split_size_mb in config.yaml, or back up its subfolders one by one.")
+		parts := estimatePartCount(m.Total, m.Files, cfg.SplitSizeMB*1024*1024)
+		if parts > naming.MaxPartSequence {
+			return problem.Errorf("The backup of %s (%s) would need about %d files of %d MB; one backup can have %d.", problem.Path(source.Resolved), fsx.FormatBytesBinary(uint64(m.Total)), parts, cfg.SplitSizeMB, naming.MaxPartSequence).WithRemedy("Set a larger split_size_mb in config.yaml, or back up its subfolders one by one.")
 		}
 	}
-
 	return nil
 }
 
@@ -120,14 +101,11 @@ type spaceEstimate struct {
 	// differential stored every file again.
 	full int64
 	// likely counts all files of full backups and, for differentials, the
-	// files written or created since their full backup (see
+	// files written, created or changed since their full backup (see
 	// archive.MeasureSource).
 	likely int64
 	// anyDiff is set when a directory gets a differential.
 	anyDiff bool
-	// sizes are the sizes of all files per measured source, for the part
-	// count.
-	sizes []int64
 	// folders are full and likely per backup name.
 	folders map[string]folderSize
 	// warnings name sources that could not be measured.
@@ -137,9 +115,12 @@ type spaceEstimate struct {
 // folderSize is the measured size of one source directory, with what its
 // backup leaves out and what it downloads (archive.SourceMeasure).
 type folderSize struct {
-	full, likely              int64
-	leftOut, badNames, online int
-	onlineBytes               int64
+	full, likely                     int64
+	files                            int
+	leftOut, other, badNames, online int
+	onlineBytes                      int64
+	// kept is archive.SourceMeasure.Kept.
+	kept map[string]int64
 }
 
 // toRead returns the bytes a backup of the folder is expected to read:
@@ -178,9 +159,6 @@ func measureSources(cfg *config.Config, backupDir string, sources []plan.Source,
 			continue
 		}
 		name := src.BackupName
-		if name == "" {
-			name = naming.DirectoryBaseName(src.Resolved)
-		}
 		var since time.Time
 		if folder := plans[name]; folder.IsDiff() {
 			since = folder.Base.Created()
@@ -203,14 +181,13 @@ func (s sourceSizes) estimate(plans map[string]*plan.Folder) spaceEstimate {
 	est := spaceEstimate{folders: make(map[string]folderSize), warnings: s.warnings}
 	for _, name := range s.names {
 		m := s.measures[name]
-		size := folderSize{full: m.Total, likely: m.Total, leftOut: m.LeftOut, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes}
+		size := folderSize{full: m.Total, likely: m.Total, files: m.Files, leftOut: m.LeftOut, other: m.Other, badNames: m.BadNames, online: m.Online, onlineBytes: m.OnlineBytes, kept: m.Kept}
 		if plans[name].IsDiff() && s.diffs[name] {
 			size.likely = m.Changed
 			est.anyDiff = true
 		}
 		est.full += size.full
 		est.likely += size.likely
-		est.sizes = append(est.sizes, m.Total)
 		est.folders[name] = size
 	}
 	return est
@@ -221,6 +198,6 @@ func (est spaceEstimate) neededText() string {
 	if !est.anyDiff {
 		return fsx.FormatBytesBinary(uint64(est.full))
 	}
-	return fmt.Sprintf("about %s (files changed since the full backup); up to %s if everything is stored again",
+	return fmt.Sprintf("about %s (files changed since the full backup); up to %s if everything is backed up again",
 		fsx.FormatBytesBinary(uint64(est.likely)), fsx.FormatBytesBinary(uint64(est.full)))
 }

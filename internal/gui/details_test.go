@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/phsc84/restoresafe/internal/gui/view"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // While a run lasts, its lines are in a file in TEMP and the log file may
@@ -46,5 +50,24 @@ func TestCannotOpenNamesThePathOnce(t *testing.T) {
 	msg := cannotOpen(filepath.ToSlash(path), err)
 	if strings.Count(msg, "X1PCDB") != 1 || !strings.Contains(msg, path) || strings.Contains(msg, "/") {
 		t.Fatalf("message %q", msg)
+	}
+}
+
+// BK-5: the checkbox of the log window shows only warnings and errors while
+// it is on.
+func TestLogCheckboxFilters(t *testing.T) {
+	_, win := testTheme(t)
+	box, err := win32.CreateWindow(0, "BUTTON", "", win32.WS_CHILD|win32.BS_AUTOCHECKBOX, 0, 0, 10, 10, win, idViewerWarnings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []view.LogFilter
+	d := &detailsDialog{hwnd: win, onlyWarnings: box, refilter: func(_ win32.HWND, f view.LogFilter) { got = append(got, f) }}
+	for _, on := range []bool{true, false} {
+		win32.SetChecked(box, on)
+		d.message(win, win32.WM_COMMAND, idViewerWarnings, uintptr(box))
+	}
+	if len(got) != 2 || got[0] != view.LogWarnings || got[1] != view.LogAll {
+		t.Errorf("filters %v", got)
 	}
 }

@@ -10,13 +10,14 @@ import (
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/logging"
 	"github.com/phsc84/restoresafe/internal/workflow/backup"
 	"github.com/phsc84/restoresafe/internal/workflow/deletion"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/restore"
 	"github.com/phsc84/restoresafe/internal/workflow/verify"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // runState is the worker of the operation in progress; a.machine holds its
@@ -55,6 +56,8 @@ type opRequest struct {
 	// deleting is the list the Delete window showed, which a deletion
 	// deletes (core spec 9.1).
 	deleting []catalog.SetInfo
+	// deleteLog is, for a deletion without sets, the run whose log it deletes.
+	deleteLog naming.BackupID
 }
 
 // startOperation runs req in a worker goroutine. A backup opens its plan
@@ -112,7 +115,7 @@ func (a *app) startOperation(req opRequest) {
 		case flow.OpVerify:
 			err = verify.Run(ctx, u, cfg, exeDir, verify.Request{Sets: req.sets})
 		case flow.OpDelete:
-			err = deletion.Run(ctx, u, cfg, exeDir, deletion.Request{Sets: req.sets, Confirmed: req.deleting})
+			err = deletion.Run(ctx, u, cfg, exeDir, deletion.Request{Sets: req.sets, Confirmed: req.deleting, Log: req.deleteLog})
 		}
 	}()
 }
@@ -125,10 +128,30 @@ func (a *app) runStarted() {
 	a.focusPage()
 }
 
+// runShown is what decides which card an operation has on its page.
+type runShown struct {
+	run  *flow.Run
+	busy bool
+	done bool
+}
+
+// cardChanged says whether the operation needs another card than the one that
+// was shown last.
+func (a *app) cardChanged() bool {
+	now := runShown{run: a.machine.Current(), busy: a.machine.Busy(), done: a.machine.Stage() == flow.StageFinished}
+	changed := now != a.shownRun
+	a.shownRun = now
+	return changed
+}
+
 // refreshRun shows the state of the operation on its page, and on the
-// taskbar button.
+// taskbar button. A progress report changes a few texts in place; another
+// card changes the page at once.
 func (a *app) refreshRun() {
 	if !a.shellWaits() {
+		if a.cardChanged() {
+			defer a.atOnce()()
+		}
 		a.shell.create.updateRun()
 		a.shell.restore.updateRun()
 	}
@@ -222,9 +245,11 @@ func (a *app) onWorkerDone() {
 		a.refreshRun()
 		return
 	}
+	shown := a.atOnce()
 	a.startCheck()
 	a.refreshRun()
 	a.focusPage()
+	shown()
 	a.updateTaskbar()
 	if !win32.IsForeground(a.hwnd) {
 		win32.FlashUntilActive(a.hwnd)
@@ -233,6 +258,7 @@ func (a *app) onWorkerDone() {
 
 // dismiss ends the shown result: the Create backup page shows the state again.
 func (a *app) dismiss() {
+	defer a.atOnce()()
 	a.machine.Dismiss()
 	a.refreshShell()
 	a.updateTaskbar()
@@ -294,6 +320,10 @@ func (a *app) showResultDetails() {
 
 // onClose handles closing the window (GUI spec 6.4, 12.4).
 func (a *app) onClose() {
+	if a.editor != nil { // from the taskbar: it asks about changes
+		a.editor.command(win32.IDCANCEL)
+		return
+	}
 	switch a.machine.CloseRequested() {
 	case flow.CloseNow:
 		win32.DestroyWindow(a.hwnd)
@@ -389,13 +419,26 @@ func (a *app) deleteBackup(bar view.ActionBar) {
 	if a.machine.Busy() {
 		return
 	}
+	if bar.DeleteLog != "" {
+		if !a.confirm(a.hwnd, view.DeleteLogConfirm(bar)) || a.machine.Busy() {
+			return
+		}
+		a.startDeletion(opRequest{op: flow.OpDelete, deleteLog: bar.DeleteLog}, bar.What, flow.DeletePlan{LogOnly: true})
+		return
+	}
 	d, ok := view.DeleteDialogOf(a.snapshot, bar, time.Now())
 	if !ok || !a.confirmDelete(d) || a.machine.Busy() {
 		return
 	}
-	a.startOperation(opRequest{op: flow.OpDelete, sets: d.Sets, deleting: d.List})
+	a.startDeletion(opRequest{op: flow.OpDelete, sets: d.Sets, deleting: d.List}, d.What, flow.DeletePlan{Sets: len(d.List), Bytes: d.Bytes, Alone: d.Alone})
+}
+
+// startDeletion starts the deletion req; what and p word its progress and
+// its result.
+func (a *app) startDeletion(req opRequest, what string, p flow.DeletePlan) {
+	a.startOperation(req)
 	if r := a.machine.Current(); r != nil && r.Op == flow.OpDelete {
-		r.What, r.Delete = d.What, &flow.DeletePlan{Sets: len(d.List), Bytes: d.Bytes, Alone: d.Alone}
+		r.What, r.Delete = what, &p
 		a.refreshRun()
 	}
 }

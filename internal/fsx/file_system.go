@@ -4,7 +4,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/phsc84/restoresafe/internal/problem"
 )
@@ -26,42 +25,4 @@ func ValidateSourceDirectory(resolved string) error {
 		return problem.New("The folder can't be read: " + problem.Reason(err) + ".").WithCause(err).WithRemedy("Check that you may read it.")
 	}
 	return nil
-}
-
-// DirectorySizeBytes returns the total size of regular files under root.
-// Symlinks are skipped to avoid traversing external locations.
-func DirectorySizeBytes(root string) (int64, error) {
-	var total int64
-
-	info, err := os.Stat(root)
-	if err != nil {
-		return 0, err
-	}
-	if !info.IsDir() {
-		return 0, problem.Errorf("%s is a file, not a folder.", problem.Path(root)).WithRemedy("Put only folders under source_directories in config.yaml.")
-	}
-
-	err = filepath.WalkDir(root, func(path string, d os.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if d.IsDir() {
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-
-		fileInfo, err := d.Info()
-		if err != nil {
-			return err
-		}
-		total += fileInfo.Size()
-		return nil
-	})
-	if err != nil {
-		return total, err
-	}
-
-	return total, nil
 }

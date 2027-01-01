@@ -12,7 +12,8 @@ param(
   [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Config,
   [Parameter(Mandatory)][string]$Out,
-  [string]$Only = ""  # comma-separated conditions; all when empty
+  [string]$Only = "",  # comma-separated conditions; all when empty
+  [switch]$ParkMouse  # for the comparison of two builds (Save-StableShot)
 )
 . "$PSScriptRoot\GuiDriver.ps1"
 
@@ -41,13 +42,14 @@ foreach ($condition in $expected.Keys) {
   if ($Only -and ($Only -split ",") -notcontains $condition) { continue }
   $dir = Join-Path $Out $condition
   $cfg = & "$PSScriptRoot\New-TestCondition.ps1" -Config $Config -Condition $condition -Out $dir
+  $main = $null
   $p = Start-Process $Exe -ArgumentList "-config=`"$cfg`"" -PassThru
   try {
     $main = Wait-Until { Find-Window $p.Id "RestoreSafeMainWindow" } 20 "RestoreSafe window"
     $title = Wait-Until { $t = Text-Of $main HeroTitle; if ($t -and $t -notlike "Checking*") { $t } } 30 "the health check"
     Start-Sleep -Milliseconds 500
     $primary = Text-Of $main HeroPrimary
-    Save-StableShot $main (Join-Path $Out "$condition.png")
+    Save-StableShot $main (Join-Path $Out "$condition.png") -ParkMouse:$ParkMouse
     $want = $expected[$condition]
     $ok = ($title -like $want[0]) -and ($primary -eq $want[1])
     if (-not $ok) { $failed++ }
@@ -57,7 +59,7 @@ foreach ($condition in $expected.Keys) {
     "FAIL  {0,-21} {1}" -f $condition, $_
     $failed++
   } finally {
-    Stop-Process $p -Force -ErrorAction SilentlyContinue
+    Close-App $p $main
   }
 }
 if ($failed) { "$failed condition(s) failed"; exit 1 }

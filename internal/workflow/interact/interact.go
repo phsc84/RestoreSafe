@@ -92,7 +92,7 @@ type UI interface {
 
 	// ConfirmStart asks whether to start the action ("restore" or
 	// "verification") of the plan shown.
-	ConfirmStart(action string) (bool, error)
+	ConfirmStart() (bool, error)
 	// ConfirmBackupStart asks whether to start the backup of the plan shown,
 	// offering the answers in opts.
 	ConfirmBackupStart(opts BackupStartOptions) (BackupStart, error)

@@ -2,9 +2,10 @@ package gui
 
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 	"github.com/phsc84/restoresafe/internal/workflow/restore"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // startCheck checks the choices after delayMs, or now.

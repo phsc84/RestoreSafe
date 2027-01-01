@@ -51,13 +51,13 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		return err
 	}
 
-	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Verification", "verification")
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Verification")
 	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, verifications: sel.Verifications, backupDir: backupDir, logPath: sel.LogPath, masters: masters, log: sel.Log}
 	return op.run(ctx, u, sel.Warnings)
 }
 
@@ -67,6 +67,7 @@ type operation struct {
 	// selected are the sets to verify; inventory is the backup directory's,
 	// where the full backup of a differential is found.
 	selected, inventory []catalog.SetInfo
+	verifications       *job.Verifications
 	backupDir           string
 	logPath             string
 	masters             unlock.MasterKeys
@@ -128,9 +129,8 @@ func validateVerifyPreflight(items []job.SelectionItem) error {
 	)
 }
 
-// verifyAll verifies each selected set and returns the number of
-// files missing from the restore points because they could not be read
-// during backup.
+// verifyAll verifies each selected set and returns the number of files a
+// restore would not bring back as they were (verifyEntry).
 func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter) (int, error) {
 	skipped := 0
 	sizes := job.RestorePointSizes(o.selected, o.inventory)
@@ -138,11 +138,11 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 		missing, err := o.verifyEntry(ctx, job.Stamp(rep, interact.PhaseVerifying, n, len(o.selected), sizes), info.Entry, base, o.masters[info.Header.KeySet.ID])
 		if err != nil {
 			if ctx.Err() == nil {
-				o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultFailed, Set: info.Entry.String(), Nonce: info.Header.FactNonce(), Error: err.Error()})
+				o.verifications.RecordFailed(o.log, info.Entry, info.Header, err)
 			}
 			return problem.Errorf("The verification of %s stopped: %w.", info.Entry.DirectoryName, err)
 		}
-		o.log.Fact(logging.Fact{Kind: logging.FactVerify, Result: logging.ResultOK, Set: info.Entry.String(), Nonce: info.Header.FactNonce()})
+		o.verifications.RecordOK(o.log, info.Entry, info.Header, base)
 		skipped += missing
 		return nil
 	})
@@ -153,7 +153,10 @@ func (o *operation) verifyAll(ctx context.Context, rep interact.ProgressReporter
 }
 
 // verifyEntry verifies one restore point: a full backup, or a differential
-// together with its full backup base.
+// together with its full backup base. It returns the number of files that
+// could not be read during backup, missing or held in an older version, and of
+// files and folders whose names Windows doesn't allow, as a restore counts
+// them. Their content was checked like that of all others.
 func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReporter, entry naming.BackupEntry, base *naming.BackupEntry, master []byte) (int, error) {
 	set, baseSet, parts, closeAll, err := job.OpenRestorePoint(o.backupDir, entry, base)
 	if err != nil {
@@ -163,14 +166,20 @@ func (o *operation) verifyEntry(ctx context.Context, rep interact.ProgressReport
 
 	o.log.Info("Processing backup directory: %s", entry.DirectoryName)
 	var done atomic.Int64
-	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Verifying", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
-	m, err := restorepoint.Verify(ctx, set, baseSet, master, restorepoint.Output{Log: o.log, Done: &done})
+	stopReport := job.TrackProgress(rep, interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
+	m, err := restorepoint.Verify(ctx, set, baseSet, master, restorepoint.Output{Log: o.log, Done: &done, OnBaseError: func(err error) {
+		if ctx.Err() == nil {
+			o.verifications.RecordFailed(o.log, *base, baseSet.Header, err)
+		}
+	}})
 	stopReport()
 	if err != nil {
 		return 0, err
 	}
 	o.log.Info("  Verified: %d file(s), %d directory(s) in %d part file(s) - [%s] verified", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
-	return restorepoint.ReportSkippedFiles(m, entry.DirectoryName, o.log), nil
+	name := entry.DirectoryName
+	incomplete := restorepoint.ReportStaleFiles(m, name, o.log) + restorepoint.ReportSkippedFiles(m, name, o.log) + restorepoint.ReportUnrestorableNames(m, name, o.log)
+	return incomplete, nil
 }
 
 // verifyPlan describes the verification for the user, from the values the

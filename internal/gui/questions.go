@@ -3,8 +3,9 @@ package gui
 import (
 	"github.com/phsc84/restoresafe/internal/gui/flow"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
+
+	"github.com/phsc84/safekit/win32"
 )
 
 // questions shows the questions of an operation: the Create backup window,
@@ -76,7 +77,7 @@ func (q questions) LockWait(text string, answer func()) {
 // ConfirmStart waits for Start in the Verify window (figure 7.3); for a
 // restore, the Restore backup window answers it itself, as its Start was the
 // confirmation.
-func (q questions) ConfirmStart(action string, answer func(bool, error)) {
+func (q questions) ConfirmStart(answer func(bool, error)) {
 	if r := q.a.machine.Current(); r != nil && r.Op == flow.OpVerify {
 		if q.a.verify == nil {
 			answer(false, nil)

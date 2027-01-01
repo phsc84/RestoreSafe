@@ -25,8 +25,9 @@ func TestRestorePlanDescribesTheRestore(t *testing.T) {
 	noYubiKey := func() error { return nil }
 	planFor := func() interact.RestorePlan {
 		items := buildRestorePreflight(selected, infos, fx.RestoreRoot)
-		details := restorePreflightReport(cfg, fx.BackupDir, fx.RestoreRoot, items, config.AuthModePassword, noYubiKey)
-		return restorePlan(items, fx.RestoreRoot, fx.KeySet, details)
+		free := readTargetSpace(fx.RestoreRoot)
+		details := restorePreflightReport(cfg, fx.BackupDir, fx.RestoreRoot, free, items, config.AuthModePassword, noYubiKey)
+		return restorePlan(items, fx.RestoreRoot, free, fx.KeySet, details)
 	}
 
 	p := planFor()
@@ -40,7 +41,7 @@ func TestRestorePlanDescribesTheRestore(t *testing.T) {
 	if p.NeededBytes != set.Bytes || p.FreeBytes <= 0 || p.Destination != fx.RestoreRoot || p.HasErrors() {
 		t.Fatalf("unexpected plan: %+v", p)
 	}
-	if p.Unlock.Methods != config.AuthModePassword.Label() || p.Unlock.RecoveryCode || p.Details.Title != "Restore preflight" {
+	if !p.Unlock.Password || p.Unlock.RecoveryCode || p.Details.Title != "Restore preflight" {
 		t.Fatalf("unexpected unlock or details: %+v", p.Unlock)
 	}
 

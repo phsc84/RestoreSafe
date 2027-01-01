@@ -25,7 +25,7 @@ type fakeDialogs struct {
 	restorePlans []interact.RestorePlan
 	verifyPlans  []interact.VerifyPlan
 	lockWaits    []string
-	actions      []string
+	starts       int
 	confirmStart bool
 	codes        [][]byte
 	codeOK       bool
@@ -52,8 +52,8 @@ func (f *fakeDialogs) LockWait(text string, answer func()) {
 	f.lockWaits = append(f.lockWaits, text)
 	answer()
 }
-func (f *fakeDialogs) ConfirmStart(action string, answer func(bool, error)) {
-	f.actions = append(f.actions, action)
+func (f *fakeDialogs) ConfirmStart(answer func(bool, error)) {
+	f.starts++
 	answer(f.confirmStart, nil)
 }
 func (f *fakeDialogs) ChooseUnlockMethod(_ interact.UnlockChoice, answer func(bool, []byte, error)) {
@@ -111,12 +111,12 @@ func TestUIPasswordPassesTheQuestionOn(t *testing.T) {
 	d := &fakeDialogs{password: func(interact.SecretQuestion) ([]byte, error) { return []byte("pw"), nil }}
 	u := newTestUI(t, d)
 	wrong := errors.New("Wrong password.")
-	retry := interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}}
+	retry := interact.SecretQuestion{Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}}
 	if _, err := u.Password(retry); err != nil {
 		t.Fatal(err)
 	}
 	got, ok := d.questions[0].(interact.SecretQuestion)
-	if !ok || got.Action != "backup" || !got.Retry() || got.Left != 2 || got.Failure != wrong {
+	if !ok || !got.Retry() || got.Left != 2 || got.Failure != wrong {
 		t.Fatalf("the dialog got %+v", d.questions[0])
 	}
 }
@@ -166,9 +166,9 @@ func TestUIRestoreAndVerifyReachTheDialogs(t *testing.T) {
 	u := newTestUI(t, d)
 	u.ShowRestorePlan(interact.RestorePlan{Destination: "E:/Restore"})
 	u.ShowVerifyPlan(interact.VerifyPlan{Bytes: 42})
-	started, err := u.ConfirmStart("restore")
-	if err != nil || !started || len(d.actions) != 1 || d.actions[0] != "restore" {
-		t.Fatalf("start %v, err %v, actions %v", started, err, d.actions)
+	started, err := u.ConfirmStart()
+	if err != nil || !started || d.starts != 1 {
+		t.Fatalf("start %v, err %v, %d questions", started, err, d.starts)
 	}
 	if len(d.restorePlans) != 1 || d.restorePlans[0].Destination != "E:/Restore" || len(d.verifyPlans) != 1 || d.verifyPlans[0].Bytes != 42 {
 		t.Fatalf("plans: restore %+v, verify %+v", d.restorePlans, d.verifyPlans)
@@ -178,7 +178,7 @@ func TestUIRestoreAndVerifyReachTheDialogs(t *testing.T) {
 	}
 
 	d.confirmStart = false
-	if started, err := u.ConfirmStart("verification"); err != nil || started {
+	if started, err := u.ConfirmStart(); err != nil || started {
 		t.Fatalf("declined start: %v, %v", started, err)
 	}
 }
@@ -200,19 +200,19 @@ func TestUIRecoveryCodeAnswers(t *testing.T) {
 func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	if u.Bridge().FinalResult() != nil || u.Bridge().LogPath() != "" {
+	if u.b.FinalResult() != nil || u.b.LogPath() != "" {
 		t.Fatal("a new operation has no result and no log")
 	}
 	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", `C:\Temp\restoresafe-1-2026-09-30_ABC123.log`)
 	u.Progress(interact.Progress{Item: "Docs", Done: 7})
 	u.ShowResult(interact.Result{Warnings: 2})
-	if r := u.Bridge().FinalResult(); r == nil || r.Warnings != 2 {
+	if r := u.b.FinalResult(); r == nil || r.Warnings != 2 {
 		t.Fatalf("result %+v", r)
 	}
-	if u.Bridge().LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.Bridge().TakeProgress().Done != 7 {
+	if u.b.LogPath() != "D:/Backups/2026-09-30_ABC123.log" || u.b.TakeProgress().Done != 7 {
 		t.Fatal("log path or progress lost")
 	}
-	if path, live := u.Bridge().LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
+	if path, live := u.b.LiveLog(); path != "D:/Backups/2026-09-30_ABC123.log" || live != `C:\Temp\restoresafe-1-2026-09-30_ABC123.log` {
 		t.Fatalf("live log %q, %q", path, live)
 	}
 }
@@ -223,7 +223,7 @@ func TestUIResultLogAndProgressReachTheBridge(t *testing.T) {
 func TestUILogFailureReachesTheRun(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	b := u.Bridge()
+	b := u.b
 	u.LogStarted("D:/Backups/2026-09-30_ABC123.log", "")
 	if b.LogFailure() != nil || b.RunLog() != "D:/Backups/2026-09-30_ABC123.log" {
 		t.Fatalf("before a failure: %+v, %q", b.LogFailure(), b.RunLog())
@@ -278,11 +278,11 @@ func TestMachineClosesAfterTheUserConfirmedCancelAndClose(t *testing.T) {
 func TestUICancelAnswersQuestions(t *testing.T) {
 	t.Parallel()
 	u := NewUI(NewBridge(func(int) {}), &fakeDialogs{})
-	u.Bridge().Close()
+	u.b.Close()
 	if choice, err := u.ConfirmBackupStart(interact.BackupStartOptions{}); choice != interact.BackupCancel || err != nil {
 		t.Fatalf("start after cancel: %v, %v", choice, err)
 	}
-	if _, err := u.Password(interact.SecretQuestion{Action: "backup"}); !errors.Is(err, interact.ErrCancelled) {
+	if _, err := u.Password(interact.SecretQuestion{}); !errors.Is(err, interact.ErrCancelled) {
 		t.Fatalf("password after cancel: %v", err)
 	}
 }
@@ -414,11 +414,11 @@ func TestUIPasswordTypedWithTheUnlockChoice(t *testing.T) {
 	if recovery, err := u.ChooseUnlockMethod(interact.UnlockChoice{}); recovery || err != nil {
 		t.Fatalf("choice %v %v", recovery, err)
 	}
-	if pw, err := u.Password(interact.SecretQuestion{Action: "verification", Attempt: interact.Attempt{N: 1}}); string(pw) != "typed" || err != nil || asked != 0 {
+	if pw, err := u.Password(interact.SecretQuestion{Attempt: interact.Attempt{N: 1}}); string(pw) != "typed" || err != nil || asked != 0 {
 		t.Fatalf("the password typed with the choice: %q %v (asked %d)", pw, err, asked)
 	}
 	// A wrong password asks again, as a retry.
-	if pw, _ := u.Password(interact.SecretQuestion{Action: "verification", Attempt: interact.Attempt{N: 2}}); string(pw) != "again" || !d.questions[0].(interact.SecretQuestion).Retry() {
+	if pw, _ := u.Password(interact.SecretQuestion{Attempt: interact.Attempt{N: 2}}); string(pw) != "again" || !d.questions[0].(interact.SecretQuestion).Retry() {
 		t.Fatalf("retry %q %+v", pw, d.questions)
 	}
 

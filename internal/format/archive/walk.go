@@ -4,11 +4,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/phsc84/restoresafe/internal/fsx"
 )
 
 // What the walk records of each entry (core spec 6.4.1): it classifies an
@@ -26,20 +27,24 @@ const (
 	// walked.
 	kindFile entryKind = iota
 	kindDir
-	// kindLink is a name surrogate (symbolic link, junction, mount point):
-	// left out, never followed, counted and logged.
+	// kindLink is a name surrogate (symbolic link, junction, mount point) or
+	// an app alias: left out, never followed, counted and logged.
 	kindLink
-	// kindOther is a device, pipe or other non-file: left out, counted and
-	// logged.
+	// kindOther is a socket, pipe, device or other non-file: left out,
+	// counted and logged with a warning.
 	kindOther
 )
 
-// leftOutWords name the kinds the walk leaves out, for the log.
-var leftOutWords = map[entryKind]string{kindLink: "link", kindOther: "not a file or folder"}
-
-// badNameWords name, for the log, an entry left out because Windows can't
-// restore its name.
-const badNameWords = "name Windows can't restore"
+// The words that name, for the log, why the walk left an entry out.
+const (
+	linkWords  = "link"
+	otherWords = "not a file or folder"
+	// badNameWords: Windows can't restore its name.
+	badNameWords = "name Windows can't restore"
+	// sameNameWords: another entry in its folder has the same name but for
+	// case.
+	sameNameWords = "another name in its folder differs only in case"
+)
 
 const (
 	// reparseTagNameSurrogate is the bit IsReparseTagNameSurrogate tests:
@@ -48,11 +53,29 @@ const (
 	// attrRecallOnDataAccess marks a cloud file whose data is not on the
 	// device: reading it downloads it.
 	attrRecallOnDataAccess = 0x00400000
-	// The flags of GetFinalPathNameByHandle for a normalized path with a
-	// drive letter (FILE_NAME_NORMALIZED, VOLUME_NAME_DOS; x/sys has none).
-	fileNameNormalized = 0x0
-	volumeNameDOS      = 0x0
 )
+
+// Reparse tags of entries that hold no data and can't be opened, although
+// they are no name surrogates (2.4.0 SF-99).
+const (
+	// reparseTagAppExecLink is an app alias, such as python.exe in
+	// %LOCALAPPDATA%\Microsoft\WindowsApps: it leads to the program of an app.
+	reparseTagAppExecLink = 0x8000001B
+	// The socket files of Windows and WSL, and WSL's pipes and devices.
+	reparseTagUnixSocket  = 0x80000023
+	reparseTagWSLPipe     = 0x80000024
+	reparseTagWSLCharDev  = 0x80000025
+	reparseTagWSLBlockDev = 0x80000026
+)
+
+// holdsNoData reports whether tag is one of a socket, pipe or device.
+func holdsNoData(tag uint32) bool {
+	switch tag {
+	case reparseTagUnixSocket, reparseTagWSLPipe, reparseTagWSLCharDev, reparseTagWSLBlockDev:
+		return true
+	}
+	return false
+}
 
 // kindOf classifies an entry from its attributes and its reparse tag (0
 // without reparse point); regular is whether os reports a regular file.
@@ -63,6 +86,10 @@ func kindOf(attrs, tag uint32, regular bool) entryKind {
 		return kindLink
 	case attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0:
 		return kindDir
+	case reparse && tag == reparseTagAppExecLink:
+		return kindLink
+	case reparse && holdsNoData(tag):
+		return kindOther
 	case reparse || regular:
 		return kindFile
 	}
@@ -116,31 +143,57 @@ func classify(path string, info fs.FileInfo) (entryKind, error) {
 	return kindOf(attrs, tag, info.Mode().IsRegular()), nil
 }
 
-// isWalkedDir reports whether the walk descends into d: a directory, also
-// one whose reparse point holds data, which fs reports as irregular.
-func isWalkedDir(path string, d fs.DirEntry) bool {
-	if d == nil {
-		return false
-	}
-	if d.IsDir() {
-		return true
-	}
-	if d.Type()&fs.ModeIrregular == 0 {
-		return false
+// irregular is an entry with a reparse point that fs reports as irregular,
+// classified once. Otherwise a tag that can't be read for a moment could
+// make the walk record a folder but not descend into it, and the backup
+// would lack its files without a word.
+type irregular struct {
+	fs.DirEntry
+	kind entryKind
+	err  error
+}
+
+// classified returns d as the walk passes it on: an irregular entry with its
+// kind.
+func classified(path string, d fs.DirEntry) fs.DirEntry {
+	if d.IsDir() || d.Type()&fs.ModeIrregular == 0 {
+		return d
 	}
 	info, err := d.Info()
 	if err != nil {
+		return irregular{d, kindOther, err}
+	}
+	kind, err := classifyFn(path, info)
+	return irregular{d, kind, err}
+}
+
+// classifyFn is classify; tests replace it.
+var classifyFn = classify
+
+// kindAt is the kind of the entry d of the walk.
+func kindAt(path string, d fs.DirEntry, info fs.FileInfo) (entryKind, error) {
+	if i, ok := d.(irregular); ok {
+		return i.kind, i.err
+	}
+	return classifyFn(path, info)
+}
+
+// isWalkedDir reports whether the walk descends into d: a directory, also
+// one whose reparse point holds data, which fs reports as irregular.
+func isWalkedDir(d fs.DirEntry) bool {
+	if d == nil {
 		return false
 	}
-	kind, err := classify(path, info)
-	return err == nil && kind == kindDir
+	i, ok := d.(irregular)
+	return d.IsDir() || (ok && i.err == nil && i.kind == kindDir)
 }
 
 // walk is filepath.WalkDir, except that it also descends into a directory
 // whose reparse point holds data (isWalkedDir); like WalkDir, it follows no
-// link. The code follows filepath.WalkDir, with isWalkedDir for d.IsDir.
+// link below root; root itself may be one that resolveRoot couldn't resolve.
+// The code follows filepath.WalkDir, with isWalkedDir for d.IsDir.
 func walk(root string, fn fs.WalkDirFunc) error {
-	info, err := os.Lstat(root)
+	info, err := os.Stat(root)
 	if err != nil {
 		err = fn(root, nil, err)
 	} else {
@@ -153,7 +206,8 @@ func walk(root string, fn fs.WalkDirFunc) error {
 }
 
 func walkDir(path string, d fs.DirEntry, fn fs.WalkDirFunc) error {
-	dir := isWalkedDir(path, d)
+	d = classified(path, d)
+	dir := isWalkedDir(d)
 	if err := fn(path, d, nil); err != nil || !dir {
 		if err == filepath.SkipDir && dir {
 			err = nil // the directory is skipped
@@ -184,8 +238,8 @@ func walkDir(path string, d fs.DirEntry, fn fs.WalkDirFunc) error {
 // skipDirOrNil returns filepath.SkipDir for an entry the walk would descend
 // into, so that it doesn't; nil for any other entry, for which SkipDir
 // would skip the rest of its directory.
-func skipDirOrNil(path string, d fs.DirEntry) error {
-	if isWalkedDir(path, d) {
+func skipDirOrNil(d fs.DirEntry) error {
+	if isWalkedDir(d) {
 		return filepath.SkipDir
 	}
 	return nil
@@ -195,27 +249,17 @@ func skipDirOrNil(path string, d fs.DirEntry) error {
 // or, when it is a junction, symbolic link or mount point (a redirected
 // Documents folder), its target, resolved once (core spec 6.4.1). The walk
 // follows no link, so without this a linked source would be backed up
-// empty. A path that can't be resolved is returned as it is.
+// empty. A path that can't be resolved, as on some virtual drives, whose
+// final paths Windows doesn't know, is returned as it is.
 func resolveRoot(dir string) string {
 	if fi, err := os.Lstat(dir); err != nil || fi.IsDir() {
 		return dir
 	}
-	f, err := os.Open(dir)
-	if err != nil {
-		return dir
+	if target, ok := resolvePath(dir); ok {
+		return target
 	}
-	defer f.Close()
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetFinalPathNameByHandle(windows.Handle(f.Fd()), &buf[0], uint32(len(buf)), fileNameNormalized|volumeNameDOS)
-	if err != nil || n == 0 || int(n) >= len(buf) {
-		return dir
-	}
-	p := windows.UTF16ToString(buf[:n])
-	switch {
-	case strings.HasPrefix(p, `\\?\UNC\`):
-		p = `\\` + p[len(`\\?\UNC\`):]
-	case strings.HasPrefix(p, `\\?\`):
-		p = p[len(`\\?\`):]
-	}
-	return p
+	return dir
 }
+
+// resolvePath is fsx.ResolvePath; tests replace it.
+var resolvePath = fsx.ResolvePath

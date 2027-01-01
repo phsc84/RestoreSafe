@@ -8,12 +8,13 @@ import (
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/naming"
+	"github.com/phsc84/restoresafe/internal/security/password"
 	"github.com/phsc84/restoresafe/internal/workflow/interact"
 )
 
 func TestUnlockDialog(t *testing.T) {
 	t.Parallel()
-	d := UnlockDialogOf(interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 1, Left: 3}})
+	d := UnlockDialogOf(interact.SecretQuestion{Attempt: interact.Attempt{N: 1, Left: 3}})
 	if d.Title != "Unlock your backups" || d.Intro != "Enter the password of your backups." || d.Error != "" {
 		t.Fatalf("first question %+v", d)
 	}
@@ -22,11 +23,11 @@ func TestUnlockDialog(t *testing.T) {
 	}
 
 	wrong := errors.New("Wrong password.")
-	d = UnlockDialogOf(interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}})
+	d = UnlockDialogOf(interact.SecretQuestion{Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}})
 	if d.Error != "Wrong password. 2 attempts left." {
 		t.Fatalf("retry %q", d.Error)
 	}
-	d = UnlockDialogOf(interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 3, Left: 1, Failure: wrong}})
+	d = UnlockDialogOf(interact.SecretQuestion{Attempt: interact.Attempt{N: 3, Left: 1, Failure: wrong}})
 	if d.Error != "Wrong password. 1 attempt left." {
 		t.Fatalf("last retry %q", d.Error)
 	}
@@ -39,7 +40,7 @@ func TestUnlockDialog(t *testing.T) {
 
 	// A lone surrogate (core 6.6) asks again with the same fields and its
 	// own error, which replaces the one of the attempt.
-	d = UnlockDialogOf(interact.SecretQuestion{Action: "backup", Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}})
+	d = UnlockDialogOf(interact.SecretQuestion{Attempt: interact.Attempt{N: 2, Left: 2, Failure: wrong}})
 	again := d.WithInvalidText()
 	if !strings.Contains(again.Error, "incomplete character") || again.Title != d.Title || len(again.Fields) != 1 || !again.Fields[0].Masked {
 		t.Fatalf("asked again after a lone surrogate: %+v", again)
@@ -84,6 +85,35 @@ func TestNewKeysDialogsCountTheSteps(t *testing.T) {
 	checkWriting(t, NewPasswordDialogOf(mismatch, all))
 }
 
+// GUI spec 13.3: when the code stays on the clipboard, the user learns it and
+// what to do.
+func TestCodeLeftNotice(t *testing.T) {
+	t.Parallel()
+	n := CodeLeftNotice()
+	if n.Instruction != "Your recovery code is still on the clipboard" || !strings.Contains(n.Content, "Copy something else") || n.Yes != "OK" || n.No != "" {
+		t.Errorf("notice %+v", n)
+	}
+	checkWriting(t, n)
+}
+
+// SPEC-password 4: the hint, and why a password was refused.
+func TestNewPasswordDialogWordsTheStrengthRules(t *testing.T) {
+	t.Parallel()
+	const choices = "one your password manager creates, or six random words."
+	keys := interact.KeyPlan{New: true, Password: true}
+	for failure, want := range map[error]string{
+		nil:                    "",
+		password.ErrDigitsOnly: "A password of digits only needs at least 20 of them. Use " + choices,
+		password.ErrGuessable:  "This password is too easy to guess: it is mostly common words, names, years, repetitions or rows of keys. Use " + choices,
+	} {
+		d := NewPasswordDialogOf(interact.NewPasswordQuestion{MinLength: 12, Attempt: interact.Attempt{N: 5, Failure: failure}}, keys)
+		if d.Error != want || !strings.HasPrefix(d.Hint, "At least 12 characters. Safe choices: "+choices) {
+			t.Errorf("%v: error %q, hint %q", failure, d.Error, d.Hint)
+		}
+		checkWriting(t, d)
+	}
+}
+
 func TestUnlockChoiceByKeyType(t *testing.T) {
 	t.Parallel()
 	older := &interact.OtherKeys{
@@ -103,10 +133,10 @@ func TestUnlockChoiceByKeyType(t *testing.T) {
 	checkWriting(t, d)
 
 	// The password dialog of other keys names them too, until a retry.
-	if d := UnlockDialogOf(interact.SecretQuestion{Action: "restore", Keys: older, Attempt: interact.Attempt{N: 1, Left: 3}}); !strings.Contains(d.Hint, "Docs_ABC123_2026-09-01") {
+	if d := UnlockDialogOf(interact.SecretQuestion{Keys: older, Attempt: interact.Attempt{N: 1, Left: 3}}); !strings.Contains(d.Hint, "Docs_ABC123_2026-09-01") {
 		t.Fatalf("other keys %+v", d)
 	}
-	retry := interact.SecretQuestion{Action: "restore", Keys: older, Attempt: interact.Attempt{N: 2, Left: 2, Failure: errors.New("Wrong password.")}}
+	retry := interact.SecretQuestion{Keys: older, Attempt: interact.Attempt{N: 2, Left: 2, Failure: errors.New("Wrong password.")}}
 	if d := UnlockDialogOf(retry); d.Hint != "" {
 		t.Fatalf("a retry shows the error instead: %+v", d)
 	}

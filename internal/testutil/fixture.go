@@ -165,6 +165,8 @@ func WriteDiffSet(t testing.TB, srcDir, backupDir string, base naming.BackupEntr
 		KeySet:         *ks,
 		Master:         master,
 		SplitSizeBytes: defaultSplitSizeMB * 1024 * 1024,
+		// A file the test locks keeps its older version.
+		SkipUnreadable: true,
 	})
 	if err != nil {
 		t.Fatalf("setwriter.Write (differential): %v", err)

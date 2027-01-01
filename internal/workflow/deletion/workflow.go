@@ -1,11 +1,13 @@
 // Package deletion deletes a backup by hand (core spec 9.1): the sets of
-// one backup run, or one incomplete set, and with a full backup the rest of
-// its chain.
+// one backup run or of one of its folders, or one incomplete set, and with
+// a full backup the rest of its chain; or the log of a run without sets.
 package deletion
 
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -20,12 +22,15 @@ import (
 
 // Request is what the user chose to delete.
 type Request struct {
-	// Sets are the selected sets: those of one backup run, or one
-	// incomplete set.
+	// Sets are the selected sets: those of one backup run or of one of its
+	// folders, or one incomplete set.
 	Sets []naming.BackupEntry
 	// Confirmed is the list the user confirmed, plan.Deletion of the
 	// inventory the window showed; the workflow deletes only that list.
 	Confirmed []catalog.SetInfo
+	// Log is, instead of both, a run without a complete set, whose log is
+	// deleted.
+	Log naming.BackupID
 }
 
 // testHookBeforeSet, nil outside tests, runs before the parts of the n-th
@@ -49,6 +54,9 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 	infos, err := catalog.Inventory(backupDir)
 	if err != nil {
 		return err
+	}
+	if req.Log != "" {
+		return deleteLog(u, backupDir, req.Log, infos)
 	}
 	sets, err := plan.Deletion(req.Sets, infos)
 	if err != nil {
@@ -87,7 +95,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 			log.Fact(done)
 			return job.Cancelled("Deletion")
 		}
-		u.Progress(interact.Progress{Step: "Deleting", Item: s.Entry.DirectoryName, Set: s.Entry, Phase: interact.PhaseDeleting, Index: i + 1, Count: len(sets), Done: done.Bytes, Total: total})
+		u.Progress(interact.Progress{Item: s.Entry.DirectoryName, Set: s.Entry, Phase: interact.PhaseDeleting, Index: i + 1, Count: len(sets), Done: done.Bytes, Total: total})
 		if testHookBeforeSet != nil {
 			testHookBeforeSet(i)
 		}
@@ -112,6 +120,49 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 		warnings++
 	}
 	u.ShowResult(interact.Result{Warnings: warnings, LogPath: logPath})
+	return nil
+}
+
+// deleteLog deletes the log of the run id, all that is left of a run that
+// wrote no backup or whose backups are deleted (2.4.0 SF-101). It writes no
+// log itself, but keeps what that log says of the backups that are still
+// there. A run that has a complete set again, copied back since the page
+// showed it, keeps its log.
+func deleteLog(u interact.UI, backupDir string, id naming.BackupID, infos []catalog.SetInfo) error {
+	for _, info := range infos {
+		if info.Complete() && naming.BackupID(info.Header.RunID) == id {
+			return interact.ErrDeletionChanged
+		}
+	}
+	entries, err := os.ReadDir(backupDir)
+	if err != nil {
+		return problem.Errorf("The backup directory %s can't be read: %w.", problem.Path(backupDir), err).WithRemedy("Check that its drive is connected.")
+	}
+	verifications, err := job.ReadVerifications(backupDir, infos)
+	if err != nil {
+		return err
+	}
+	if err := verifications.KeepResults(backupDir, infos, id); err != nil {
+		e := problem.Errorf("The log wasn't deleted, because what it says about another backup can't be kept: %w.", err)
+		if e.Remedy == "" {
+			e = e.WithRemedy("Check that you may write to the backup directory and that no program uses its logs, then delete again.")
+		}
+		return e
+	}
+	found := false
+	for _, e := range entries {
+		if _, run, ok := naming.ParseLogFileName(e.Name()); !ok || run != id || e.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(backupDir, e.Name())); err != nil {
+			return problem.Errorf("The log %s can't be deleted: %w.", e.Name(), err).WithRemedy("Check that you may delete files in the backup directory and that no program uses the log, then delete again.")
+		}
+		found = true
+	}
+	if !found {
+		return interact.ErrDeletionChanged
+	}
+	u.ShowResult(interact.Result{})
 	return nil
 }
 

@@ -218,7 +218,8 @@ func TestValidateRejectsBadHeader(t *testing.T) {
 func TestValidatePath(t *testing.T) {
 	t.Parallel()
 
-	for _, p := range []string{"a", "a/b.txt", "dir with space/f", "ümlaut/ß"} {
+	// Windows allows a name of a space that isn't the ordinary one.
+	for _, p := range []string{"a", "a/b.txt", "dir with space/f", "ümlaut/ß", "\u00a0", "\u3000"} {
 		if err := ValidatePath(p); err != nil {
 			t.Fatalf("ValidatePath(%q) = %v, want nil", p, err)
 		}

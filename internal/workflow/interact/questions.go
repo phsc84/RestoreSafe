@@ -35,7 +35,8 @@ type OtherKeys struct {
 type Attempt struct {
 	// N counts the tries, from 1.
 	N int
-	// Left is the number of tries left, this one included.
+	// Left is the number of tries left, this one included; 0 for a new
+	// password, which can be tried again without a limit.
 	Left int
 	// Failure is why the previous try failed; nil on the first.
 	Failure error
@@ -47,9 +48,6 @@ func (a Attempt) Retry() bool { return a.N > 1 }
 // SecretQuestion asks for the secret that unlocks a key set.
 type SecretQuestion struct {
 	Kind SecretKind
-	// Action is the operation that needs the keys: "backup", "restore" or
-	// "verification".
-	Action string
 	// Keys is set when the operation unlocked another key set before.
 	Keys *OtherKeys
 	Attempt
@@ -58,8 +56,7 @@ type SecretQuestion struct {
 // UnlockChoice asks whether to unlock with the regular credentials of Mode
 // or with the recovery code.
 type UnlockChoice struct {
-	Mode   config.AuthMode
-	Action string
+	Mode config.AuthMode
 	// Keys is set when the operation unlocked another key set before.
 	Keys *OtherKeys
 }

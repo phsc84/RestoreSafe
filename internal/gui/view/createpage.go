@@ -50,7 +50,8 @@ const (
 type Segment struct {
 	Kind     SegmentKind
 	Fraction float64
-	Text     string // legend
+	Name     string // in the legend, with Size
+	Size     string
 	Tip      string // the exact size
 }
 
@@ -168,9 +169,9 @@ func typeOf(diff bool) string {
 
 func badgeOf(e naming.BackupEntry) Badge {
 	if e.IsDiff() {
-		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, e.DiffNumber), Name: fmt.Sprintf(badgeDiffName, e.DiffNumber)}
+		return Badge{Kind: BadgeDiff, Text: fmt.Sprintf(badgeDiff, e.DiffNumber)}
 	}
-	return Badge{Kind: BadgeFull, Text: badgeFull, Name: badgeFullName}
+	return Badge{Kind: BadgeFull, Text: typeFull}
 }
 
 func storageOf(s *health.Snapshot) StorageCard {
@@ -185,9 +186,9 @@ func storageOf(s *health.Snapshot) StorageCard {
 	total := float64(st.TotalBytes)
 	card.Used = fmt.Sprintf(storageUsed, Size(used), Size(st.TotalBytes))
 	card.Segments = []Segment{
-		{Kind: SegmentBackups, Fraction: float64(st.BackupBytes) / total, Text: fmt.Sprintf(legendBackups, Size(st.BackupBytes)), Tip: ExactSize(st.BackupBytes)},
-		{Kind: SegmentOther, Fraction: float64(other) / total, Text: fmt.Sprintf(legendOther, Size(other)), Tip: ExactSize(other)},
-		{Kind: SegmentFree, Fraction: float64(st.FreeBytes) / total, Text: fmt.Sprintf(legendFree, Size(st.FreeBytes)), Tip: ExactSize(st.FreeBytes)},
+		{Kind: SegmentBackups, Fraction: float64(st.BackupBytes) / total, Name: legendBackups, Size: Size(st.BackupBytes), Tip: ExactSize(st.BackupBytes)},
+		{Kind: SegmentOther, Fraction: float64(other) / total, Name: legendOther, Size: Size(other), Tip: ExactSize(other)},
+		{Kind: SegmentFree, Fraction: float64(st.FreeBytes) / total, Name: legendFree, Size: Size(st.FreeBytes), Tip: ExactSize(st.FreeBytes)},
 	}
 	if st.FullEstimate > 0 {
 		card.Estimate = fmt.Sprintf(storageEstimate, Size(st.FullEstimate))
@@ -298,7 +299,7 @@ func (r FolderRow) nameTip() string {
 // (BR-4).
 func (c FoldersCard) Table(states map[string]FolderProgress) Table {
 	if states != nil {
-		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Fill: true}, {Title: columnType, Width: 80}, {Title: columnStatus, Width: 200}}}
+		t := Table{Name: c.Title, Columns: []Column{{Title: columnFolder, Fill: true}, {Title: PlanColumnType, Width: 80}, {Title: columnStatus, Width: 200}}}
 		for _, r := range c.Rows {
 			row := TableRow{Tip: joinTip(r.Path, r.nameTip()), Cells: []TableCell{r.cell()}}
 			if s, ok := states[r.Name]; ok {

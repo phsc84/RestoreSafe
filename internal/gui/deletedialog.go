@@ -2,8 +2,9 @@ package gui
 
 import (
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 // deleteClass is the window class of the Delete window; the GUI tests find
@@ -99,8 +100,7 @@ func (d *deleteDialog) build() {
 	st.para(v.Total, widget.TextStrong, pal.Text, view.GlyphNone)
 	if v.Hidden != "" {
 		st.gap(8)
-		color := toneColor(pal, view.ToneWarning)
-		st.para(v.Hidden, widget.TextSmall, color, view.GlyphWarning)
+		st.para(v.Hidden, widget.TextSmall, pal.TextSecondary, view.GlyphInfo)
 	}
 	st.gap(10)
 	st.para(v.Note, widget.TextSmall, pal.TextSecondary, view.GlyphNone)

@@ -1,7 +1,9 @@
 package view
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,13 +138,19 @@ func TestRestorePageListAFailedRunByItsLog(t *testing.T) {
 	}
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
 	p := RestorePageOf(&s, sc.Config, nil, AllFolders, sc.Now)
-	if len(p.Groups) != 2 || p.Groups[0].RunID != "FAIL01" || !strings.HasSuffix(p.Groups[0].Header, "Backup failed") || p.Groups[0].Tone != ToneError {
+	if len(p.Groups) != 2 || p.Groups[0].RunID != "FAIL01" || !strings.HasSuffix(p.Groups[0].Header, "Backup failed") {
 		t.Fatalf("the failed run comes first: %+v", p.Groups)
 	}
 	bar := SelectionOf(p, "FAIL01", "")
 	if bar.Restore.Enabled || !strings.Contains(bar.Text, "The log says why") {
 		t.Fatalf("selection of a failed run %+v", bar)
 	}
+	// Its log is all there is to delete (BK-10, SF-101).
+	c := DeleteLogConfirm(bar)
+	if !bar.Delete.Enabled || bar.DeleteLog != "FAIL01" || bar.DeleteRun != "" || bar.DeleteSet != "" || !strings.HasPrefix(c.Instruction, "Delete the failed backup of ") || !strings.Contains(c.Content, "only its log is deleted") {
+		t.Fatalf("deleting a failed run: %+v, %+v", bar, c)
+	}
+	checkWriting(t, c)
 	o := CreatePageOf(&s, sc.Config, sc.Now)
 	if !strings.Contains(o.Folders.Note, "failed") || o.Folders.NoteTone != ToneError {
 		t.Fatalf("the Folders card tells of the failed run: %+v", o.Folders)
@@ -182,13 +190,14 @@ func TestRestorePageSelection(t *testing.T) {
 		t.Fatalf("set selection %+v", bar)
 	}
 	// The folder filter narrows the run to its folder: Restore checks only
-	// that folder, and Verify does not claim the whole backup.
+	// that folder, Verify does not claim the whole backup, and Delete
+	// deletes only that folder's backup.
 	sc := scenario.Build(t, scenario.Protected)
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
 	pics := RestorePageOf(&s, sc.Config, nil, "Pics", sc.Now)
 	g = pics.Groups[0]
 	bar = SelectionOf(pics, g.RunID, "")
-	if g.Hidden != 1 || bar.Hidden != 1 || len(bar.Sets) != 1 || bar.Whole || !bar.Verify.Enabled {
+	if g.Hidden != 1 || bar.Hidden != 1 || len(bar.Sets) != 1 || bar.Whole || !bar.Verify.Enabled || bar.DeleteFolder != "Pics" {
 		t.Fatalf("filtered run selection %+v", bar)
 	}
 	choices := RestoreFoldersOf(&s, g.RunID)
@@ -226,25 +235,93 @@ func TestRestorePageSelection(t *testing.T) {
 	}
 }
 
-func TestRestorePageShowTheRunningVerification(t *testing.T) {
+// A differential verified right after its backup, without its full backup,
+// isn't called verified unless the full backup is (SF-108).
+func TestStatusOfADifferentialWhoseOwnDataWasVerified(t *testing.T) {
+	t.Parallel()
+	_, s, sc := restorePageOf(t, scenario.Protected)
+	full := s.Sets[0].Entry
+	diff := full
+	diff.DiffNumber = 1
+	own := logging.Fact{Result: logging.ResultOK, Time: sc.Now, OwnData: true}
+	for result, want := range map[string]string{"": "Complete", logging.ResultOK: "Verified " + When(sc.Now, sc.Now), logging.ResultFailed: "Damaged"} {
+		s.Verified = map[string]logging.Fact{diff.String(): own, full.String(): {Result: result, Time: sc.Now.Add(-time.Hour)}}
+		if got := contentStatus(s, diff, nil, sc.Now).Text; got != want {
+			t.Errorf("full backup %q: %q, want %q", result, got, want)
+		}
+	}
+}
+
+// BK-8: while a verification runs, the list tells the verified sets, the one
+// being read and the open ones apart, and a verified set stays so afterwards.
+func TestRestorePageShowsTheRunningVerification(t *testing.T) {
 	t.Parallel()
 	sc := scenario.Build(t, scenario.Protected)
 	s := health.TakeSnapshot(health.Params{Config: sc.Config, ConfigPath: sc.ConfigPath, Now: sc.Now})
-	var docs naming.BackupEntry
+	sets := map[string]naming.BackupEntry{}
 	for _, info := range s.Sets {
-		if info.Entry.DirectoryName == "Docs" {
-			docs = info.Entry
+		sets[info.Entry.DirectoryName] = info.Entry
+	}
+	docs, pics := sets["Docs"], sets["Pics"]
+	m := &flow.Machine{}
+	check := func(when, wantDocs, wantPics string) {
+		t.Helper()
+		rows := rowsByFolder(RestorePageOf(&s, sc.Config, m.Current(), AllFolders, sc.Now))
+		if d, p := rows["Docs"].Status.Text, rows["Pics"].Status.Text; d != wantDocs || p != wantPics {
+			t.Fatalf("%s: Docs %q, Pics %q, want %q, %q", when, d, p, wantDocs, wantPics)
 		}
 	}
-	m := &flow.Machine{}
-	m.Start(flow.OpVerify)
-	m.VerifyPlanShown(interact.VerifyPlan{Sets: []interact.SetPlan{{Set: docs}}})
-	m.Confirmed(sc.Now)
-	m.Progressed(interact.Progress{Phase: interact.PhaseVerifying, Index: 1, Count: 1, Item: "Docs", Done: 1, Total: 4}, sc.Now)
-	p := RestorePageOf(&s, sc.Config, m.Current(), AllFolders, sc.Now)
-	if st := rowsByFolder(p)["Docs"].Status; st.Text != "Verifying, 25%" {
-		t.Fatalf("running status %+v", st)
+	start := func() {
+		m = &flow.Machine{}
+		m.Start(flow.OpVerify)
+		m.VerifyPlanShown(interact.VerifyPlan{Sets: []interact.SetPlan{{Set: docs}, {Set: pics}}})
 	}
+	read := func(n int) {
+		m.Progressed(interact.Progress{Phase: interact.PhaseVerifying, Index: n, Count: 2, Done: 1, Total: 4}, sc.Now)
+	}
+
+	start()
+	check("planning", "Complete", "Complete")
+	m.Confirmed(sc.Now)
+	m.Progressed(interact.Progress{Phase: interact.PhaseUnlocking}, sc.Now)
+	check("unlocking", "Waiting", "Waiting")
+	read(1)
+	check("first set", "Verifying, 25%", "Waiting")
+	read(2)
+	check("second set", "Verified", "Verifying, 25%")
+
+	// An older result, even a bad one, no longer counts for a verified set.
+	s.Verified = map[string]logging.Fact{docs.String(): {Result: logging.ResultFailed, Time: sc.Now.Add(-time.Hour)}}
+	check("damaged before", "Verified", "Verifying, 25%")
+	// What the backup itself left out stays named.
+	s.SetFacts = map[string]logging.Fact{docs.String(): {Skipped: 2}}
+	check("skipped files", "2 skipped files", "Verifying, 25%")
+	s.Verified, s.SetFacts = nil, nil
+
+	m.Cancelling()
+	check("cancelling", "Verified", "Complete")
+	m.Done(flow.End{Err: context.Canceled}, sc.Now)
+	check("cancelled", "Verified", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	read(2)
+	m.Done(flow.End{Err: errors.New("damaged")}, sc.Now)
+	check("failed at the second set", "Verified", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	m.Done(flow.End{}, sc.Now)
+	check("password dialog closed", "Complete", "Complete")
+
+	start()
+	m.Confirmed(sc.Now)
+	read(2)
+	m.Done(flow.End{Result: &interact.Result{}}, sc.Now)
+	check("finished", "Verified", "Verified")
+	// Once the page has read the log, its time shows.
+	s.Verified = map[string]logging.Fact{docs.String(): {Result: logging.ResultOK, Time: sc.Now}}
+	check("read from the log", "Verified "+When(sc.Now, sc.Now), "Verified")
 }
 
 func TestVerifyPlan(t *testing.T) {
@@ -333,8 +410,8 @@ func TestRestoreBackupAccessKeysAreUnique(t *testing.T) {
 	for _, set := range [][]string{
 		{buttonRestore, buttonVerify, buttonDelete, buttonCancelRun},                                 // progress
 		{buttonRestore, buttonVerify, buttonDelete, buttonDone, buttonShowRunLog, buttonOpenFolder2}, // result
-		{lp.All, lp.Warnings, lp.Open},                                                               // log window
-		{m.Restore, m.Verify, m.Delete, m.ShowLog, m.CopyName, m.OpenFolder},                         // menu
+		{lp.OnlyWarnings, lp.Open}, // log window
+		{m.Restore, m.Verify, m.Delete, m.ShowLog, m.CopyName, m.OpenFolder}, // menu
 	} {
 		keys := map[rune]string{}
 		for _, text := range set {

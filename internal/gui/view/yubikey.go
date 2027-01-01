@@ -42,7 +42,6 @@ type YubiKeyGuide struct {
 
 // YubiKeyPage is everything the YubiKey page shows (GUI spec 10.2).
 type YubiKeyPage struct {
-	Title      string
 	CheckAgain Button
 	Hero       Hero
 	// ChecksTitle and Checks are the Checks card; no lines until the first
@@ -85,7 +84,6 @@ func YubiKeyPageOf(s *health.Snapshot, st YubiKeyState, now time.Time) YubiKeyPa
 		keys = s.Keys
 	}
 	p := YubiKeyPage{
-		Title:        navYubiKey,
 		CheckAgain:   Button{Text: buttonCheckAgain, Action: ActionCheckAgain, Enabled: !st.Testing},
 		Hero:         yubiKeyHero(keys, st, now),
 		ChecksTitle:  ykChecksTitle,

@@ -26,9 +26,6 @@ const (
 
 // Progress describes the step a running operation is working on.
 type Progress struct {
-	// Step is what is being done, e.g. "Backing up", "Restoring",
-	// "Verifying".
-	Step string
 	// Item is the backup directory the step works on.
 	Item string
 	// Done and Total count bytes. Total is an estimate and 0 when unknown;

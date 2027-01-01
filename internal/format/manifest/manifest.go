@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -172,6 +171,11 @@ func (b *Builder) Encode(w io.Writer) error {
 	m := &Manifest{Header: b.header, Entries: b.entries, Footer: computeFooter(b.entries)}
 	if err := m.Validate(); err != nil {
 		return problem.Errorf("Internal error: the new backup's file list is invalid: %w.", err)
+	}
+
+	// The header is the only line without a limit of its own (2.4.0 SF-63).
+	if line, err := json.Marshal(m.Header); err != nil || len(line) >= maxLineBytes {
+		return problem.New("The exclude patterns are too long for a backup, which can hold 1 MB of them.").WithCause(err).WithRemedy("Use fewer or shorter patterns under exclude in config.yaml.")
 	}
 
 	bw := bufio.NewWriter(w)
@@ -346,59 +350,74 @@ func validateEntry(e Entry, isDiff bool) error {
 	if e.Attributes&^AttrMask != 0 {
 		return manifestErr("unknown attribute bits 0x%x on %q", e.Attributes, e.Path)
 	}
+	hasContent := e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale
 	switch e.Type {
 	case TypeDir:
-		if e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale || e.Void || e.Reason != "" {
+		if hasContent || e.Void || e.Reason != "" {
 			return manifestErr("directory %q has file fields", e.Path)
 		}
 	case TypeSkipped:
 		if e.Reason == "" {
 			return manifestErr("skipped file %q has no reason", e.Path)
 		}
-		if e.Size != 0 || e.Hash != "" || e.Origin != "" || e.Offset != nil || e.Stale {
+		if hasContent {
 			return manifestErr("skipped file %q has content fields", e.Path)
 		}
 	case TypeFile:
-		if e.Size < 0 {
-			return manifestErr("negative size on %q", e.Path)
-		}
-		if !isValidHash(e.Hash) {
-			return manifestErr("invalid hash on %q", e.Path)
-		}
-		if e.Reason != "" {
-			return manifestErr("file %q has a skip reason", e.Path)
-		}
-		if e.Offset != nil && *e.Offset < 0 {
-			return manifestErr("negative offset on %q", e.Path)
-		}
-		switch e.Origin {
-		case OriginFull:
-			// In a full backup the content is always in this set; in a
-			// differential an "F" entry refers to the full's data section.
-			if !isDiff && (e.Offset == nil || e.Void) {
-				return manifestErr("file %q has no content in the full backup", e.Path)
-			}
-			if isDiff && e.Offset != nil {
-				return manifestErr("file %q refers to the full backup but has an offset in this differential", e.Path)
-			}
-		case OriginDiff:
-			if !isDiff {
-				return manifestErr("file %q has differential origin in a full backup", e.Path)
-			}
-			if e.Offset == nil || e.Void || e.Stale {
-				return manifestErr("file %q has invalid differential content fields", e.Path)
-			}
-		default:
-			return manifestErr("invalid origin %q on %q", e.Origin, e.Path)
-		}
-		if e.Stale && (!isDiff || e.Origin != OriginFull) {
-			return manifestErr("stale marker on %q is only valid for differential entries that refer to the full backup", e.Path)
-		}
-		if e.Void && !e.Stale {
-			return manifestErr("void marker on file %q without stale marker", e.Path)
-		}
+		return validateFile(e, isDiff)
 	default:
 		return manifestErr("unknown entry type %q on %q", e.Type, e.Path)
+	}
+	return nil
+}
+
+// validateFile checks the fields of a file's entry.
+func validateFile(e Entry, isDiff bool) error {
+	if e.Size < 0 {
+		return manifestErr("negative size on %q", e.Path)
+	}
+	if !isValidHash(e.Hash) {
+		return manifestErr("invalid hash on %q", e.Path)
+	}
+	if e.Reason != "" {
+		return manifestErr("file %q has a skip reason", e.Path)
+	}
+	if e.Offset != nil && *e.Offset < 0 {
+		return manifestErr("negative offset on %q", e.Path)
+	}
+	if err := validateOrigin(e, isDiff); err != nil {
+		return err
+	}
+	if e.Stale && (!isDiff || e.Origin != OriginFull) {
+		return manifestErr("stale marker on %q is only valid for differential entries that refer to the full backup", e.Path)
+	}
+	if e.Void && !e.Stale {
+		return manifestErr("void marker on file %q without stale marker", e.Path)
+	}
+	return nil
+}
+
+// validateOrigin checks where a file's entry says its content is.
+func validateOrigin(e Entry, isDiff bool) error {
+	switch e.Origin {
+	case OriginFull:
+		// In a full backup the content is always in this set; in a
+		// differential an "F" entry refers to the full's data section.
+		if !isDiff && (e.Offset == nil || e.Void) {
+			return manifestErr("file %q has no content in the full backup", e.Path)
+		}
+		if isDiff && e.Offset != nil {
+			return manifestErr("file %q refers to the full backup but has an offset in this differential", e.Path)
+		}
+	case OriginDiff:
+		if !isDiff {
+			return manifestErr("file %q has differential origin in a full backup", e.Path)
+		}
+		if e.Offset == nil || e.Void || e.Stale {
+			return manifestErr("file %q has invalid differential content fields", e.Path)
+		}
+	default:
+		return manifestErr("invalid origin %q on %q", e.Origin, e.Path)
 	}
 	return nil
 }
@@ -414,81 +433,4 @@ func isValidHash(h string) bool {
 		}
 	}
 	return true
-}
-
-// CheckWindowsName returns why Windows can't create the path p (a path
-// ValidatePath accepts) under its name, or nil (core spec 5.2.1): a control
-// character or one of < > " | ? *, a name ending with a dot or a space,
-// which Windows would strip, or a device name such as CON or COM1, which
-// Windows would open as the device. A backup leaves such an entry out
-// and a restore doesn't create it. Readers don't refuse it: backups made
-// before 2.2 may hold such names, and everything else in them restores.
-func CheckWindowsName(p string) error {
-	for _, seg := range strings.Split(p, "/") {
-		for _, c := range seg {
-			switch {
-			case c < 0x20:
-				return fmt.Errorf("%q contains a control character", seg)
-			case strings.ContainsRune(`<>"|?*`, c):
-				return fmt.Errorf("%q contains %q", seg, c)
-			}
-		}
-		if strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") {
-			return fmt.Errorf("%q ends with a dot or a space", seg)
-		}
-		if isDeviceName(seg) {
-			return fmt.Errorf("%q is a device name", seg)
-		}
-	}
-	// Go's rule also covers the device names with superscript digits.
-	if !filepath.IsLocal(filepath.FromSlash(p)) {
-		return fmt.Errorf("%q is a name Windows reserves", p)
-	}
-	return nil
-}
-
-// isDeviceName reports whether Windows reserves the name seg for a device:
-// CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM and LPT with a digit 0-9 or a
-// superscript ¹ ² ³, in any case. Only the bare name: Windows 11, which
-// RestoreSafe requires, creates aux.c or COM1.txt as files.
-func isDeviceName(seg string) bool {
-	base := strings.ToUpper(seg)
-	switch base {
-	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
-		return true
-	}
-	port, digit, ok := strings.Cut(base, "COM")
-	if !ok || port != "" {
-		port, digit, ok = strings.Cut(base, "LPT")
-	}
-	if !ok || port != "" {
-		return false
-	}
-	return (len(digit) == 1 && digit[0] >= '0' && digit[0] <= '9') || digit == "¹" || digit == "²" || digit == "³"
-}
-
-// ValidatePath checks that p is a clean, relative, forward-slash path that
-// cannot escape the restore directory.
-func ValidatePath(p string) error {
-	invalid := func(reason string) error {
-		return problem.Errorf("The backup holds a path that isn't allowed (%s): %s.", reason, problem.Path(p)).WithRemedy("Don't use this backup; use only unmodified backups from a source you trust.")
-	}
-	if strings.TrimSpace(p) == "" {
-		return invalid("empty")
-	}
-	if strings.ContainsAny(p, "\\:\x00") {
-		return invalid("backslash, drive marker, or NUL")
-	}
-	if strings.HasPrefix(p, "/") {
-		return invalid("absolute path")
-	}
-	if path.Clean(p) != p {
-		return invalid("not a clean path")
-	}
-	for _, seg := range strings.Split(p, "/") {
-		if seg == "." || seg == ".." {
-			return invalid("path traversal")
-		}
-	}
-	return nil
 }

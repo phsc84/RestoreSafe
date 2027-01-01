@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/fsx"
@@ -16,7 +17,8 @@ type Source struct {
 	Resolved       string
 	normalizedPath string // cached result of fsx.NormalizePathKey(Resolved)
 	// BackupName is the directory name in the backup file names, with an
-	// alias when several sources share a base name.
+	// alias when several sources share a base name. ResolveSources always
+	// sets it.
 	BackupName string
 	// Warning is set for an identical duplicate of an earlier source.
 	Warning string
@@ -44,6 +46,9 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 		resolved := fsx.ResolveDir(src, exeDir)
 		status := Source{Resolved: resolved}
 		status.Err = fsx.ValidateSourceDirectory(resolved)
+		if status.Err == nil {
+			status.Err = checkSourceName(resolved)
+		}
 		f := resolved
 		if status.Err == nil {
 			f = fsx.FinalPath(resolved)
@@ -52,13 +57,46 @@ func ResolveSources(sourceDirectories []string, exeDir, backupDir string) []Sour
 		result = append(result, status)
 		final = append(final, f)
 	}
-	markIdenticalSourceDuplicates(result)
+	markIdenticalSourceDuplicates(result, final)
 	noteOverlaps(result, final, backupDir)
 	assignSourceBackupNames(result)
+	checkBackupNames(result)
 	return result
 }
 
-func markIdenticalSourceDuplicates(sources []Source) {
+// maxNameLength is how long Windows lets a file name be, in UTF-16 units.
+const maxNameLength = 255
+
+// checkBackupNames refuses the sources whose backup would fail only after
+// the password was entered (2.4.0 SF-60): a restore couldn't create a folder
+// of its name, or the names of its files would be too long.
+func checkBackupNames(sources []Source) {
+	for i := range sources {
+		s := &sources[i]
+		if s.Err != nil || s.Skip {
+			continue
+		}
+		longest := naming.PartFileName("", naming.BackupEntry{DirectoryName: s.BackupName, ChainID: "ABC123", Date: "2026-01-31", DiffNumber: 1}, 1) + naming.TempSuffix
+		if naming.ValidateBackupEntryName(s.BackupName) != nil {
+			s.Err = problem.Errorf("Windows reserves the folder name %q for a device or changes it, so it can't be restored.", s.BackupName).WithRemedy("Rename the folder.")
+		} else if n := len(utf16.Encode([]rune(longest))); n > maxNameLength {
+			s.Err = problem.Errorf("The names of its backup files would have %d characters; Windows allows %d.", n, maxNameLength).WithRemedy("Give the folder a shorter name. If another source has the same name, the folders it lies in count, too.")
+		}
+	}
+}
+
+// checkSourceName refuses a source whose folder has no name a backup could
+// have.
+func checkSourceName(resolved string) error {
+	if naming.DirectoryBaseName(resolved) != string(filepath.Separator) {
+		return nil
+	}
+	return problem.New("This is a whole drive or network share, which has no folder name for its backup.").WithRemedy("Put the folders in it under source_directories in config.yaml.")
+}
+
+// markIdenticalSourceDuplicates marks the sources that repeat an earlier one;
+// final are their final paths.
+func markIdenticalSourceDuplicates(sources []Source, final []string) {
 	seenByPath := make(map[string]int)
 	for i := range sources {
 		if sources[i].Err != nil {
@@ -66,7 +104,7 @@ func markIdenticalSourceDuplicates(sources []Source) {
 		}
 
 		pathKey := sources[i].normalizedPath
-		if firstIndex, exists := seenByPath[pathKey]; exists {
+		if firstIndex, exists := seenByPath[pathKey]; exists && fsx.SameFolder(final[firstIndex], final[i]) {
 			sources[i].Skip = true
 			sources[i].Warning = fmt.Sprintf(fsx.SourceDuplicateWarningFmt, sources[firstIndex].Resolved)
 			continue
@@ -131,83 +169,82 @@ func assignSourceBackupNames(sources []Source) {
 	fillMissingBackupNames(sources)
 }
 
-// groupSourcesByBasename maps each unique base directory name to the indices of valid (non-error, non-skipped) sources that share it.
+// groupSourcesByBasename maps each base directory name, in lower case, to the indices of the sources that share it.
+// Windows takes "[Data]_…" and "[data]_…" as the same file, so names that differ only in case are the same name.
+// A source that can't be backed up now, such as one on a drive that isn't connected, counts too: the other would
+// lose its alias, and with it its backups, until it is back (2.4.0 SF-106). Repeated sources and whole drives,
+// which get no backup, don't count.
 func groupSourcesByBasename(sources []Source) map[string][]int {
 	grouped := make(map[string][]int)
+	unusable := make(map[string]bool) // by path
 	for i, source := range sources {
-		if source.Err != nil || source.Skip {
+		base := naming.DirectoryBaseName(source.Resolved)
+		if source.Skip || base == string(filepath.Separator) || (source.Err != nil && unusable[source.normalizedPath]) {
 			continue
 		}
-		baseName := naming.DirectoryBaseName(source.Resolved)
-		grouped[baseName] = append(grouped[baseName], i)
+		unusable[source.normalizedPath] = source.Err != nil
+		key := strings.ToLower(base)
+		grouped[key] = append(grouped[key], i)
 	}
 	return grouped
 }
 
 // assignNamesByGroup assigns BackupNames from the grouped index map.
 // Unique base names are used directly; duplicate base names get a path-alias suffix.
-// Alias collisions mark both sources with an error.
+// Alias collisions mark both sources with an error, unless they have one.
 func assignNamesByGroup(sources []Source, grouped map[string][]int) {
-	for baseName, indices := range grouped {
+	for _, indices := range grouped {
 		if len(indices) == 1 {
-			sources[indices[0]].BackupName = baseName
+			sources[indices[0]].BackupName = naming.DirectoryBaseName(sources[indices[0]].Resolved)
 			continue
 		}
 
 		aliasOwners := make(map[string]int)
 		for _, index := range indices {
 			pathAlias := sourceAliasFromFullPath(sources[index].Resolved)
-			backupName := fmt.Sprintf("%s__from__%s", baseName, pathAlias)
+			backupName := fmt.Sprintf("%s__from__%s", naming.DirectoryBaseName(sources[index].Resolved), pathAlias)
 			sources[index].BackupName = backupName
 
-			if ownerIndex, exists := aliasOwners[backupName]; exists {
+			if ownerIndex, exists := aliasOwners[strings.ToLower(backupName)]; exists {
 				ownerPath := sources[ownerIndex].Resolved
 				currentPath := sources[index].Resolved
 				err := problem.Errorf("%s and %s would both be backed up as %s.", problem.Path(ownerPath), problem.Path(currentPath), backupName).WithRemedy("Rename one of the two folders.")
-				sources[ownerIndex].Err = err
-				sources[index].Err = err
+				for _, s := range []*Source{&sources[ownerIndex], &sources[index]} {
+					if s.Err == nil {
+						s.Err = err
+					}
+				}
 				continue
 			}
 
-			aliasOwners[backupName] = index
+			aliasOwners[strings.ToLower(backupName)] = index
 		}
 	}
 }
 
-// fillMissingBackupNames ensures every source has a BackupName set.
-// Skipped sources inherit the name of their non-skipped counterpart; others fall back to base directory name.
+// fillMissingBackupNames names the sources without a backup of their own: one
+// that repeats another like that one, a whole drive after itself.
 func fillMissingBackupNames(sources []Source) {
 	nameByPath := make(map[string]string)
-	for i := range sources {
-		if sources[i].Err != nil || sources[i].Skip {
-			continue
+	for _, s := range sources {
+		if s.BackupName != "" {
+			nameByPath[s.normalizedPath] = s.BackupName
 		}
-		if sources[i].BackupName == "" {
-			sources[i].BackupName = naming.DirectoryBaseName(sources[i].Resolved)
-		}
-		nameByPath[sources[i].normalizedPath] = sources[i].BackupName
 	}
-
 	for i := range sources {
-		if sources[i].BackupName != "" {
-			continue
+		s := &sources[i]
+		if s.BackupName == "" {
+			s.BackupName = nameByPath[s.normalizedPath]
 		}
-		if sources[i].Skip {
-			if name, exists := nameByPath[sources[i].normalizedPath]; exists {
-				sources[i].BackupName = name
-				continue
-			}
+		if s.BackupName == "" {
+			s.BackupName = naming.DirectoryBaseName(s.Resolved)
 		}
-		sources[i].BackupName = naming.DirectoryBaseName(sources[i].Resolved)
 	}
 }
 
+// sourceAliasFromFullPath returns the alias of the absolute path: its volume
+// and parent directories ("C_Users_Anna").
 func sourceAliasFromFullPath(path string) string {
-	parts := pathHintParts(path)
-	return aliasFromParts(parts)
-}
-
-func pathHintParts(path string) []string {
 	cleaned := filepath.Clean(path)
 	volumeName := filepath.VolumeName(cleaned)
 	volume := strings.TrimSuffix(volumeName, ":")
@@ -233,19 +270,7 @@ func pathHintParts(path string) []string {
 		}
 	}
 
-	if len(parts) == 0 {
-		return []string{"source"}
-	}
-
-	return parts
-}
-
-func aliasFromParts(parts []string) string {
-	alias := strings.Join(parts, "_")
-	if alias == "" {
-		return "source"
-	}
-	return alias
+	return strings.Join(parts, "_")
 }
 
 func sanitizeAliasPart(part string) string {
@@ -263,13 +288,9 @@ func sanitizeAliasPart(part string) string {
 			b.WriteRune(r)
 		default:
 			for _, by := range []byte(string(r)) {
-				b.WriteString(fmt.Sprintf("~%02X~", by))
+				fmt.Fprintf(&b, "~%02X~", by)
 			}
 		}
-	}
-
-	if b.Len() == 0 {
-		return "source"
 	}
 
 	return b.String()

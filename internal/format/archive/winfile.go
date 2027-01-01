@@ -37,6 +37,9 @@ type basicInfo struct {
 // (FILETIME epoch) and 1970-01-01 (Unix epoch).
 const filetimeEpochDelta = 116444736000000000
 
+// filetimeToUnixNano returns ft as nanoseconds since 1970. Times before 1677
+// and after 2262, which some programs write by mistake, don't fit; they come
+// out as another time, from which unixNanoToFiletime finds them again.
 func filetimeToUnixNano(ft int64) int64 {
 	if ft == 0 {
 		return 0
@@ -44,11 +47,20 @@ func filetimeToUnixNano(ft int64) int64 {
 	return (ft - filetimeEpochDelta) * 100
 }
 
+// unixNanoToFiletime is the reverse of filetimeToUnixNano. Every time is a
+// multiple of 100 ns. One that didn't fit is off by 2^64, and so has a
+// remainder that tells in which direction (2.4.0 SF-61).
 func unixNanoToFiletime(ns int64) windows.Filetime {
 	if ns == 0 {
 		return windows.Filetime{}
 	}
 	ft := ns/100 + filetimeEpochDelta
+	switch (ns%100 + 100) % 100 {
+	case 16: // before 1677: 2^64 too much
+		ft = filetimeEpochDelta - int64(uint64(-ns)/100)
+	case 84: // after 2262: 2^64 too little
+		ft = filetimeEpochDelta + int64(uint64(ns)/100)
+	}
 	return windows.Filetime{LowDateTime: uint32(ft), HighDateTime: uint32(ft >> 32)}
 }
 
@@ -74,6 +86,21 @@ func statBasic(path string) (basicInfo, error) {
 	}
 	defer windows.CloseHandle(h) //nolint:errcheck
 	return basicInfoFromHandle(h)
+}
+
+// statFile reads the size and the metadata of a file as statBasic does.
+func statFile(path string) (int64, basicInfo, error) {
+	h, err := openForAttributes(path, windows.FILE_READ_ATTRIBUTES)
+	if err != nil {
+		return 0, basicInfo{}, err
+	}
+	defer windows.CloseHandle(h) //nolint:errcheck
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return 0, basicInfo{}, err
+	}
+	meta, err := basicInfoFromHandle(h)
+	return int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow), meta, err
 }
 
 func openForAttributes(path string, access uint32) (windows.Handle, error) {
@@ -104,18 +131,21 @@ func setTimes(path string, creation, modTime int64) error {
 }
 
 // setHandleTimes sets creation and last-write time through h, an open handle
-// of path with the right to write attributes; path names it in the error.
+// of path with the right to write attributes; path names it in the error. A
+// creation time of 0 means that the source had none. A modTime of 0 is
+// 1970-01-01: every file has a last-write time, and archives made to be
+// reproducible carry this one.
 func setHandleTimes(h windows.Handle, path string, creation, modTime int64) error {
-	var ctime, wtime *windows.Filetime
+	var ctime *windows.Filetime
 	if creation != 0 {
 		ft := unixNanoToFiletime(creation)
 		ctime = &ft
 	}
-	if modTime != 0 {
-		ft := unixNanoToFiletime(modTime)
-		wtime = &ft
+	wtime := unixNanoToFiletime(modTime)
+	if modTime == 0 {
+		wtime = windows.NsecToFiletime(0)
 	}
-	if err := windows.SetFileTime(h, ctime, nil, wtime); err != nil {
+	if err := windows.SetFileTime(h, ctime, nil, &wtime); err != nil {
 		return problem.Errorf("The times of %s can't be set: %w.", problem.Path(path), err)
 	}
 	return nil
@@ -128,7 +158,7 @@ func setAttributes(path string, attrs uint32) error {
 	if attrs == 0 {
 		return nil
 	}
-	p, err := windows.UTF16PtrFromString(path)
+	p, err := windows.UTF16PtrFromString(extendedPath(path))
 	if err != nil {
 		return err
 	}
@@ -159,6 +189,24 @@ func openSource(path string) (*os.File, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: err}
 	}
 	return os.NewFile(uintptr(h), path), nil
+}
+
+// openForWriting reports whether another program has the file at path open
+// and may write to it: Windows then refuses to open it for a reader that
+// allows no writers. Without backup semantics, as in openSource, which would
+// pass that check. When Windows gives no answer, it counts as open: reading
+// the file then says what is wrong (2.4.0 SF-62).
+func openForWriting(path string) bool {
+	p, err := windows.UTF16PtrFromString(extendedPath(path))
+	if err != nil {
+		return true
+	}
+	h, err := windows.CreateFile(p, windows.FILE_READ_DATA, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return true
+	}
+	windows.CloseHandle(h) //nolint:errcheck
+	return false
 }
 
 // extendedPath adds the \\?\ prefix to a long absolute path, as os.Open

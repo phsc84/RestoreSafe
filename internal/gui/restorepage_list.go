@@ -3,9 +3,11 @@ package gui
 import (
 	"strings"
 
+	"github.com/phsc84/restoresafe/internal/format/naming"
 	"github.com/phsc84/restoresafe/internal/gui/view"
-	"github.com/phsc84/restoresafe/internal/gui/widget"
-	"github.com/phsc84/restoresafe/internal/gui/win32"
+
+	"github.com/phsc84/safekit/widget"
+	"github.com/phsc84/safekit/win32"
 )
 
 type rowRef struct{ group, row int }
@@ -13,9 +15,39 @@ type rowRef struct{ group, row int }
 // fillList rebuilds the list when its runs or sets changed and otherwise
 // updates the texts in place, so the selection and scrolling stay.
 func (b *restorePage) fillList() {
-	v := b.view
+	lv := b.list
+	sig := listSignature(b.view.Groups)
+	if sig == b.listSig {
+		for i, ref := range b.rows {
+			if ref.row >= 0 {
+				r := b.view.Groups[ref.group].Rows[ref.row]
+				win32.ListSetText(lv, b.itemOf(i), 5, r.Status.Text)
+			}
+		}
+		win32.Invalidate(lv)
+		return
+	}
+	b.keepCollapsed()
+	b.listSig = sig
+	win32.SendMessage(lv, win32.WM_SETREDRAW, 0, 0)
+	win32.ListClear(lv)
+	b.rows, b.lastGroups, b.shownCollapsed = nil, nil, nil
+	selected := false
+	for gi, g := range b.view.Groups {
+		b.insertGroup(gi, g)
+		selected = selected || b.groupSelected(gi)
+	}
+	win32.SendMessage(lv, win32.WM_SETREDRAW, 1, 0)
+	if !selected {
+		b.selSet = ""
+	}
+	win32.Invalidate(lv)
+}
+
+// listSignature is what the list has to be rebuilt for when it changes.
+func listSignature(groups []view.RunGroup) string {
 	var sig strings.Builder
-	for _, g := range v.Groups {
+	for _, g := range groups {
 		sig.WriteString(string(g.RunID))
 		sig.WriteByte('|')
 		sig.WriteString(g.Header)
@@ -27,77 +59,46 @@ func (b *restorePage) fillList() {
 			sig.WriteByte(0)
 		}
 	}
-	lv := b.list
-	if sig.String() == b.listSig {
-		for i, ref := range b.rows {
-			if ref.row >= 0 {
-				r := v.Groups[ref.group].Rows[ref.row]
-				win32.ListSetText(lv, b.itemOf(i), 5, r.Status.Text)
-			}
-		}
-		win32.Invalidate(lv)
-		return
-	}
-	// Keep what the user collapsed or expanded: a group whose state differs
-	// from how it was shown.
-	for gi := range b.groupsShown() {
-		if gi < len(b.lastGroups) && gi < len(b.shownCollapsed) {
-			if now := win32.ListGroupCollapsed(lv, int32(gi)); now != b.shownCollapsed[gi] {
+	return sig.String()
+}
+
+// keepCollapsed notes what the user collapsed or expanded: a group whose
+// state differs from how it was shown.
+func (b *restorePage) keepCollapsed() {
+	for gi := range b.lastGroups {
+		if gi < len(b.shownCollapsed) {
+			if now := win32.ListGroupCollapsed(b.list, int32(gi)); now != b.shownCollapsed[gi] {
 				b.collapsed[b.lastGroups[gi]] = now
 			}
 		}
 	}
-	b.shownCollapsed = nil
-	b.listSig = sig.String()
-	win32.SendMessage(lv, win32.WM_SETREDRAW, 0, 0)
-	win32.ListClear(lv)
-	b.rows = nil
-	b.lastGroups = nil
-	selected := -1
-	for gi, g := range v.Groups {
-		collapsed, known := b.collapsed[g.RunID]
-		if !known || g.RunID == "" {
-			collapsed = !g.Expanded
-		}
-		link := ""
-		if g.LogPath != "" {
-			link = view.RunLogLink
-		}
-		win32.ListInsertGroup(lv, int32(gi), g.Header, link, collapsed)
-		b.shownCollapsed = append(b.shownCollapsed, collapsed)
-		b.lastGroups = append(b.lastGroups, g.RunID)
-		if len(g.Rows) == 0 {
-			b.rows = append(b.rows, rowRef{gi, -1})
-			win32.ListInsertItem(lv, g.Placeholder, int32(gi), uintptr(len(b.rows)))
-			continue
-		}
-		for ri, r := range g.Rows {
-			b.rows = append(b.rows, rowRef{gi, ri})
-			i := win32.ListInsertItem(lv, r.Folder, int32(gi), uintptr(len(b.rows)))
-			for col, text := range []string{r.Badge.Text, r.BasedOn, r.Size, r.Chain, r.Status.Text} {
-				win32.ListSetText(lv, i, col+1, text)
-			}
-			if r.Set == b.selSet && b.selSet != "" {
-				selected = i
-			}
-		}
-	}
-	win32.SendMessage(lv, win32.WM_SETREDRAW, 1, 0)
-	if selected >= 0 {
-		win32.ListSelect(lv, selected)
-	} else if b.selSet != "" {
-		b.selSet = ""
-	}
-	win32.Invalidate(lv)
 }
 
-// groupsShown returns the indexes of the groups in the list.
-func (b *restorePage) groupsShown() []int {
-	out := make([]int, len(b.lastGroups))
-	for i := range out {
-		out[i] = i
+// insertGroup adds the run g with its rows as group gi.
+func (b *restorePage) insertGroup(gi int, g view.RunGroup) {
+	lv := b.list
+	collapsed, known := b.collapsed[g.RunID]
+	if !known || g.RunID == "" {
+		collapsed = !g.Expanded
 	}
-	return out
+	link := ""
+	if g.LogPath != "" {
+		link = view.RunLogLink
+	}
+	win32.ListInsertGroup(lv, int32(gi), g.Header, link, collapsed)
+	b.shownCollapsed = append(b.shownCollapsed, collapsed)
+	b.lastGroups = append(b.lastGroups, g.RunID)
+	if len(g.Rows) == 0 {
+		b.rows = append(b.rows, rowRef{gi, -1})
+		win32.ListInsertItem(lv, g.Placeholder, int32(gi), uintptr(len(b.rows)))
+	}
+	for ri, r := range g.Rows {
+		b.rows = append(b.rows, rowRef{gi, ri})
+		i := win32.ListInsertItem(lv, r.Folder, int32(gi), uintptr(len(b.rows)))
+		for col, text := range []string{r.Badge.Text, r.BasedOn, r.Size, r.Chain, r.Status.Text} {
+			win32.ListSetText(lv, i, col+1, text)
+		}
+	}
 }
 
 // itemOf returns the list index of the item with param index i+1.
@@ -123,37 +124,44 @@ func (b *restorePage) rowAt(item int) (rowRef, bool) {
 	return b.rows[p-1], true
 }
 
-// runSelected reports whether group gi is the selected run.
-func (b *restorePage) runSelected(gi int) bool {
-	return gi >= 0 && gi < len(b.view.Groups) && b.selSet == "" && b.selRun != "" && b.view.Groups[gi].RunID == b.selRun
+// groupSelected reports whether group gi is the selection: its header is
+// painted selected.
+func (b *restorePage) groupSelected(gi int) bool {
+	if gi < 0 || gi >= len(b.view.Groups) {
+		return false
+	}
+	runID, set := selectionIn(b.view.Groups[gi])
+	return (runID != "" || set != "") && b.selRun == runID && b.selSet == set
 }
 
-// selectItem makes the run of list item i the selection: a run is restored
-// and verified whole, so its sets aren't selected one by one. Incomplete
-// sets have no run; such a set is selected itself.
+// selectionIn is what selecting the group g selects: its run or, as an
+// incomplete set belongs to no run, that set.
+func selectionIn(g view.RunGroup) (runID naming.BackupID, set string) {
+	if g.RunID == "" && len(g.Rows) > 0 {
+		return "", g.Rows[0].Set
+	}
+	return g.RunID, ""
+}
+
+// selectItem makes the group of list item i the selection: a run is restored
+// and verified whole, so its sets aren't selected one by one.
 func (b *restorePage) selectItem(item int) {
 	ref, ok := b.rowAt(item)
 	if !ok {
 		return
 	}
-	g := b.view.Groups[ref.group]
-	b.selRun, b.selSet = g.RunID, ""
-	if g.RunID != "" {
-		// The item keeps the focus, so the arrow keys move on from it.
-		win32.ListDeselect(b.list, item)
-	} else if ref.row >= 0 {
-		b.selSet = g.Rows[ref.row].Set
-	}
+	b.selRun, b.selSet = selectionIn(b.view.Groups[ref.group])
+	// The item keeps the focus, so the arrow keys move on from it.
+	win32.ListDeselect(b.list, item)
 	b.updateBar()
 }
 
-// selectRun makes the run of group gi the selection.
-func (b *restorePage) selectRun(gi int) {
+// selectGroup makes group gi the selection.
+func (b *restorePage) selectGroup(gi int) {
 	if gi < 0 || gi >= len(b.view.Groups) {
 		return
 	}
-	g := b.view.Groups[gi]
-	b.selRun, b.selSet = g.RunID, ""
+	b.selRun, b.selSet = selectionIn(b.view.Groups[gi])
 	win32.ListSelect(b.list, -1)
 	b.updateBar()
 }
@@ -205,14 +213,41 @@ func (b *restorePage) notify(hdr *win32.NMHdr) uintptr {
 	return 0
 }
 
+// listMessage selects the run whose group header is clicked. The list tells its
+// parent nothing about such a click, and it doesn't always move the keyboard
+// focus to the header (GUI spec BK-4).
+func (b *restorePage) listMessage(_ win32.HWND, msg uint32, _, lparam uintptr, def func() uintptr) uintptr {
+	if msg != win32.WM_LBUTTONDOWN {
+		return def()
+	}
+	g := b.headerAt(int32(int16(win32.LoWord(lparam))), int32(int16(win32.HiWord(lparam))))
+	r := def()
+	if g >= 0 {
+		b.selectGroup(g)
+		win32.ListFocusGroup(b.list, int32(g))
+	}
+	return r
+}
+
+// headerAt returns the group whose header is at x, y of the list, or -1.
+func (b *restorePage) headerAt(x, y int32) int {
+	for gi := range b.lastGroups {
+		r := win32.ListGroupHeaderRect(b.list, int32(gi))
+		if x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom {
+			return gi
+		}
+	}
+	return -1
+}
+
 // focusChanged selects the run whose group header has the keyboard focus.
 func (b *restorePage) focusChanged() {
 	g := int(win32.ListFocusedGroup(b.list))
 	if g < 0 || g >= len(b.view.Groups) {
 		return
 	}
-	if b.selSet != "" || b.selRun != b.view.Groups[g].RunID {
-		b.selectRun(g)
+	if !b.groupSelected(g) {
+		b.selectGroup(g)
 	}
 }
 
@@ -268,7 +303,7 @@ func (b *restorePage) customDraw(cd *win32.NMLVCustomDraw) uintptr {
 			// A group (ItemSpec is its ID; Rc holds its rows too): the
 			// selected run's header is filled like a selected row, and the
 			// list draws its text on top.
-			if id := int32(cd.ItemSpec); b.runSelected(int(id)) {
+			if id := int32(cd.ItemSpec); b.groupSelected(int(id)) {
 				widget.FillRect(cd.HDC, win32.ListGroupHeaderRect(b.list, id), pal.Selection)
 			}
 			return win32.CDRF_DODEFAULT

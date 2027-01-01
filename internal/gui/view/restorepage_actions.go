@@ -23,6 +23,14 @@ type ActionBar struct {
 	// deletes instead; both empty when Delete… is disabled (BK-10).
 	DeleteRun naming.BackupID
 	DeleteSet string
+	// DeleteFolder is the only folder of DeleteRun that Delete… deletes, ""
+	// for all of them: the one the folder filter shows.
+	DeleteFolder string
+	// DeleteLog is, instead of DeleteRun, a run without sets, whose log
+	// Delete… deletes; What then names it, and LogDeleted is set when its
+	// sets were deleted by hand.
+	DeleteLog  naming.BackupID
+	LogDeleted bool
 }
 
 // SelectionOf words the selection: a set (set != "") or a whole run.
@@ -43,6 +51,8 @@ func SelectionOf(p RestorePage, runID naming.BackupID, set string) ActionBar {
 				if g.Deleted {
 					bar.Text = fmt.Sprintf(selectionDeleted, capitalize(g.When))
 				}
+				bar.DeleteLog, bar.LogDeleted, bar.What = runID, g.Deleted, g.LogOnly
+				bar.Delete.Enabled = true
 				return bar
 			}
 			bar.DeleteRun, bar.Delete.Enabled = runID, true
@@ -57,6 +67,9 @@ func SelectionOf(p RestorePage, runID naming.BackupID, set string) ActionBar {
 				}
 			}
 			bar.Hidden = g.Hidden
+			if g.Hidden > 0 {
+				bar.DeleteFolder = g.Rows[0].Folder
+			}
 			bar.Whole = unusable == "" && g.Hidden == 0
 			return enable(bar, unusable)
 		}

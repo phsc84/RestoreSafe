@@ -16,12 +16,13 @@ import (
 // locked for reading, its inventory, the chosen sets, and the run's log,
 // which is the log of the first set's run.
 type Selection struct {
-	BackupDir string
 	// Inventory is the backup directory's, where the full backup of a
 	// differential is found; Selected are the chosen sets, in order.
 	Inventory, Selected []catalog.SetInfo
-	LogPath             string
-	Log                 *logging.Logger
+	// Verifications are the results known of the sets in Inventory.
+	Verifications *Verifications
+	LogPath       string
+	Log           *logging.Logger
 	// Warnings counts the warnings so far: a log without its file, and the
 	// lock issue once AddLockIssue has added it.
 	Warnings int
@@ -50,9 +51,15 @@ func OpenSelection(ctx context.Context, u interact.UI, cfg *config.Config, backu
 		return nil, err
 	}
 
+	verifications, err := ReadVerifications(backupDir, infos)
+	if err != nil {
+		lock.Release()
+		return nil, err
+	}
+
 	first := selected[0].Header
 	logPath := naming.LogFileName(backupDir, first.Date, naming.BackupID(first.RunID))
-	s := &Selection{BackupDir: backupDir, Inventory: infos, Selected: selected, LogPath: logPath, lock: lock, lockIssue: lockIssue, u: u}
+	s := &Selection{Inventory: infos, Selected: selected, Verifications: verifications, LogPath: logPath, lock: lock, lockIssue: lockIssue, u: u}
 	s.Log = OpenLogger(cfg, logPath, u)
 	if s.Log.HasFile() {
 		u.LogStarted(logPath, s.Log.LivePath())
@@ -82,12 +89,12 @@ func (s *Selection) Close() {
 	s.lock.Release()
 }
 
-// ConfirmAndUnlock asks u to start the operation (action: "restore",
-// "verification") and unlocks the keys of the chosen sets. ok is false when
+// ConfirmAndUnlock asks u to start the operation name ("Restore",
+// "Verification") and unlocks the keys of the chosen sets. ok is false when
 // the user declined the start, which is logged as "<name> cancelled by user
 // before start" and is no error. The caller zeroes the keys.
-func ConfirmAndUnlock(u interact.UI, s *Selection, name, action string) (masters unlock.MasterKeys, ok bool, err error) {
-	confirmed, err := u.ConfirmStart(action)
+func ConfirmAndUnlock(u interact.UI, s *Selection, name string) (masters unlock.MasterKeys, ok bool, err error) {
+	confirmed, err := u.ConfirmStart()
 	if err != nil {
 		return nil, false, err
 	}
@@ -95,8 +102,8 @@ func ConfirmAndUnlock(u interact.UI, s *Selection, name, action string) (masters
 		s.Log.Info("%s cancelled by user before start", name)
 		return nil, false, nil
 	}
-	ReportPhase(u, interact.PhaseUnlocking, "Unlocking keys")
-	masters, err = unlock.KeySets(u, s.Selected, action, s.Log)
+	ReportPhase(u, interact.PhaseUnlocking)
+	masters, err = unlock.KeySets(u, s.Selected, s.Log)
 	if err != nil {
 		return nil, false, err
 	}

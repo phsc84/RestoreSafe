@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -28,8 +27,6 @@ import (
 	"github.com/phsc84/restoresafe/internal/workflow/job"
 	"github.com/phsc84/restoresafe/internal/workflow/restorepoint"
 	"github.com/phsc84/restoresafe/internal/workflow/unlock"
-
-	"golang.org/x/sys/windows"
 )
 
 // Request is what the user chose to restore.
@@ -59,23 +56,24 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string, 
 
 	keys := &sel.First().Header.KeySet
 	preflight := buildRestorePreflight(sel.Selected, sel.Inventory, restorePath)
-	details := restorePreflightReport(cfg, backupDir, restorePath, preflight, keys.AuthMode, yubikey.CheckConnected)
+	free := readTargetSpace(restorePath)
+	details := restorePreflightReport(cfg, backupDir, restorePath, free, preflight, keys.AuthMode, yubikey.CheckConnected)
 	sel.AddLockIssue(&details)
-	u.ShowRestorePlan(restorePlan(preflight, restorePath, keys, details))
+	u.ShowRestorePlan(restorePlan(preflight, restorePath, free, keys, details))
 	if err := validateRestorePreflight(preflight); err != nil {
 		return err
 	}
-	if err := validateRestoreTargetSpace(restorePath, preflight); err != nil {
+	if err := validateRestoreTargetSpace(free, preflight); err != nil {
 		return err
 	}
 
-	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore", "restore")
+	masters, ok, err := job.ConfirmAndUnlock(u, sel, "Restore")
 	if err != nil || !ok {
 		return err
 	}
 	defer masters.Zero()
 
-	op := &operation{selected: sel.Selected, inventory: sel.Inventory, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
+	op := &operation{selected: sel.Selected, inventory: sel.Inventory, verifications: sel.Verifications, backupDir: backupDir, restorePath: restorePath, logPath: sel.LogPath, masters: masters, log: sel.Log}
 	op.fat32 = strings.EqualFold(destinationFileSystem(restorePath), "FAT32")
 	return op.run(ctx, u, sel.Warnings)
 }
@@ -86,6 +84,7 @@ type operation struct {
 	// selected are the sets to restore; inventory is the backup directory's,
 	// where the full backup of a differential is found.
 	selected, inventory []catalog.SetInfo
+	verifications       *job.Verifications
 	backupDir           string
 	// restorePath is the destination; every set is restored into a folder
 	// of its name inside it.
@@ -191,16 +190,18 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	}
 
 	var done atomic.Int64
-	stopReport := job.TrackProgress(rep, interact.Progress{Step: "Restoring", Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
-	out := restorepoint.Output{Log: o.log, Done: &done}
+	stopReport := job.TrackProgress(rep, interact.Progress{Item: entry.DirectoryName, Total: restorepoint.SectionSize(set, baseSet)}, &done)
 	refused := false
-	if o.fat32 {
-		out.Check = func(m *manifest.Manifest) error {
-			err := checkFAT32Sizes(m)
-			refused = err != nil
-			return err
+	out := restorepoint.Output{Log: o.log, Done: &done, Check: func(m *manifest.Manifest) error {
+		err := checkSpace(m, readTargetSpace(o.restorePath))
+		if err == nil && o.fat32 {
+			err = checkFAT32Sizes(m)
 		}
-	}
+		refused = err != nil
+		return err
+	}, OnBaseError: func(err error) {
+		o.verifications.RecordDamage(o.log, *base, baseSet.Header, err)
+	}}
 	m, noMetadata, err := restorepoint.Restore(ctx, set, baseSet, master, workDir, out)
 	stopReport()
 	if refused {
@@ -209,6 +210,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		return 0, err
 	}
 	if err != nil {
+		o.verifications.RecordDamage(o.log, entry, set.Header, err)
 		// A cancel is the user's choice, not a failure.
 		incomplete := o.log.Error
 		if ctx.Err() != nil {
@@ -219,7 +221,7 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 	}
 	o.log.Info("  Restored: %d file(s), %d directory(s) from %d part file(s) - [%s] restored and checked", m.Footer.Files, m.Footer.Dirs, parts, entry.DirectoryName)
 	kept := ""
-	if err := renameWhenFree(workDir, outDir); err != nil {
+	if err := fsx.RenameWhenFree(workDir, outDir); err != nil {
 		kept = workDir
 		o.log.Warn("  [%s] is complete and checked, but its folder couldn't be renamed: %v. Rename %s to %s.", entry.DirectoryName, err, problem.Path(workDir), filepath.Base(outDir))
 	}
@@ -235,23 +237,4 @@ func (o *operation) restoreEntry(ctx context.Context, rep interact.ProgressRepor
 		o.log.Fact(logging.Fact{Kind: logging.FactRestore, Result: logging.ResultWarnings, Set: entry.String(), Skipped: skipped, Stale: stale, BadNames: badNames, NoMetadata: metadata, Kept: kept})
 	}
 	return warnings, nil
-}
-
-// renameWait and renameTimeout pace renameWhenFree; tests shorten them.
-var renameWait, renameTimeout = 500 * time.Millisecond, 30 * time.Second
-
-// renameWhenFree renames the complete restore folder to its final name. A
-// virus scanner or the search indexer may still hold a file in it, which
-// makes the rename fail for a moment: it tries again for up to
-// renameTimeout. A folder that appeared under the final name meanwhile is
-// never replaced.
-func renameWhenFree(from, to string) error {
-	deadline := time.Now().Add(renameTimeout)
-	for {
-		err := fsx.RenameNoReplace(from, to)
-		if err == nil || errors.Is(err, windows.ERROR_ALREADY_EXISTS) || errors.Is(err, windows.ERROR_FILE_EXISTS) || time.Now().After(deadline) {
-			return err
-		}
-		time.Sleep(renameWait)
-	}
 }

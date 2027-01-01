@@ -47,9 +47,8 @@ func AuthRows(authLabel string, requiresYubiKey bool, action string, checkYubiKe
 func UnlockPlan(ks *container.KeySet) interact.UnlockPlan {
 	mode := ks.AuthMode
 	return interact.UnlockPlan{
-		Methods:      mode.Label(),
 		Password:     mode != config.AuthModeYubiKey,
-		YubiKey:      mode == config.AuthModePasswordYubiKey || mode == config.AuthModeYubiKey,
+		YubiKey:      mode.UsesYubiKey(),
 		RecoveryCode: ks.HasSlotType(container.SlotRecovery),
 	}
 }
