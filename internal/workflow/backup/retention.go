@@ -26,11 +26,10 @@ var testHookBeforeRemoval func(set naming.BackupEntry)
 // that do not follow the RestoreSafe 2 naming scheme (including 1.x backups)
 // are never touched. Directories in hold are left untouched: their newest
 // backup misses files that could not be read, which older backups may still
-// contain. before are the sets the run found at its start (setsByEntry): a
-// chain with others is left whole (withoutArrivals); nil leaves none out.
+// contain. known is what the run knows of the sets it found, nil for nothing.
 // written are the sets of this run, which are never deleted. It records what
 // it removed as a cleanup fact.
-func applyRetentionPolicy(backupDir string, before map[naming.BackupEntry]catalog.SetInfo, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger, written ...naming.BackupEntry) error {
+func applyRetentionPolicy(backupDir string, known *knownSets, retentionKeep, keepDifferentials int, sources []plan.Source, hold map[string]bool, log *logging.Logger, written ...naming.BackupEntry) error {
 	if retentionKeep <= 0 && keepDifferentials <= 0 {
 		log.Info("Cleanup old data disabled (retention_keep=%d, retention_keep_differentials=%d)", retentionKeep, keepDifferentials)
 		return nil
@@ -43,14 +42,16 @@ func applyRetentionPolicy(backupDir string, before map[naming.BackupEntry]catalo
 	if err != nil {
 		return err
 	}
-	if before != nil {
+	if known != nil && known.before != nil {
 		var arrived []string
-		infos, arrived = withoutArrivals(infos, before, written)
+		infos, arrived = withoutArrivals(infos, known.before, written)
 		for _, set := range arrived {
 			log.Info("Kept with its chain: %s. Its files were put into the backup directory while the backup was running.", set)
 		}
 	}
-	removals, err := plan.Retention(sources, infos, retentionKeep, keepDifferentials, time.Now(), written...)
+	removals, err := removalsOf(infos, known, retentionKeep > 0, hold, written, func(infos []catalog.SetInfo, now time.Time) (map[string][]catalog.SetInfo, error) {
+		return plan.Retention(sources, infos, retentionKeep, keepDifferentials, now, written...)
+	})
 	var unreadable *plan.UnreadableSetError
 	if errors.As(err, &unreadable) {
 		log.Warn("No old backups were deleted: %v", err)
@@ -118,6 +119,75 @@ func applyRetentionPolicy(backupDir string, before map[naming.BackupEntry]catalo
 	return nil
 }
 
+// knownSets is what a run knows of the sets it found in the backup directory.
+type knownSets struct {
+	// before are the sets at its start (setsByEntry): a chain with others is
+	// left whole (withoutArrivals); nil leaves none out.
+	before map[naming.BackupEntry]catalog.SetInfo
+	// usable reports whether a full backup can be read, as far as the run can
+	// tell; nil takes every complete one for usable.
+	usable func(catalog.SetInfo) bool
+}
+
+// removalsOf returns what retention removes of infos. With counts set, it
+// keeps a number of chains, and a chain whose full backup can't be read
+// doesn't count as one of them: another would be deleted in its place,
+// perhaps the last good one of its folder (SF-105).
+func removalsOf(infos []catalog.SetInfo, known *knownSets, counts bool, hold map[string]bool, written []naming.BackupEntry, retention func([]catalog.SetInfo, time.Time) (map[string][]catalog.SetInfo, error)) (map[string][]catalog.SetInfo, error) {
+	now := time.Now()
+	for {
+		removals, err := retention(infos, now)
+		if err != nil || !counts || known == nil || known.usable == nil {
+			return removals, err
+		}
+		unusable := make(map[string]bool)
+		for _, full := range keptFulls(infos, removals, hold, now, written) {
+			if !known.usable(full) {
+				unusable[full.Entry.ChainKey()] = true
+			}
+		}
+		if len(unusable) == 0 {
+			return removals, nil
+		}
+		infos = withoutChains(infos, unusable) // the next older ones count now
+	}
+}
+
+// keptFulls returns the full backups that count as kept in the folders that
+// lose a backup, without those of the chains this run wrote to, which it
+// wrote or read.
+func keptFulls(infos []catalog.SetInfo, removals map[string][]catalog.SetInfo, hold map[string]bool, now time.Time, written []naming.BackupEntry) []catalog.SetInfo {
+	settled := make(map[string]bool) // by chain
+	for _, e := range written {
+		settled[e.ChainKey()] = true
+	}
+	for _, sets := range removals {
+		for _, info := range sets {
+			settled[info.Entry.ChainKey()] = settled[info.Entry.ChainKey()] || !info.Entry.IsDiff()
+		}
+	}
+	var fulls []catalog.SetInfo
+	for _, info := range infos {
+		e := info.Entry
+		if e.IsDiff() || !info.Complete() || info.InFuture(now) || settled[e.ChainKey()] || hold[e.DirectoryName] || len(removals[e.DirectoryName]) == 0 {
+			continue
+		}
+		fulls = append(fulls, info)
+	}
+	return fulls
+}
+
+// withoutChains returns infos without the sets of chains (ChainKey).
+func withoutChains(infos []catalog.SetInfo, chains map[string]bool) []catalog.SetInfo {
+	var rest []catalog.SetInfo
+	for _, info := range infos {
+		if !chains[info.Entry.ChainKey()] {
+			rest = append(rest, info)
+		}
+	}
+	return rest
+}
+
 // setsByEntry returns infos by their entries, never nil.
 func setsByEntry(infos []catalog.SetInfo) map[naming.BackupEntry]catalog.SetInfo {
 	sets := make(map[naming.BackupEntry]catalog.SetInfo, len(infos))
@@ -144,12 +214,7 @@ func withoutArrivals(infos []catalog.SetInfo, before map[naming.BackupEntry]cata
 			arrived = append(arrived, info.Entry.String())
 		}
 	}
-	for _, info := range infos {
-		if !chains[info.Entry.ChainKey()] {
-			rest = append(rest, info)
-		}
-	}
-	return rest, arrived
+	return withoutChains(infos, chains), arrived
 }
 
 // anyUsableSource reports whether at least one source directory can take part

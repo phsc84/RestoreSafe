@@ -2,13 +2,14 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: the release |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: part F, then the release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
 | Part C | A second refactoring round, on what the tools don't report (RF-184 to RF-198) |
 | Part D | A third round, towards level 2 of [SPEC-quality.md](SPEC-quality.md) (RF-199 to RF-203) |
 | Part E | A fourth round, towards level 3 (from RF-204) |
+| Part F | Level 3 again, after the changes since 2026-12-25 (from RF-215) |
 | Origin | Bug hunt and review of the encryption after 2.3.0, 2026-12-22 |
 | Earlier plans | 2.3.0 (SF-1 to SF-21, RF-133 to RF-162): `git show v2.3.0:docs/PLAN-next-release.md`; before that `docs/PLAN-refactoring.md` at `v2.2.0`, `v2.1.0` and `v2.0.0` |
 
@@ -48,12 +49,14 @@
 | SF-102 | An unfinished backup has a header of its own ("Unfinished backup of Docs from 2026-12-30"), which shows the selection like that of a run; no row is ever highlighted. Replaces the grouping by day and SF-100's choice of the first row (GUI spec BK-4; owner, 2026-12-30) | Developer | done 2026-12-30 |
 | SF-103 | safekit 1.0.0. When the copied recovery code can't be taken off the clipboard, a message says so and what to do (GUI spec 13.3); before, nobody learned of it | Developer | done 2026-12-30 |
 | SF-104 | safekit 1.0.1: a page that scrolls no longer flickers. The other dependencies, the tools and the GitHub actions were up to date | Developer | done 2027-01-01 |
+| SF-105 | Retention doesn't count a full backup that can't be read (A.2; core spec 6.1, 9). Found by RF-215 | Developer | done 2027-01-01 |
+| SF-106 | A folder keeps its backup name while another one of the same name can't be reached (A.2). Found by RF-215 | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-105, RF-215.
+Next free IDs: SF-107, RF-217.
 
 # Part A: Fixes and gaps
 
@@ -110,6 +113,8 @@ Next free IDs: SF-105, RF-215.
 | SF-62 | High, wrong result, very rare | When Windows gave no answer for a moment, a file on a FAT or exFAT drive counted as not open for writing, and the drive as one with exact times: a differential could take a changed file for unchanged. Found by RF-211. | No answer counts as the unsafe one, and the file is read (core 6.8). | Done |
 | SF-63 | High, backup can't be read, theoretical | Exclude patterns of more than 1 MB made a file list that no reader accepts; without `verify_after_backup`, nobody was told. Found by RF-211. | Such a backup ends with an error (core 5.2). | Done |
 | SF-64 | Low | The verification of a differential that holds files only in an older version, because they couldn't be read, ended without a warning. The backup itself and the list on Restore backup had named them. Found by RF-212. | It warns and names them, as a restore does (core 8). | Done |
+| SF-105 | High, data loss, rare | A planned differential whose full backup turned out damaged became a full backup, as it should, but retention still counted the damaged one as a chain to keep and deleted an older good one, which the plan hadn't listed. Found by RF-215. | Each full backup that counts as kept is read first; a damaged one doesn't count (core 9). | Done |
+| SF-106 | Low | With two folders of the same name, one of them on a drive that isn't connected, the other lost the path in its backup name, so the pages showed it as never backed up. No backup could start meanwhile. Found by RF-215. | A folder that can't be backed up counts for the names, too. | Done |
 
 ## A.3 Behaviour to know
 
@@ -438,6 +443,29 @@ Acceptance: as RF-205.
 **RF-212 (P1) Eighth full review.** Done 2026-12-25: no serious defect, one small one (SF-64). Every check whose answer something later relies on, and every number, size and length that is written, was followed to where it is used. Evidence: RF-211 found two serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-62 and SF-63 right themselves; what can change between a check and what relies on it; and which number, size or length has no limit?
 Acceptance: as RF-205.
+
+# Part F: Level 3 again
+
+| | |
+|---|---|
+| Status | Open since 2027-01-01 |
+| Follows | [SPEC-quality.md](SPEC-quality.md) |
+| Baseline | `e66a70e`, with the dependencies of SF-104 |
+| Scope | Level 3 holds only for the code it was measured on (`843d235`). Since then SF-65 to SF-104 and safekit 1.0 came in, which changed 5 of the 18 critical packages. |
+
+## F.1 Review
+
+**RF-215 (P1) Ninth full review.** Done 2027-01-01: one serious defect (SF-105) and a smaller one (SF-106). Evidence: the code changed since RF-212.
+Change: all 18 packages read again, and the changes of the window since then. Questions this time: what do others do at the same time (Explorer, another PC, a sync program, programs that move files in the source); what do earlier runs and states leave behind that a later one relies on; and are SF-86, SF-91, SF-92 and SF-98 to SF-103 right themselves?
+Acceptance: as RF-205.
+
+**RF-216 (P1) Tenth full review.** Open. Evidence: RF-215 found a serious defect.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-105 and SF-106 right themselves; and where does the program know or learn that something is wrong, and does every later step of the same run, and the next run, still act as if it were right?
+Acceptance: as RF-205.
+
+## F.2 Measurement
+
+After the last review: a complete measurement with new deliberate bugs, as in SPEC-quality.
 
 # Next release: 2.5.0
 
