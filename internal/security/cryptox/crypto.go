@@ -295,7 +295,7 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 				}
 				return problem.New("The backup data ends too early.").WithRemedy("Check that the backup's files are complete and that you may read them.").WithCause(ErrMalformed)
 			}
-			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
+			return blockUnread(err)
 		}
 		if sawFinal {
 			return problem.New("The backup data goes on after its end.").WithRemedy("Use an unmodified backup created by RestoreSafe.").WithCause(ErrMalformed)
@@ -306,7 +306,7 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 		}
 
 		if _, err := io.ReadFull(src, prefix[1:]); err != nil {
-			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
+			return blockUnread(err)
 		}
 		length := binary.BigEndian.Uint32(prefix[1:])
 		if length < gcmTagLen || length > maxEncryptedChunkSize {
@@ -315,7 +315,7 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 
 		encrypted = encrypted[:length]
 		if _, err := io.ReadFull(src, encrypted); err != nil {
-			return problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
+			return blockUnread(err)
 		}
 
 		plaintext, err := gcm.Open(encrypted[:0], chunks.nonce(chunkIndex), encrypted, chunks.aad(chunkIndex, flags))
@@ -335,6 +335,20 @@ func DecryptStream(dst io.Writer, src io.Reader, key, aadPrefix []byte) error {
 		sawFinal = flags == chunkFlagFinal
 		chunkIndex++
 	}
+}
+
+// blockUnread returns the error of a block that can't be read. One that the
+// stream ends in has lost its end, or its length is damaged.
+func blockUnread(err error) error {
+	ends := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
+	if ends {
+		err = io.ErrUnexpectedEOF // io.EOF has no words for the user
+	}
+	e := problem.Errorf("The backup data can't be read: %w.", err).WithRemedy("Check that the backup's files are complete and that you may read them.")
+	if ends {
+		return e.WithCause(ErrMalformed)
+	}
+	return e
 }
 
 // writeEncryptedChunk seals plaintext and writes the chunk prefix and the
