@@ -89,7 +89,11 @@ func (e *previewEnv) previewAndRun(t *testing.T, answer string) (previewed, dele
 	if err != nil {
 		t.Fatal(err)
 	}
-	job.ReadVerifications(e.dir, infos).Mark(infos)
+	v, err := job.ReadVerifications(e.dir, infos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Mark(infos)
 	sources := plan.ResolveSources(cfg.SourceDirectories, "", "")
 	keys := plan.KeysFor(&cfg, infos, time.Now())
 	folders := plan.Folders(&cfg, infos, sources, keys, answer == "f", time.Now())

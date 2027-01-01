@@ -49,12 +49,10 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	sources := plan.ResolveSources(cfg.SourceDirectories, exeDir, backupDir)
 
-	infos, err := catalog.Inventory(backupDir)
+	infos, verifications, err := readSets(backupDir)
 	if err != nil {
 		return err
 	}
-	verifications := job.ReadVerifications(backupDir, infos)
-	verifications.Mark(infos)
 
 	// Determine backup run identifiers.
 	runID, err := newRunID(infos)
@@ -79,7 +77,7 @@ func Run(ctx context.Context, u interact.UI, cfg *config.Config, exeDir string) 
 
 	removeLeftoverTempParts(backupDir, log)
 	for _, name := range verifications.Unread {
-		log.Warn("The log %s can't be read. If it names a damaged backup, this backup doesn't know it. Close the program that has it open, then start a full backup.", name)
+		log.Warn("The log %s can't be read. If it names a damaged backup, this backup doesn't know it. Close the program that has it open, or move the log out of the backup directory if the file is damaged; then start a full backup.", name)
 	}
 
 	keys, plans, sizes, start, err := choosePlan(u, cfg, backupDir, sources, infos, "")

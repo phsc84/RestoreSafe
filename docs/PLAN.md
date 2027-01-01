@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; open: part F, then the release |
+| Status | Parts A to E done (2026-12-22 to 2026-12-25), level 3 reached; owner tests passed 2026-12-27 (A.4), README screenshots retaken; part F done 2027-01-01, level 3 again; open: the release |
 | Goal | Release 2.4.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Part A | Fixes and gaps: what users will notice (SF items) |
 | Part B | The refactoring round ([SPEC-refactoring.md](SPEC-refactoring.md)): what they won't (RF items, from RF-163) |
@@ -56,12 +56,14 @@
 | SF-111, SF-112 | The result of a verification found last counts, whatever the clock said before; SF-108 and SF-110 in the cases they missed (A.2; GUI spec 11.4). Found by RF-218 | Developer | done 2027-01-01 |
 | SF-113 | Deleting a log keeps what it says of backups that are still there (A.2; core spec 9.1). Found by RF-219 | Developer | done 2027-01-01 |
 | SF-114, SF-115 | Damage that the drive reports counts like a wrong checksum, and a log that can't be read leads to a warning and no cleanup (A.2; core spec 6.1, 8, 9). Found by RF-220 | Developer | done 2027-01-01 |
+| SF-116, SF-117 | Content of the wrong form counts as damage, and what a log says of a damaged backup doesn't get lost (A.2; core spec 6.1, 8). Found by RF-221 | Developer | done 2027-01-01 |
+| SF-118 | A backup file whose cloud program doesn't answer isn't called damaged (A.2; core spec 8). Found by RF-222 | Developer | done 2027-01-01 |
 | A.4 | Owner tests over everything, once, after RF-214, SF-65 to SF-79 and SF-86 to SF-92 | Owner | done 2026-12-27 |
 | — | Release 2.4.0, after it | Developer, with the owner's OK | open |
 
 Planned for 2.5.0, after this release: SF-80 to SF-85 (`config.yaml`) and SF-94 to SF-97 (a backup as a drive), see [Next release: 2.5.0](#next-release-250).
 
-Next free IDs: SF-116, RF-222.
+Next free IDs: SF-119, RF-223.
 
 # Part A: Fixes and gaps
 
@@ -129,6 +131,9 @@ Next free IDs: SF-116, RF-222.
 | SF-113 | High, wrong result | The verification of a differential that finds its full backup damaged writes that into the log of the differential's run. When the user deleted the differential and then its log, the result was gone, and the next backup was a differential of the damaged full backup again. Found by RF-219. | Before a log is deleted, its newest results about sets that are still there go into the logs of their own runs (core 9.1). | Done |
 | SF-114 | High, wrong result | A restore or a backup that failed to read a backup because its drive reported an error, such as a bad sector, didn't record the damage, so the next backup was a differential of it (as SF-107). A verification took some of these errors, such as a checksum of ReFS that doesn't match, for a set out of reach (SF-109). Found by RF-220. | Every error of Windows from reading a part file counts as damage (`container.ErrDrive`), except those known to say nothing about the content (core 8). | Done |
 | SF-115 | High, wrong result | A log that another program had locked was taken for one without results: the damage it named was unknown to the backup, which ended as successful as a differential of the damaged set. Found by RF-220. | The backup ends with a warning, and nothing is deleted (core 6.1, 9). | Done |
+| SF-116 | High, wrong result | A restore that met content which decrypts well but doesn't have the form RestoreSafe writes, such as a wrong TAR header after a memory fault of the PC that made the backup, failed without recording the damage, so the next backup was a differential of it (as SF-107). Found by RF-221. | These errors of `archive` have the cause `cryptox.ErrMalformed` (core 8). | Done |
+| SF-117 | High, wrong result | What a log says of a damaged backup could get lost: when the log was deleted by hand while that backup was incomplete, when the cleanup couldn't read the log, or when the directory couldn't be listed for a moment. The next backup could then be a differential of the damaged one. Found by RF-221. | Such a log stays, and a directory whose logs can't be listed ends the run (core 6.1). | Done |
+| SF-118 | Low | When the program of a cloud folder didn't answer while a backup file was read, SF-114 took that for damage. Found by RF-222. | These errors of Windows count as out of reach, too. | Done |
 
 ## A.3 Behaviour to know
 
@@ -462,7 +467,7 @@ Acceptance: as RF-205.
 
 | | |
 |---|---|
-| Status | Open since 2027-01-01 |
+| Status | Done 2027-01-01: level 3 again, measured at `2c1e993` ([REPORT.md](quality/REPORT.md)): mutants 84.3 %, coverage of the program 87.5 %, no serious defect in the last of eight full reviews (RF-215 to RF-222), which found nine before |
 | Follows | [SPEC-quality.md](SPEC-quality.md) |
 | Baseline | `e66a70e`, with the dependencies of SF-104 |
 | Scope | Level 3 holds only for the code it was measured on (`843d235`). Since then SF-65 to SF-104 and safekit 1.0 came in, which changed 5 of the 18 critical packages. |
@@ -493,8 +498,12 @@ Acceptance: as RF-205.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-107 to SF-113 right themselves, and do they fit together; and for everything a user can do between two runs or while one runs (delete, move, rename, copy back or open files, change `config.yaml`, change the keys, restore into a folder in use): which decision of the next step is then wrong, and does the user learn of it?
 Acceptance: as RF-205.
 
-**RF-221 (P1) Fifteenth full review.** Open. Evidence: RF-220 found serious defects.
+**RF-221 (P1) Fifteenth full review.** Done 2027-01-01: two serious defects (SF-116, SF-117). Evidence: RF-220 found serious defects.
 Change: all 18 packages read again. Questions this time: are the fixes of SF-105 to SF-115 right themselves, and do they fit together; and for each error that the code drops, turns into another one, or only logs: what does the run report in the end, and is that still true?
+Acceptance: as RF-205.
+
+**RF-222 (P1) Sixteenth full review.** Done 2027-01-01: no serious defect, one small one (SF-118). It also found a limit, which the README now names: folders are known by their names, so two PCs that share a backup directory, or a folder replaced by another one of the same name, share one series and its cleanup. It isn't counted, as the plan lists what is removed before the user starts; whether RestoreSafe should tell them apart is for the owner to decide. While a log can't be read, the page shows no result from it; the backup then says so (SF-115). Evidence: RF-221 found serious defects.
+Change: all 18 packages read again. Questions this time: are the fixes of SF-114 to SF-117 right themselves; and for each thing a run promises the user (its result, its plan, its warnings, the state of a backup on the page): which input, state of the drive or order of events makes the promise false?
 Acceptance: as RF-205.
 
 ## F.2 Measurement

@@ -77,16 +77,26 @@ func TestReadVerificationsReadsEveryLog(t *testing.T) {
 	if err := os.Mkdir(naming.LogFileName(dir, "2026-09-03", "DIR333"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	runs := ReadVerifications(dir, infos).Mark(infos)
+	runs := readVerifications(t, dir, infos).Mark(infos)
 	if !infos[0].VerifyFailed || !infos[1].VerifyFailed || infos[2].VerifyFailed || !slices.Equal(runs, []naming.BackupID{"AAA001", "GONE22"}) {
 		t.Errorf("marked %v, runs %v", infos, runs)
 	}
 }
 
+func readVerifications(t *testing.T, dir string, infos []catalog.SetInfo) *Verifications {
+	t.Helper()
+	v, err := ReadVerifications(dir, infos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// Results that can't be read must not pass for none (SF-117).
 func TestReadVerificationsWithoutADirectory(t *testing.T) {
 	t.Parallel()
-	if v := ReadVerifications(filepath.Join(t.TempDir(), "gone"), nil); len(v.Newest) != 0 {
-		t.Errorf("got %v", v.Newest)
+	if v, err := ReadVerifications(filepath.Join(t.TempDir(), "gone"), nil); err == nil {
+		t.Errorf("got %v", v)
 	}
 }
 
@@ -133,7 +143,7 @@ func TestAFailureToReadIsNoDamage(t *testing.T) {
 		(*Verifications)(nil).RecordFailed(log, info.Entry, info.Header, tc.err)
 		log.Close()
 		infos := []catalog.SetInfo{info}
-		v := ReadVerifications(filepath.Dir(path), infos)
+		v := readVerifications(t, filepath.Dir(path), infos)
 		v.Mark(infos)
 		if _, known := v.Newest[info.Entry.String()]; infos[0].VerifyFailed != tc.damaged || known != tc.damaged {
 			t.Errorf("%s: marked as damaged %v, want %v", name, infos[0].VerifyFailed, tc.damaged)
@@ -153,7 +163,7 @@ func TestANewResultIsNewerThanTheKnownOnes(t *testing.T) {
 	infos := []catalog.SetInfo{diff, full}
 	inLog := func(run string, write func(v *Verifications, log *logging.Logger)) {
 		t.Helper()
-		v := ReadVerifications(dir, infos)
+		v := readVerifications(t, dir, infos)
 		log, err := logging.NewLogger(naming.LogFileName(dir, "2026-09-01", naming.BackupID(run)), "info")
 		if err != nil {
 			t.Fatal(err)
@@ -162,7 +172,7 @@ func TestANewResultIsNewerThanTheKnownOnes(t *testing.T) {
 		log.Close()
 	}
 	newest := func(info catalog.SetInfo) logging.Fact {
-		return ReadVerifications(dir, infos).Newest[info.Entry.String()]
+		return readVerifications(t, dir, infos).Newest[info.Entry.String()]
 	}
 	ahead := time.Now().Add(48 * time.Hour).UTC()
 	inLog("RUN001", func(_ *Verifications, log *logging.Logger) {

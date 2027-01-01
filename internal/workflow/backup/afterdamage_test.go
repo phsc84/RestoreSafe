@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -99,5 +100,24 @@ func TestBackupWarnsOfALogItCantRead(t *testing.T) {
 	}
 	if !warned {
 		t.Errorf("the run ended without a warning: %v", runs)
+	}
+}
+
+// A log that can't be read may be the only one that names a damaged backup,
+// so the cleanup of old logs leaves it (SF-117).
+func TestAnOldLogThatCantBeReadStays(t *testing.T) {
+	env := newPreviewEnv(t, 2, 0)
+	log := naming.LogFileName(env.dir, "2026-01-01", "GONE01")
+	if err := os.WriteFile(log, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	release := filelock.Hold(t, log)
+	deleted, err := deleteOrphanLogFiles(env.dir)
+	release()
+	if err != nil || len(deleted) != 0 {
+		t.Errorf("deleted %v, %v", deleted, err)
+	}
+	if deleted, err = deleteOrphanLogFiles(env.dir); err != nil || len(deleted) != 1 {
+		t.Errorf("once it can be read: deleted %v, %v", deleted, err)
 	}
 }

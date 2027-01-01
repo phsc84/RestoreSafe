@@ -2,6 +2,8 @@ package deletion
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/phsc84/restoresafe/internal/format/catalog"
@@ -26,7 +28,10 @@ func TestDeletingALogKeepsWhatItSaysOfOtherBackups(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		v := job.ReadVerifications(c.BackupDir, infos)
+		v, err := job.ReadVerifications(c.BackupDir, infos)
+		if err != nil {
+			t.Fatal(err)
+		}
 		v.Mark(infos)
 		for _, info := range infos {
 			if info.Entry == c.Entry {
@@ -63,6 +68,19 @@ func TestDeletingALogKeepsWhatItSaysOfOtherBackups(t *testing.T) {
 	release()
 	if after, _ := marked(); !after.VerifyFailed {
 		t.Error("the result is lost after a deletion that failed")
+	}
+
+	// A full backup whose files are just being moved has no log that can take
+	// the result (SF-117).
+	last := full.Parts[len(full.Parts)-1]
+	if err := os.Rename(last, last+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), &interacttest.Script{}, c.Config(), "", Request{Log: "GONE01"}); err == nil || !strings.Contains(err.Error(), "incomplete now") {
+		t.Errorf("the log was deleted although the damaged backup is incomplete: %v", err)
+	}
+	if err := os.Rename(last+".away", last); err != nil {
+		t.Fatal(err)
 	}
 
 	if err := Run(context.Background(), &interacttest.Script{}, c.Config(), "", Request{Log: "GONE01"}); err != nil {

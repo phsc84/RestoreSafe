@@ -43,12 +43,12 @@ func NewVerifications(infos []catalog.SetInfo) *Verifications {
 }
 
 // ReadVerifications reads the results from every log in backupDir. A log
-// that can't be read is in Unread.
-func ReadVerifications(backupDir string, infos []catalog.SetInfo) *Verifications {
+// that can't be read is in Unread; it fails when the directory can't be read.
+func ReadVerifications(backupDir string, infos []catalog.SetInfo) (*Verifications, error) {
 	v := NewVerifications(infos)
 	entries, err := os.ReadDir(backupDir)
 	if err != nil {
-		return v
+		return nil, problem.Errorf("The logs in %s can't be read: %w.", problem.Path(backupDir), err).WithRemedy("Check that its drive is connected and that you may read it.")
 	}
 	for _, e := range entries {
 		_, run, ok := naming.ParseLogFileName(e.Name())
@@ -61,7 +61,7 @@ func ReadVerifications(backupDir string, infos []catalog.SetInfo) *Verifications
 		}
 		v.Add(run, facts)
 	}
-	return v
+	return v, nil
 }
 
 // Add adds the results in facts, from the log of run, without those of sets
@@ -116,7 +116,13 @@ func (v *Verifications) KeepResults(backupDir string, infos []catalog.SetInfo, r
 	}
 	for _, info := range infos {
 		name := info.Entry.String()
-		if !info.Complete() || v.runs[name] != run {
+		if v.runs[name] != run {
+			continue
+		}
+		if !info.Complete() {
+			if v.Newest[name].Result == logging.ResultFailed {
+				return problem.Errorf("It names %s as damaged, which is incomplete now.", name).WithRemedy("Put the missing files of that backup back or delete it, then delete the log again.")
+			}
 			continue
 		}
 		log, err := logging.NewLogger(naming.LogFileName(backupDir, info.Header.Date, naming.BackupID(info.Header.RunID)), "info")
