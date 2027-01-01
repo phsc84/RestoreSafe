@@ -281,6 +281,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 			loaded, err := loadBase(o.backupDir, folder.Base, o.keySet, o.master)
 			if err != nil {
 				o.log.Warn("  The full backup %s can't be used as base (%v). A full backup is created instead.", folder.Base.Entry.String(), err)
+				o.recordDamage(*folder.Base, err)
 				warningCount++
 			} else {
 				base = loaded
@@ -342,10 +343,7 @@ func (o *operation) run(ctx context.Context, u interact.UI, sources []plan.Sourc
 		o.log.Warn("No old backups were deleted, because the verification of the new backup failed.")
 	} else {
 		job.ReportPhase(u, interact.PhaseCleaningUp)
-		if err := applyRetentionPolicy(o.backupDir, o.before, o.cfg.RetentionKeep, o.cfg.Differential.RetentionKeepDifferentials, sources, retentionHold, o.log, written...); err != nil {
-			o.log.Warn("  Old backups weren't cleaned up: %v", err)
-			warningCount++
-		}
+		warningCount += o.cleanUp(sources, retentionHold, written)
 	}
 
 	if len(retentionHold) > 0 {
