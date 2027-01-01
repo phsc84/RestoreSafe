@@ -101,6 +101,31 @@ func (v *Verifications) Mark(infos []catalog.SetInfo) []naming.BackupID {
 	return runs
 }
 
+// KeepResults writes the newest results that only the log of run holds into
+// the logs of the runs that wrote their sets, before the log of run is
+// deleted: that of a differential can be the only one that names its full
+// backup as damaged (SF-113). infos are the sets in backupDir.
+func (v *Verifications) KeepResults(backupDir string, infos []catalog.SetInfo, run naming.BackupID) error {
+	for _, info := range infos {
+		name := info.Entry.String()
+		if !info.Complete() || v.runs[name] != run {
+			continue
+		}
+		log, err := logging.NewLogger(naming.LogFileName(backupDir, info.Header.Date, naming.BackupID(info.Header.RunID)), "info")
+		if err != nil {
+			return err
+		}
+		fact := v.Newest[name]
+		fact.At = fact.Time.UTC()
+		log.Info("From the log of the run %s, which is deleted: the newest verification of %s", run, name)
+		log.Fact(fact)
+		if err := log.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // stamp returns the time of a new result: now, or after the results known of
 // the sets entries. A clock that was ahead would otherwise let an old good
 // result hide the damage found now.
