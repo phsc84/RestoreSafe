@@ -245,7 +245,7 @@ func parse(data []byte) (*Config, error) {
 	}
 	cfg.RetiredKeys = retired
 	cfg.MissingKeys = missingKeys(root)
-	cfg.NewValues = newValues(root)
+	cfg.NewValues = newValues(root, textLines(data))
 
 	cfg.withDefaults()
 	cfg.adjust()

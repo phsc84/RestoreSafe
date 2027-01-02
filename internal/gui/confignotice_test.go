@@ -57,7 +57,7 @@ func TestConfigNoticeLayout(t *testing.T) {
 
 func TestConfigNoticeChoices(t *testing.T) {
 	for id, want := range map[uint16]uint16{
-		idNoticeUpdate: idNoticeUpdate, idNoticeEdit: idNoticeEdit, idNoticeLater: idNoticeLater,
+		idNoticeUpdate: idNoticeUpdate, idNoticeKeep: idNoticeKeep, idNoticeEdit: idNoticeEdit, idNoticeLater: idNoticeLater,
 		win32.IDCANCEL: idNoticeLater, // Esc and the close button
 	} {
 		d := testConfigNotice(t, &config.Config{MissingKeys: []string{"reminder_days"}})
@@ -67,10 +67,32 @@ func TestConfigNoticeChoices(t *testing.T) {
 	}
 }
 
+// Each card takes its own choice when it is clicked.
+func TestConfigNoticeCards(t *testing.T) {
+	cfg := &config.Config{NewValues: []config.NewValue{{Key: "argon2.memory_mb", Used: "512", Now: "4096"}}}
+	want := []uint16{idNoticeUpdate, idNoticeKeep, idNoticeEdit, idNoticeLater}
+	for i, id := range want {
+		d := testConfigNotice(t, cfg)
+		if len(d.cards) != len(want) {
+			t.Fatalf("%d cards, want %d", len(d.cards), len(want))
+		}
+		const bmClick = 0x00F5
+		win32.SendMessage(d.cards[i], bmClick, 0, 0)
+		if d.choice != id || win32.Text(d.cards[i]) != d.view.Choices[i].Name {
+			t.Errorf("card %d, %q: choice %d, want %d", i, win32.Text(d.cards[i]), d.choice, id)
+		}
+	}
+}
+
 // Each choice says what it does in one line, at every scaling: a card cuts
 // off the rest, and letters don't grow exactly with the scaling.
 func TestConfigNoticeChoicesFit(t *testing.T) {
-	n := view.ConfigNoticeOf(&config.Config{MissingKeys: []string{"reminder_days"}}, `C:\RestoreSafe\config.yaml`)
+	values := []config.NewValue{{Key: "argon2.memory_mb", Used: "512", Now: "4096"}}
+	var choices []view.Choice
+	for _, missing := range [][]string{nil, {"reminder_days"}} { // Keep has two texts
+		n := view.ConfigNoticeOf(&config.Config{MissingKeys: missing, NewValues: values}, `C:\RestoreSafe\config.yaml`)
+		choices = append(choices, n.Choices...)
+	}
 	for _, dpi := range []widget.Scale{96, 120, 144, 168, 192, 240} {
 		fonts, err := widget.NewFonts(dpi)
 		if err != nil {
@@ -79,7 +101,7 @@ func TestConfigNoticeChoicesFit(t *testing.T) {
 		// safekit draws the text between two paddings, right of the icon (20)
 		// and a gap (8).
 		room := dpi.Px(noticeWidth - 2*noticeMargin - 2*widget.CardPadding - 20 - 8)
-		for _, c := range n.Choices {
+		for _, c := range choices {
 			if w, _ := fonts.Measure(c.Text, widget.TextSmall); w > room {
 				t.Errorf("at %d dpi, %q is %d px wide, the card has %d", dpi, c.Text, w, room)
 			}

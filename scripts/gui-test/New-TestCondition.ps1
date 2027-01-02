@@ -81,8 +81,9 @@ switch ($Condition) {
     $letter = [char[]]"QRSTUVWXYZ" | Where-Object { $used -notcontains [string]$_ } | Select-Object -First 1
     $text = $text -replace '(?m)^backup_directory:.*$', "backup_directory: `"$($letter):/RestoreSafe-test`""
   }
-  # config-SAMPLE.yaml had these values up to 2.1.
-  "Argon2NotAdvised" { $text += "`nargon2:`n  time: 3`n  memory_mb: 512`n  threads: 4`n" }
+  # config-SAMPLE.yaml had these values up to 2.1. With the mark, RestoreSafe
+  # doesn't ask whether to update them.
+  "Argon2NotAdvised" { $text += "`nargon2:`n  time: 3`n  memory_mb: 512 # keep`n  threads: 4`n" }
   "Argon2OutOfRange" { $text += "`nargon2:`n  memory_mb: 99999`n" }
   "ConfigAdjusted" {
     # retention_keep 1, which RestoreSafe uses as 2 with a warning (RF-123).

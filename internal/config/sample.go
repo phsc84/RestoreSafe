@@ -60,7 +60,7 @@ func readSample(data []byte) (sample, error) {
 	if root == nil {
 		return sample{}, errors.New("config-SAMPLE.yaml is invalid: its top level isn't a mapping")
 	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	lines := textLines(data)
 	s := sample{comments: make(map[string][]string)}
 	add := func(key string, k *yaml.Node, hasDefault bool) error {
 		i := k.Line - 1 // the key's index in lines

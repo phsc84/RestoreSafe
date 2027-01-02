@@ -39,7 +39,7 @@ func TestConfigNotice(t *testing.T) {
 		want    []HintSection // nil: no notice
 	}{
 		{"up to date", nil, nil, nil, nil},
-		{"only a new value", nil, nil, memory, nil}, // the health check names it
+		{"only a new value", nil, nil, memory, []HintSection{changed}},
 		{"missing", keys, nil, nil, []HintSection{missing}},
 		{"retired", nil, old, nil, []HintSection{retired}},
 		{"all", keys, old, memory, []HintSection{retired, missing, changed}},
@@ -58,10 +58,22 @@ func TestConfigNotice(t *testing.T) {
 		if !reflect.DeepEqual(n.Hints, tc.want) {
 			t.Errorf("%s:\n%+v\nwant:\n%+v", tc.name, n.Hints, tc.want)
 		}
-		for i, name := range []string{"Update", "Edit", "Not now"} {
-			if c := n.Choices[i]; c.Name != name || c.Text == "" {
-				t.Errorf("%s: choice %d is %+v, want %s", tc.name, i, c, name)
+		want := []string{"Update", "Edit", "Not now"}
+		if tc.values != nil {
+			want = []string{"Update", "Keep my values", "Edit", "Not now"}
+		}
+		var got []string
+		for _, c := range n.Choices {
+			got = append(got, c.Name)
+			if c.Text == "" {
+				t.Errorf("%s: %s doesn't say what it does", tc.name, c.Name)
 			}
+			if c.Kind == ChoiceKeep && strings.Contains(c.Text, "the rest") != (len(n.Hints) > 1) {
+				t.Errorf("%s: Keep says %q", tc.name, c.Text)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: choices %q, want %q", tc.name, got, want)
 		}
 		checkWriting(t, n)
 	}

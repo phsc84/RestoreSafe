@@ -31,13 +31,17 @@ type reloaded struct {
 
 // reload reads and validates the configuration file again on a worker
 // goroutine (GUI spec ST-2, 11.6): the same checks as at start.
-func (a *app) reload() { a.reloadWith(false) }
+func (a *app) reload() { a.reloadWith(nil) }
 
 // updateConfig brings the configuration file up to date and reads it again
-// (GUI spec ST-10).
-func (a *app) updateConfig() { a.reloadWith(true) }
+// (GUI spec ST-10) with update: config.Update or config.UpdateKeeping.
+func (a *app) updateConfig(update updateFunc) { a.reloadWith(update) }
 
-func (a *app) reloadWith(update bool) {
+// updateFunc brings the configuration file at path up to date and returns the
+// path of the copy it saved.
+type updateFunc func(path string, now time.Time) (string, error)
+
+func (a *app) reloadWith(update updateFunc) {
 	if a.reloading || a.machine.Busy() || a.yk.testing {
 		return
 	}
@@ -56,11 +60,11 @@ func (a *app) reloadWith(update bool) {
 }
 
 // readConfig reads the configuration file at path. Before, it brings the file
-// up to date if update is set, and its explanations if comments is set.
-func readConfig(path string, update, comments bool) *reloaded {
-	r := &reloaded{updating: update}
-	if update {
-		if r.copyPath, r.err = config.Update(path, time.Now()); r.err != nil {
+// up to date with update if it isn't nil, and its explanations if comments is set.
+func readConfig(path string, update updateFunc, comments bool) *reloaded {
+	r := &reloaded{updating: update != nil}
+	if update != nil {
+		if r.copyPath, r.err = update(path, time.Now()); r.err != nil {
 			return r
 		}
 	}
@@ -198,9 +202,9 @@ func (a *app) useConfig(cfg *config.Config) {
 }
 
 // offerConfigUpdate asks, once the current message is handled, to bring the
-// configuration file up to date when it lacks settings or has retired ones
-// (GUI spec ST-10): at start and with each configuration read again, until
-// the file is up to date.
+// configuration file up to date when it lacks settings, or has retired ones or
+// former recommended values (GUI spec ST-10): at start and with each
+// configuration read again, until the file is up to date.
 func (a *app) offerConfigUpdate() {
 	if view.ConfigNoticeOf(a.opts.Config, a.opts.ConfigPath) != nil {
 		win32.PostMessage(a.hwnd, msgAskUpdate, 0, 0) //nolint:errcheck
@@ -233,7 +237,9 @@ func (a *app) askConfigUpdate() {
 	a.askingUpdate = false
 	switch choice {
 	case idNoticeUpdate:
-		a.updateConfig()
+		a.updateConfig(config.Update)
+	case idNoticeKeep:
+		a.updateConfig(config.UpdateKeeping)
 	case idNoticeEdit:
 		a.editConfig()
 	}

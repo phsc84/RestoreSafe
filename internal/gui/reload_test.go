@@ -19,20 +19,22 @@ func TestReadConfigUpdatesComments(t *testing.T) {
 	for _, tc := range []struct {
 		name                   string
 		content                string
-		update, comments       bool
+		update                 updateFunc
+		comments               bool
 		copied, commentsCopied bool
 	}{
-		{"read", settings + former, false, true, false, true},
-		{"editor open", settings + former, false, false, false, false},
-		{"up to date", settings, false, true, false, false},
-		{"update", settings + former, true, true, true, true},
+		{"read", settings + former, nil, true, false, true},
+		{"editor open", settings + former, nil, false, false, false},
+		{"up to date", settings, nil, true, false, false},
+		{"update", settings + former, config.Update, true, true, true},
+		{"keep", settings + "argon2:\n  memory_mb: 512\n", config.UpdateKeeping, true, true, false},
 	} {
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		r := readConfig(path, tc.update, tc.comments)
-		if r.err != nil || r.commentsErr != nil || r.cfg == nil || r.comments != tc.comments || r.updating != tc.update {
+		if r.err != nil || r.commentsErr != nil || r.cfg == nil || r.comments != tc.comments || r.updating != (tc.update != nil) {
 			t.Fatalf("%s: %+v", tc.name, r)
 		}
 		if (r.copyPath != "") != tc.copied || (r.commentsCopy != "") != tc.commentsCopied {
@@ -50,7 +52,7 @@ func TestReadConfigUpdatesComments(t *testing.T) {
 		}
 	}
 
-	r := readConfig(filepath.Join(t.TempDir(), "none.yaml"), true, true)
+	r := readConfig(filepath.Join(t.TempDir(), "none.yaml"), config.Update, true)
 	if r.err == nil || r.comments || r.stamp != nil {
 		t.Errorf("an update that failed: %+v", r)
 	}

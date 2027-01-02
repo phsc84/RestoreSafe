@@ -22,7 +22,13 @@ import (
 // the copy's path; "" when there was nothing to do. The new file is written
 // only when it loads, has nothing more to update, and gives the same
 // configuration as before except for the new values.
-func Update(path string, now time.Time) (string, error) {
+func Update(path string, now time.Time) (string, error) { return update(path, false, now) }
+
+// UpdateKeeping is Update for a user who keeps the values of
+// Config.NewValues: they get a mark, so that they aren't listed again.
+func UpdateKeeping(path string, now time.Time) (string, error) { return update(path, true, now) }
+
+func update(path string, keep bool, now time.Time) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", problem.Errorf("config.yaml can't be read: %w.", err)
@@ -34,11 +40,13 @@ func Update(path string, now time.Time) (string, error) {
 	if len(before.MissingKeys) == 0 && len(before.RetiredKeys) == 0 && len(before.NewValues) == 0 {
 		return "", nil
 	}
-	want, err := before.with(before.NewValues)
-	if err != nil {
-		return "", err
+	want := *before
+	if !keep {
+		if want, err = before.with(before.NewValues); err != nil {
+			return "", err
+		}
 	}
-	text, err := updated(data, before.NewValues, now)
+	text, err := updated(data, before.NewValues, keep, now)
 	if err != nil {
 		return "", err
 	}
@@ -156,10 +164,10 @@ func effective(c *Config) Config {
 const byHand = "Add the missing settings and remove the ones no longer used by hand; config-SAMPLE.yaml describes every setting."
 
 // updated returns data with the retired settings removed, with the comment
-// lines directly above them, the values replaced, and the missing settings
-// added: keys of a block that exists at the end of that block, everything else
+// lines directly above them, the values replaced, or marked if keep is set, and
+// the missing settings added: keys of a block that exists at the end of that block, everything else
 // at the end of the file. The other lines of data are kept as they are.
-func updated(data []byte, values []NewValue, now time.Time) ([]byte, error) {
+func updated(data []byte, values []NewValue, keep bool, now time.Time) ([]byte, error) {
 	doc, err := document(data)
 	if err != nil {
 		return nil, err
@@ -172,11 +180,11 @@ func updated(data []byte, values []NewValue, now time.Time) ([]byte, error) {
 	if strings.Contains(string(data), "\r\n") {
 		eol = "\r\n"
 	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	lines := textLines(data)
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	lines, err = withNewValues(root, lines, values)
+	lines, err = withNewValues(root, lines, values, keep)
 	if err != nil {
 		return nil, problem.Errorf("RestoreSafe can't change config.yaml: %w.", err).WithRemedyOnOwnLine(byHand)
 	}
@@ -204,6 +212,12 @@ func updated(data []byte, values []NewValue, now time.Time) ([]byte, error) {
 		}
 	}
 	return []byte(strings.Join(out, eol) + eol), nil
+}
+
+// textLines returns the lines of data, the contents of a configuration file,
+// without their ends.
+func textLines(data []byte) []string {
+	return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 }
 
 func errFlowStyle() error {
