@@ -6,8 +6,20 @@ $ExeName = 'RestoreSafe.exe'
 $ResourceDir = 'cmd\restoresafe'
 $ZipFiles = @('config-SAMPLE.yaml') # beside the program and its licences
 
+# Every config-SAMPLE.yaml that was released is kept, so that later versions
+# know its values and comments: a release (a version without +dev) needs its own.
+function Assert-SampleKept([string]$Version) {
+    if ($Version -notmatch '^\d+\.\d+\.\d+$') { return }
+    $hash = (Get-FileHash config-SAMPLE.yaml).Hash
+    $kept = Get-ChildItem 'internal\config\samples\*.yaml' | Where-Object { (Get-FileHash $_.FullName).Hash -eq $hash }
+    if (-not $kept) {
+        throw "config-SAMPLE.yaml has changed: copy it to internal\config\samples\$Version.yaml first"
+    }
+}
+
 # -H=windowsgui: a window application; no console window opens.
 function Invoke-AppBuild([string]$Version, [string]$Dir) {
+    Assert-SampleKept $Version
     Invoke-GoBuild './cmd/restoresafe' "$Dir\$ExeName" "-H=windowsgui -X github.com/phsc84/restoresafe/internal/buildinfo.Version=$Version"
 }
 

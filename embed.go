@@ -4,8 +4,8 @@ package restoresafe
 
 import _ "embed"
 
-// ConfigSample is config-SAMPLE.yaml. config.Update takes the
-// explanation of each setting it adds from it.
+// ConfigSample is config-SAMPLE.yaml. Package config takes the default value
+// and the explanation of each setting from it.
 //
 //go:embed config-SAMPLE.yaml
 var ConfigSample []byte

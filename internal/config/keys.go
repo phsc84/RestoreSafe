@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
@@ -12,34 +11,8 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// setting is a config.yaml key that has a default: its path ("argon2.time"
-// for a key of a block) and the default as YAML.
-type setting struct {
-	key, value string
-}
-
 // settings are the keys with a default, in the order of config-SAMPLE.yaml.
-// The values are the defaults Load applies to a missing key, which aren't
-// always the sample's values (the sample keeps 3 chains, the default all).
-var settings = []setting{
-	{"split_size_mb", strconv.FormatInt(DefaultSplitSizeMB, 10)},
-	{"retention_keep", "0"},
-	{"differential.enabled", "true"},
-	{"differential.full_backup_interval_days", strconv.Itoa(DefaultFullBackupIntervalDays)},
-	{"differential.max_size_percent", strconv.Itoa(DefaultMaxSizePercent)},
-	{"differential.retention_keep_differentials", "0"},
-	{"exclude", "[]"},
-	{"on_unreadable_file", strconv.Quote(OnUnreadableFail)},
-	{"log_level", `"info"`},
-	{"verify_after_backup", "false"},
-	{"reminder_days", strconv.Itoa(DefaultReminderDays)},
-	{"authentication_mode", strconv.Itoa(int(AuthModePassword))},
-	{"recovery_code", "false"},
-	{"password_min_length", strconv.Itoa(DefaultPasswordMinLength)},
-	{"argon2.time", strconv.Itoa(int(cryptox.DefaultArgon2Params.Time))},
-	{"argon2.memory_mb", strconv.Itoa(int(cryptox.DefaultArgon2Params.MemoryKB / 1024))},
-	{"argon2.threads", strconv.Itoa(int(cryptox.DefaultArgon2Params.Threads))},
-}
+var settings = currentSample.settings
 
 // requiredKeys have no default; validate rejects a file without them.
 var requiredKeys = []string{"source_directories", "backup_directory"}

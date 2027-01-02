@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	restoresafe "github.com/phsc84/restoresafe"
 	"github.com/phsc84/restoresafe/internal/problem"
 
 	"go.yaml.in/yaml/v4"
@@ -17,11 +16,10 @@ import (
 
 // Update brings the configuration file at path up to date (GUI spec
 // ST-10): it removes the retired settings and adds the missing ones with
-// their default values and their explanation from config-SAMPLE.yaml. It
-// first saves a copy of the file next to it and returns the copy's path; ""
-// when there was nothing to do. The new file is written only when it loads,
-// lacks nothing, has no retired settings and gives the same configuration as
-// before.
+// their value and explanation from config-SAMPLE.yaml. It first saves a copy
+// of the file next to it and returns the copy's path; "" when there was
+// nothing to do. The new file is written only when it loads, lacks nothing,
+// has no retired settings and gives the same configuration as before.
 func Update(path string, now time.Time) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -150,11 +148,7 @@ func updated(data []byte, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	comments, err := sampleComments()
-	if err != nil {
-		return nil, err
-	}
-	added, err := addedSettings(root, comments)
+	added, err := addedSettings(root)
 	if err != nil {
 		return nil, err
 	}
@@ -187,22 +181,18 @@ type additions struct {
 }
 
 // addedSettings returns the lines of the settings root misses, with their
-// default values and their comments from config-SAMPLE.yaml.
-func addedSettings(root *yaml.Node, comments map[string][]string) (additions, error) {
-	value := make(map[string]string, len(settings))
-	for _, s := range settings {
-		value[s.key] = s.value
-	}
+// values and comments from config-SAMPLE.yaml.
+func addedSettings(root *yaml.Node) (additions, error) {
 	entry := func(key, indent string) []string {
 		_, name, nested := strings.Cut(key, ".")
 		if !nested {
 			name = key
 		}
 		var out []string
-		for _, c := range comments[key] {
+		for _, c := range currentSample.comments[key] {
 			out = append(out, indent+strings.TrimSpace(c))
 		}
-		return append(out, indent+name+": "+value[key])
+		return append(out, indent+name+": "+DefaultOf(key))
 	}
 
 	a := additions{after: make(map[int][]string)}
@@ -319,37 +309,4 @@ func lastLine(n *yaml.Node) int {
 		last = max(last, lastLine(c))
 	}
 	return last
-}
-
-// sampleComments returns the comment lines directly above each key of
-// config-SAMPLE.yaml, by key path, as they are in the sample.
-func sampleComments() (map[string][]string, error) {
-	var doc yaml.Node
-	if err := yaml.Load(restoresafe.ConfigSample, &doc); err != nil {
-		return nil, fmt.Errorf("config-SAMPLE.yaml is invalid: %w", err)
-	}
-	lines := strings.Split(strings.ReplaceAll(string(restoresafe.ConfigSample), "\r\n", "\n"), "\n")
-	above := func(line int) []string {
-		i := line - 1 // the key's index in lines
-		start := i
-		for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "#") {
-			start--
-		}
-		return lines[start:i]
-	}
-	out := make(map[string][]string)
-	root := topMapping(&doc)
-	if root == nil {
-		return nil, errors.New("config-SAMPLE.yaml is invalid: its top level isn't a mapping")
-	}
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		k, v := root.Content[i], root.Content[i+1]
-		out[k.Value] = above(k.Line)
-		if v.Kind == yaml.MappingNode {
-			for j := 0; j+1 < len(v.Content); j += 2 {
-				out[k.Value+"."+v.Content[j].Value] = above(v.Content[j].Line)
-			}
-		}
-	}
-	return out, nil
 }
