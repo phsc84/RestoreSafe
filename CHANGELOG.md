@@ -8,9 +8,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - During a backup, a restore or a verification, the title, the numbers of the progress, the line with the selected backup and the buttons disappeared for a moment now and then, which was seen as flicker. They no longer do.
+- While you dragged the bar below the table in the windows **Create backup**, **Verify** and **Restore backup**, the texts and buttons followed the edge of the window one by one, which was seen as flicker. Now they move together.
 
 ### Dependencies
-- `github.com/phsc84/safekit` 1.3.1 (was 1.2.0), which brings this fix.
+- `github.com/phsc84/safekit` 1.4.0 (was 1.2.0), which brings these fixes.
 
 ## [2.4.0] - 2027-01-01
 

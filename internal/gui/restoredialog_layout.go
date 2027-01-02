@@ -8,11 +8,14 @@ import (
 )
 
 // layout places the controls.
-func (w *restoreDialog) layout() {
+func (w *restoreDialog) layout() { w.layoutIn(win32.ClientRect(w.win.panel.HWND())) }
+
+// layoutIn places the controls for a client area r, which the window may
+// still have to get.
+func (w *restoreDialog) layoutIn(r win32.Rect) {
 	t := w.win.theme
 	s := t.Scale
-	p := w.win.panel
-	area := widget.NewArea(s, win32.ClientRect(p.HWND()))
+	area := widget.NewArea(s, r)
 	area.Inset(restoreMargin, restoreMargin, restoreMargin, restoreMargin)
 
 	// Start and Cancel at the bottom right, as in the Create backup window.
@@ -76,31 +79,38 @@ func (w *restoreDialog) linesHeight() int32 {
 	return w.linesSt.height()
 }
 
-// fitHeight sizes the window to its content, as the Create backup window does,
-// until the user sizes it; at most the height of the screen.
-func (w *restoreDialog) fitHeight() {
+// fitted returns the client area that fits the content, at most as high as
+// the screen; once the user has sized the window, the one it has.
+func (w *restoreDialog) fitted() win32.Rect {
+	r := win32.ClientRect(w.win.hwnd)
 	if w.userSized {
-		return
+		return r
 	}
 	s := w.win.theme.Scale
 	want, _ := w.listHeights()
 	// Margins, Start and Cancel, heading, To, the link, the gaps (layout).
 	fixed := s.Px(2*restoreMargin+widget.ButtonHeight+12+restoreHeading+10+widget.ButtonHeight+4+stackLineHeight+12) + s.Px(widget.SplitterHeight)
 	h := max(fixed+want+w.linesHeight(), s.Px(restoreMinHeight))
-	h = min(h, win32.SystemMetric(win32.SM_CYFULLSCREEN, uint32(s))*9/10)
-	cur := win32.ClientRect(w.win.hwnd)
-	if cur.Height() == h {
+	r.Bottom = r.Top + min(h, win32.SystemMetric(win32.SM_CYFULLSCREEN, uint32(s))*9/10)
+	return r
+}
+
+// fitHeight sizes the window to its content, as the Create backup window does,
+// until the user sizes it.
+func (w *restoreDialog) fitHeight() {
+	r := w.fitted()
+	if r == win32.ClientRect(w.win.hwnd) {
 		return
 	}
 	w.fitting = true
-	w.win.resize(cur.Width(), h, false)
+	w.win.resize(r.Width(), r.Height(), false)
 	w.fitting = false
 }
 
-// splitMoved sets the table's height for the splitter's new top.
+// splitMoved sets the table's height for the splitter's new top. A window
+// that fits its content then grows or shrinks with the table (fitHeight).
 func (w *restoreDialog) splitMoved(top int32) {
 	w.listHeight.drag(top - w.listTop)
-	w.fitHeight() // a window that fits its content grows with the table
-	w.layout()
+	w.layoutIn(w.fitted())
 	w.listHeight.reached(win32.WindowRect(w.table.hwnd).Height()) // as far as it got
 }

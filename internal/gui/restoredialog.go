@@ -161,7 +161,7 @@ func (w *restoreDialog) build() {
 	w.table.checkable(w.folderChecked)
 	if sp, err := widget.NewSplitter(t, p.HWND(), pal.Surface); err == nil {
 		p.Adopt(sp.HWND())
-		sp.OnMove = w.splitMoved
+		sp.OnMove, sp.Fit = w.splitMoved, w.fitHeight
 		w.split = sp
 	}
 	if lp, err := widget.NewPanel(t, p.HWND(), 0, widget.PanelStyle{Back: pal.Surface}); err == nil {
@@ -361,10 +361,8 @@ func (w *restoreDialog) message(msg uint32, wparam, lparam uintptr) (uintptr, bo
 		return 0, false
 	case win32.WM_SIZE:
 		win32.SetWindowPos(w.win.panel.HWND(), win32.ClientRect(w.win.hwnd))
-		if !w.fitting {
+		if !w.fitting { // else who fits it places the controls too
 			w.update() // the lines wrap to the new width
-		} else {
-			w.layout()
 		}
 		return 0, true
 	case win32.WM_GETMINMAXINFO:

@@ -401,9 +401,10 @@ func (z *tableSizer) moved(top int32) {
 // one.
 type dialogTable struct {
 	*table
-	theme  *widget.Theme
-	split  *widget.Splitter
-	layout func()
+	theme *widget.Theme
+	split *widget.Splitter
+	// arrange places the controls of the dialog.
+	arrange func()
 	// height is the table's height; top is its top in pixels.
 	height tableHeight
 	top    int32
@@ -413,13 +414,14 @@ type dialogTable struct {
 	item int
 }
 
-// newDialogTable creates the table and the splitter on parent; layout lays
-// the dialog out again after a drag, without a rebuild.
-func newDialogTable(t *widget.Theme, parent win32.HWND, layout func()) *dialogTable {
-	d := &dialogTable{table: newTable(t, parent, 0), theme: t, layout: layout, item: -1}
+// newDialogTable creates the table and the splitter on parent. After a
+// drag, without a rebuild, arrange places the controls of the dialog and
+// size then gives it the height that fits them.
+func newDialogTable(t *widget.Theme, parent win32.HWND, arrange, size func()) *dialogTable {
+	d := &dialogTable{table: newTable(t, parent, 0), theme: t, arrange: arrange, item: -1}
 	d.height = heightOfTable(d.table, false)
 	if sp, err := widget.NewSplitter(t, parent, t.Palette.Surface); err == nil {
-		sp.OnMove = d.moved
+		sp.OnMove, sp.Fit = d.moved, size
 		d.split = sp
 	}
 	return d
@@ -476,6 +478,6 @@ func (d *dialogTable) moved(top int32) {
 	s := d.theme.Scale
 	d.height.drag(top - s.Px(2) - d.top)
 	d.st.items[d.item].height = s.Px(d.height.want())
-	d.layout()
+	d.arrange()
 	d.height.reached(d.st.items[d.item].height) // as far as it got
 }
