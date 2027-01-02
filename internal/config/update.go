@@ -16,11 +16,12 @@ import (
 )
 
 // Update brings the configuration file at path up to date (GUI spec
-// ST-10): it removes the retired settings and adds the missing ones with
-// their value and explanation from config-SAMPLE.yaml. It first saves a copy
-// of the file next to it and returns the copy's path; "" when there was
-// nothing to do. The new file is written only when it loads, lacks nothing,
-// has no retired settings and gives the same configuration as before.
+// ST-10): it removes the retired settings, adds the missing ones with their
+// value and explanation from config-SAMPLE.yaml, and writes the new values of
+// Config.NewValues. It first saves a copy of the file next to it and returns
+// the copy's path; "" when there was nothing to do. The new file is written
+// only when it loads, has nothing more to update, and gives the same
+// configuration as before except for the new values.
 func Update(path string, now time.Time) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -30,10 +31,14 @@ func Update(path string, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(before.MissingKeys) == 0 && len(before.RetiredKeys) == 0 {
+	if len(before.MissingKeys) == 0 && len(before.RetiredKeys) == 0 && len(before.NewValues) == 0 {
 		return "", nil
 	}
-	text, err := updated(data, now)
+	want, err := before.with(before.NewValues)
+	if err != nil {
+		return "", err
+	}
+	text, err := updated(data, before.NewValues, now)
 	if err != nil {
 		return "", err
 	}
@@ -44,7 +49,9 @@ func Update(path string, now time.Time) (string, error) {
 		err = fmt.Errorf("still missing: %s", strings.Join(after.MissingKeys, ", "))
 	case len(after.RetiredKeys) > 0:
 		err = fmt.Errorf("still there: %s", after.RetiredKeys[0].Key)
-	case !reflect.DeepEqual(effective(before), effective(after)):
+	case len(after.NewValues) > 0:
+		err = fmt.Errorf("still %s: %s", after.NewValues[0].Used, after.NewValues[0].Key)
+	case !reflect.DeepEqual(effective(&want), effective(after)):
 		err = errors.New("the values would change")
 	}
 	if err != nil {
@@ -132,7 +139,7 @@ func replaceFile(path string, data []byte, mode os.FileMode) error {
 // configurations compare equal when they do the same.
 func effective(c *Config) Config {
 	e := *c
-	e.MissingKeys, e.RetiredKeys, e.ExcludeMatcher = nil, nil, nil
+	e.MissingKeys, e.RetiredKeys, e.NewValues, e.ExcludeMatcher = nil, nil, nil, nil
 	if len(e.Exclude) == 0 {
 		e.Exclude = nil
 	}
@@ -149,10 +156,10 @@ func effective(c *Config) Config {
 const byHand = "Add the missing settings and remove the ones no longer used by hand; config-SAMPLE.yaml describes every setting."
 
 // updated returns data with the retired settings removed, with the comment
-// lines directly above them, and the missing settings added: keys of a block
-// that exists at the end of that block, everything else at the end of the
-// file. The other lines of data are kept as they are.
-func updated(data []byte, now time.Time) ([]byte, error) {
+// lines directly above them, the values replaced, and the missing settings
+// added: keys of a block that exists at the end of that block, everything else
+// at the end of the file. The other lines of data are kept as they are.
+func updated(data []byte, values []NewValue, now time.Time) ([]byte, error) {
 	doc, err := document(data)
 	if err != nil {
 		return nil, err
@@ -168,6 +175,10 @@ func updated(data []byte, now time.Time) ([]byte, error) {
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
+	}
+	lines, err = withNewValues(root, lines, values)
+	if err != nil {
+		return nil, problem.Errorf("RestoreSafe can't change config.yaml: %w.", err).WithRemedyOnOwnLine(byHand)
 	}
 	drop, err := retiredLines(root, lines)
 	if err != nil {

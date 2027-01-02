@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/phsc84/restoresafe/internal/problem"
-	"github.com/phsc84/restoresafe/internal/security/cryptox"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -19,33 +18,7 @@ var requiredKeys = []string{"source_directories", "backup_directory"}
 
 // DefaultOf returns the default of a setting as YAML, "" for a block or an
 // unknown key.
-func DefaultOf(key string) string {
-	for _, s := range settings {
-		if s.key == key {
-			return s.value
-		}
-	}
-	return ""
-}
-
-// Raised is a setting whose recommended value a later version raised, while
-// the file still has the one config-SAMPLE.yaml had before: probably copied
-// from there, not chosen.
-type Raised struct {
-	Key       string
-	Used, Now int
-}
-
-// RaisedDefaults returns the settings of c that still have the former value
-// of config-SAMPLE.yaml (KDF spec 5.1).
-func (c *Config) RaisedDefaults() []Raised {
-	const formerMemoryMB = 512 // the sample of 2.0 and 2.1
-	now := int(cryptox.DefaultArgon2Params.MemoryKB / 1024)
-	if c.Argon2.MemoryMB != formerMemoryMB {
-		return nil
-	}
-	return []Raised{{Key: "argon2.memory_mb", Used: formerMemoryMB, Now: now}}
-}
+func DefaultOf(key string) string { return currentSample.value(key) }
 
 // blockKeys returns the keys of a block ("differential") in settings, without
 // the block's name.

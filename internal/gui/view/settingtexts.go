@@ -8,11 +8,11 @@ const (
 	missingHeading        = "Missing, so the default applies"
 	missingDefault        = ": %s"
 	missingNone           = "none"
-	raisedHeading         = "Recommended value raised"
-	raisedLine            = "%d is recommended now, your file has %d."
+	changedHeading        = "Recommended value changed"
+	changedLine           = "%s is recommended now, your file has %s."
 	noticeQuestion        = "What do you want to do?"
 	choiceUpdate          = "Update"
-	choiceUpdateDoes      = "Removes what is no longer used, adds what is missing, and keeps a copy of the old file."
+	choiceUpdateDoes      = "Changes the settings above in the file, and keeps a copy of the old one."
 	choiceEdit            = "Edit"
 	choiceEditDoes        = "Changes nothing yet: opens the file, with this explanation beside it."
 	choiceLater           = "Not now"
@@ -58,8 +58,9 @@ var settingTexts = map[string]string{
 	"argon2.threads":      "Threads used for unlocking, for new keys only.",
 }
 
-// raisedTexts say what to do about a setting whose recommended value a later
-// version raised.
-var raisedTexts = map[string]string{
-	"argon2.memory_mb": "It makes guessing your password harder. Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys.",
+// changedTexts say what a new recommended value means for the user. Every one
+// that Update writes has a text.
+var changedTexts = map[string]string{
+	"argon2.time":      "With the new memory, fewer passes are enough to make guessing your password much harder than before.",
+	"argon2.memory_mb": "It makes guessing your password harder. It counts only for new keys; every PC that restores backups with those needs at least 8 GB of memory.",
 }

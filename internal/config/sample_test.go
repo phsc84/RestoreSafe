@@ -83,7 +83,8 @@ func TestMustSamplePanics(t *testing.T) {
 }
 
 // TestReleasedSamplesUpdate: every config-SAMPLE.yaml that was released loads
-// as a config.yaml, and an update keeps what it does, retention_keep 3 too.
+// as a config.yaml, and an update keeps what it does, retention_keep 3 too,
+// except for the argon2 block, which gets the present values.
 func TestReleasedSamplesUpdate(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob(filepath.Join("samples", "*.yaml"))
@@ -108,12 +109,14 @@ func TestReleasedSamplesUpdate(t *testing.T) {
 			if _, err := Update(path, time.Now()); err != nil {
 				t.Fatal(err)
 			}
+			want := effective(before)
+			want.Argon2 = Argon2{Time: 2, MemoryMB: 4096, Threads: 4}
 			after, err := Load(path)
 			if err != nil || len(after.MissingKeys) > 0 || len(after.RetiredKeys) > 0 {
 				t.Fatalf("after the update: %+v, %v", after, err)
 			}
-			if !reflect.DeepEqual(effective(before), effective(after)) || after.RetentionKeep != before.RetentionKeep {
-				t.Errorf("before %+v, after %+v", effective(before), effective(after))
+			if got := effective(after); !reflect.DeepEqual(got, want) || got.RetentionKeep != 3 {
+				t.Errorf("after %+v, want %+v", got, want)
 			}
 		})
 	}

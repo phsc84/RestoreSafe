@@ -24,26 +24,27 @@ func TestConfigNotice(t *testing.T) {
 		{"log_level: info", "How much the log says: \"info\" or \"debug\"."},
 		{"argon2", "How much each guess of a password costs an attacker, for new keys only."},
 	}}
-	raised := HintSection{"Recommended value raised", ToneWarning, GlyphUp, []Hint{
+	changed := HintSection{"Recommended value changed", ToneWarning, GlyphUp, []Hint{
 		{"argon2.memory_mb", "4096 is recommended now, your file has 512. It makes guessing your password harder. " +
-			"Raise it if every PC that restores your backups has at least 8 GB of memory. It applies when you create new keys."},
+			"It counts only for new keys; every PC that restores backups with those needs at least 8 GB of memory."},
 	}}
+	memory := []config.NewValue{{Key: "argon2.memory_mb", Used: "512", Now: "4096"}}
 	keys := []string{"exclude", "log_level", "argon2"}
 	old := []config.Retired{{Key: "io_diagnostics", Line: 4}}
 	for _, tc := range []struct {
 		name    string
 		missing []string
 		retired []config.Retired
-		memory  int
+		values  []config.NewValue
 		want    []HintSection // nil: no notice
 	}{
-		{"up to date", nil, nil, 4096, nil},
-		{"only raised", nil, nil, 512, nil}, // the health check names it
-		{"missing", keys, nil, 4096, []HintSection{missing}},
-		{"retired", nil, old, 4096, []HintSection{retired}},
-		{"all", keys, old, 512, []HintSection{retired, missing, raised}},
+		{"up to date", nil, nil, nil, nil},
+		{"only a new value", nil, nil, memory, nil}, // the health check names it
+		{"missing", keys, nil, nil, []HintSection{missing}},
+		{"retired", nil, old, nil, []HintSection{retired}},
+		{"all", keys, old, memory, []HintSection{retired, missing, changed}},
 	} {
-		cfg := &config.Config{MissingKeys: tc.missing, RetiredKeys: tc.retired, Argon2: config.Argon2{MemoryMB: tc.memory}}
+		cfg := &config.Config{MissingKeys: tc.missing, RetiredKeys: tc.retired, NewValues: tc.values}
 		n := ConfigNoticeOf(cfg, `C:\RestoreSafe\work.yaml`)
 		if tc.want == nil {
 			if n != nil {
@@ -87,7 +88,7 @@ func TestConfigUpdated(t *testing.T) {
 	}
 }
 
-// A setting that is added, retired or gets a higher recommended value needs
+// A setting that is added, retired or gets another recommended value needs
 // its explanation in the notice.
 func TestEverySettingIsExplained(t *testing.T) {
 	t.Parallel()
@@ -120,9 +121,17 @@ func TestEverySettingIsExplained(t *testing.T) {
 	}
 	check("known", settingTexts, slices.Collect(maps.Keys(known)))
 	check("retired", retiredTexts, config.RetiredKeys)
-	var raised []string
-	for _, r := range (&config.Config{Argon2: config.Argon2{MemoryMB: 512}}).RaisedDefaults() {
-		raised = append(raised, r.Key)
+	var changed []string
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte("source_directories: [\"C:/Docs\"]\nbackup_directory: \"C:/Backup\"\nargon2: {time: 3, memory_mb: 512, threads: 4}\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	check("raised", raisedTexts, raised)
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range cfg.NewValues {
+		changed = append(changed, n.Key)
+	}
+	check("changed", changedTexts, changed)
 }

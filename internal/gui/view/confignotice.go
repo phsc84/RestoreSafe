@@ -52,11 +52,10 @@ func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
 }
 
 // configHints explains the retired settings of the file, the missing ones,
-// and those whose recommended value was raised, in this order. Those that can
-// need an action of the user are in the warning tone: an update doesn't change
-// a value.
+// and those whose recommended value has changed, in this order. Those the user
+// should think about are in the warning tone.
 func configHints(cfg *config.Config) []HintSection {
-	var retired, missing, raised []Hint
+	var retired, missing, changed []Hint
 	for _, r := range cfg.RetiredKeys {
 		retired = append(retired, Hint{Setting: r.String(), Text: retiredTexts[r.Key]})
 	}
@@ -71,14 +70,14 @@ func configHints(cfg *config.Config) []HintSection {
 		}
 		missing = append(missing, Hint{Setting: name, Text: settingTexts[key]})
 	}
-	for _, r := range cfg.RaisedDefaults() {
-		raised = append(raised, Hint{Setting: r.Key, Text: fmt.Sprintf(raisedLine, r.Now, r.Used) + " " + raisedTexts[r.Key]})
+	for _, n := range cfg.NewValues {
+		changed = append(changed, Hint{Setting: n.Key, Text: fmt.Sprintf(changedLine, n.Now, n.Used) + " " + changedTexts[n.Key]})
 	}
 	var out []HintSection
 	for _, s := range []HintSection{
 		{retiredHeading, ToneWarning, GlyphWarning, retired},
 		{missingHeading, ToneInfo, GlyphInfo, missing},
-		{raisedHeading, ToneWarning, GlyphUp, raised},
+		{changedHeading, ToneWarning, GlyphUp, changed},
 	} {
 		if len(s.Hints) > 0 {
 			out = append(out, s)
