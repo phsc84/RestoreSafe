@@ -10,8 +10,6 @@ import (
 	"time"
 
 	restoresafe "github.com/phsc84/restoresafe"
-
-	"go.yaml.in/yaml/v4"
 )
 
 const minimalConfig = "source_directories:\n  - \"C:/Users/Test/Documents\"\nbackup_directory: \"C:/Backup\"\n"
@@ -55,9 +53,8 @@ func TestLoadIgnoresRetiredKeys(t *testing.T) {
 	}
 }
 
-// TestEveryKeyIsKnown keeps settings, Config and config-SAMPLE.yaml in step:
-// every key of the sample loads, every yaml key of Config is in settings or
-// required, and settings follow the order of the sample.
+// TestEveryKeyIsKnown keeps Config and config-SAMPLE.yaml, which settings are
+// read from, in step: both have the same keys, and the sample explains each.
 func TestEveryKeyIsKnown(t *testing.T) {
 	t.Parallel()
 
@@ -84,42 +81,16 @@ func TestEveryKeyIsKnown(t *testing.T) {
 	known = append(known, requiredKeys...)
 	for _, tag := range tags {
 		if !slices.Contains(known, tag) {
-			t.Errorf("config key %s has neither a default in settings nor is it required", tag)
+			t.Errorf("config-SAMPLE.yaml has no %s", tag)
 		}
 	}
-
-	var doc yaml.Node
-	if err := yaml.Load(restoresafe.ConfigSample, &doc); err != nil {
-		t.Fatal(err)
-	}
-	var sample []string
-	root := topMapping(&doc)
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		k, v := root.Content[i].Value, root.Content[i+1]
-		if v.Kind == yaml.MappingNode {
-			for j := 0; j+1 < len(v.Content); j += 2 {
-				sample = append(sample, k+"."+v.Content[j].Value)
-			}
-			continue
-		}
-		if !slices.Contains(requiredKeys, k) {
-			sample = append(sample, k)
+	for _, key := range known {
+		if !slices.Contains(tags, key) {
+			t.Errorf("config-SAMPLE.yaml has %s, which Config doesn't have", key)
 		}
 	}
-	var order []string
-	for _, s := range settings {
-		order = append(order, s.key)
-	}
-	if !slices.Equal(sample, order) {
-		t.Errorf("settings %v differ from the keys of config-SAMPLE.yaml %v", order, sample)
-	}
-
-	comments, err := sampleComments()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, key := range append(order, "differential", "argon2") {
-		if !strings.Contains(key, ".") && len(comments[key]) == 0 {
+	for _, key := range append(known, "differential", "argon2") {
+		if !strings.Contains(key, ".") && len(currentSample.comments[key]) == 0 {
 			t.Errorf("config-SAMPLE.yaml has no explanation above %s", key)
 		}
 	}

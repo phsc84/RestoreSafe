@@ -630,9 +630,9 @@ Keys introduced or changed in 2.0 (the other 1.x keys keep their meaning, except
 
 ```yaml
 # Number of backup chains (a full backup plus its differential backups) kept per
-# source directory. 0 = keep all; otherwise at least 2 (section 9). A 1 is used
-# as 2, with a warning.
-retention_keep: 3
+# source directory. 0 = keep all (default); otherwise at least 2 (section 9). A 1
+# is used as 2, with a warning.
+retention_keep: 0
 
 # Files and directories to leave out of every backup. See README for the syntax.
 # Default: none

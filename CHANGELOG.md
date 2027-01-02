@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - Unreleased
+
+### Changed
+- `config-SAMPLE.yaml` now has `retention_keep: 0`, which keeps all backups, instead of 3. It is the value RestoreSafe has always used when the line is missing. Your `config.yaml` stays as it is. If you set up a new one, choose how many backups to keep: with 0, the backup disk fills up over time; 3 is recommended when space is limited.
+
 ## [2.4.1] - 2027-01-02
 
 ### Fixed

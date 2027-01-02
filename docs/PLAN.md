@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Started 2027-01-01, after the release of 2.4.0; no item begun |
+| Status | Started 2027-01-01, after the release of 2.4.0; SF-80 done |
 | Goal | Release 2.5.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
 | Earlier plans | 2.4.1 (SF-123 and SF-124, flicker during an operation and of the splitter in a dialog): no plan of its own. 2.4.0 (SF-22 to SF-118 and SF-122, RF-163 to RF-222): `git show v2.4.0:docs/PLAN.md`, whose head names the older ones |
 
@@ -12,7 +12,7 @@ The four parts don't depend on each other, except that RF-227 comes with SF-95. 
 
 | ID | What | Who | State |
 |---|---|---|---|
-| SF-80, SF-81, SF-83, SF-85 | [`config.yaml`: comments update themselves](#configyaml-comments-update-themselves) | Developer | open |
+| SF-80, SF-81, SF-83, SF-85 | [`config.yaml`: comments update themselves](#configyaml-comments-update-themselves) | Developer | SF-80 done 2027-01-02, the others open |
 | — | MountSafe 1.0, before SF-94 | Developer, with the owner's OK | done 2027-01-01 |
 | SF-94 to SF-97 | [Open a backup as a drive](#open-a-backup-as-a-drive) | Developer | open; the owner confirms the proposal first |
 | SF-119 to SF-121 | [Folders are known by their path](#folders-are-known-by-their-path) | Developer | open |
@@ -32,12 +32,12 @@ Next free IDs: SF-125, RF-229.
 
 | ID | What | Acceptance |
 |---|---|---|
-| SF-80 | **`config-SAMPLE.yaml` is the one source.** **Update** copies a missing setting from it, with comment and value; the second list of default values in `config` goes away. For that, the sample gets `retention_keep: 0` (keep all) instead of 3, which is what a missing line means already; its explanation says "Default: 0" and that old backups are then never deleted, and recommends 3 when space is limited. Files that have 3 keep it (SF-83). The released samples that differ from each other are kept in the program too (six so far, 1.0.0 to 2.4.0): SF-81 and SF-83 compare with them | A test fails when a value in the sample differs from the default the program uses for a missing line, without an exception; README, core spec 12 and CHANGELOG name the new value for new configurations; **Update** keeps the effective configuration, as now, apart from the new values of SF-83; CONTRIBUTING section 7 adds the sample to the kept ones at a release, and `build-release.ps1` stops when that was forgotten |
+| SF-80, done | **`config-SAMPLE.yaml` is the one source.** **Update** copies a missing setting from it, with comment and value; the second list of default values in `config` goes away. For that, the sample gets `retention_keep: 0` (keep all) instead of 3, which is what a missing line means already; its explanation says "Default: 0" and that old backups are then never deleted, and recommends 3 when space is limited. Files that have 3 keep it (SF-83). The released samples that differ from each other are kept in `internal/config/samples` (six so far, 1.0.0 to 2.4.0); the program gets them with SF-81, which like SF-83 compares with them | A test fails when a value in the sample differs from the default the program uses for a missing line, without an exception; README, core spec 12 and CHANGELOG name the new value for new configurations; **Update** keeps the effective configuration, as now, apart from the new values of SF-83; CONTRIBUTING section 7 adds the sample to the kept ones at a release, and `build-release.ps1` stops when that was forgotten |
 | SF-81 | **Update the comments,** at start and when a file is read again, before the window of ST-10. In the comment directly above a setting, the lines that come from a released sample are replaced by the present explanation. Any other line is the user's own and stays, below the explanation. A setting without an explanation from a sample gets none: the user removed it. Nothing but these lines changes, and the file is written only when it then loads with the same settings and values. A copy is saved first, as with **Update**; the configuration file card on the Settings page says so and names it, and no window opens. It waits while an operation runs or the editor is open. A file that can't be written is used as it is; the card says why | GUI spec ST-1, ST-10, 11.6 and decisions 9 and 13 updated first; tests with every released sample that loads, unchanged, with other values and with comments of the user, LF and CRLF: the explanations of the present sample, no line of the user lost, and a second run changes nothing; tests with a read-only file, flow style, and a file changed by another program meanwhile; a fuzz test that only comments change |
 | SF-83 | **New values.** A value is out of date when the file still has the one of a released sample and the present sample has another. For each changed value the code says whether files with the former one get it: `argon2` yes, as the old one is too weak; `retention_keep` no, as 3 is still a good choice and the backup disk would fill up. This replaces the single case in `config.RaisedDefaults`. The window names a value that files get with the old and the new value, as now, and **Update** now writes the new one too. The three `argon2` values belong together and count only as a whole block, so that no single value chosen by the user gets weaker. As now, a new value alone opens no window | GUI spec ST-10 and 11.6 and KDF spec 5.1 updated first; tests with the `argon2` block of 2.0, with one changed value in it, with `retention_keep: 3`, which stays and is not named, and with a value no sample ever had, which stays; a test fails when a changed value has no entry, or one that files get has no text |
 | SF-85 | **A file with a mistake at start.** RestoreSafe shows the message and ends, so the editor can't be reached when it is needed most. The message gets **Edit config.yaml**, which opens the editor at the line; once the file loads, RestoreSafe starts | Tests with an unknown setting, broken YAML and an invalid value |
 
-SF-80 comes first; SF-81 and SF-83 need it. SF-85 is independent.
+SF-81 and SF-83 need SF-80. SF-85 is independent.
 
 **Dropped, 2027-01-02:** SF-82 (a window that says what an automatic update did), because the window that asks stays. SF-84 (a list of renamed settings), because no setting has been renamed; the first one that is brings its own conversion.
 
