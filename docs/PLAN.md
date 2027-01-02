@@ -4,7 +4,7 @@
 |---|---|
 | Status | Started 2027-01-01, after the release of 2.4.0; no item begun |
 | Goal | Release 2.5.0, at level 3 of [SPEC-quality.md](SPEC-quality.md) |
-| Earlier plans | 2.4.1 (SF-123, flicker during an operation): no plan of its own. 2.4.0 (SF-22 to SF-118 and SF-122, RF-163 to RF-222): `git show v2.4.0:docs/PLAN.md`, whose head names the older ones |
+| Earlier plans | 2.4.1 (SF-123 and SF-124, flicker during an operation and of the splitter in a dialog): no plan of its own. 2.4.0 (SF-22 to SF-118 and SF-122, RF-163 to RF-222): `git show v2.4.0:docs/PLAN.md`, whose head names the older ones |
 
 # Open
 
@@ -20,7 +20,7 @@ The four parts don't depend on each other, except that RF-227 comes with SF-95. 
 | — | Owner tests over everything, once | Owner | open |
 | — | Release 2.5.0, after them | Developer, with the owner's OK | open |
 
-Next free IDs: SF-124, RF-229.
+Next free IDs: SF-125, RF-229.
 
 # Changes
 
