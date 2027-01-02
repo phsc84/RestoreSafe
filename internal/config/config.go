@@ -99,6 +99,11 @@ type Config struct {
 	// RetiredKeys lists the settings of earlier versions that the file still
 	// has, in the order of the file; they are ignored. Set by Load.
 	RetiredKeys []Retired `yaml:"-"`
+
+	// NewValues lists the settings for which the file has a former
+	// recommended value, in the order of config-SAMPLE.yaml; they are used as
+	// they are. Set by Load.
+	NewValues []NewValue `yaml:"-"`
 }
 
 // Adjustment is a setting of config.yaml that Load uses with another value:
@@ -240,6 +245,7 @@ func parse(data []byte) (*Config, error) {
 	}
 	cfg.RetiredKeys = retired
 	cfg.MissingKeys = missingKeys(root)
+	cfg.NewValues = newValues(root)
 
 	cfg.withDefaults()
 	cfg.adjust()

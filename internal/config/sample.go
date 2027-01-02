@@ -26,6 +26,17 @@ type sample struct {
 	comments map[string][]string
 }
 
+// value returns the value of a setting as YAML, "" for a block or a key the
+// sample doesn't have.
+func (s sample) value(key string) string {
+	for _, set := range s.settings {
+		if set.key == key {
+			return set.value
+		}
+	}
+	return ""
+}
+
 // currentSample is config-SAMPLE.yaml of this version: the one source of the
 // default values and the explanations. A test keeps its values equal to what
 // Load uses for a missing key.

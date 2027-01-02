@@ -6,6 +6,7 @@ import (
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/gui/view"
 
+	"github.com/phsc84/safekit/widget"
 	"github.com/phsc84/safekit/win32"
 )
 
@@ -27,7 +28,7 @@ func testConfigNotice(t *testing.T, cfg *config.Config) *configNotice {
 // explanations scroll when there are too many.
 func TestConfigNoticeLayout(t *testing.T) {
 	short := &config.Config{MissingKeys: []string{"reminder_days"}}
-	long := &config.Config{RetiredKeys: []config.Retired{{Key: "io_diagnostics", Line: 4}, {Key: "yubikey_spare", Line: 5}}, Argon2: config.Argon2{MemoryMB: 512}}
+	long := &config.Config{RetiredKeys: []config.Retired{{Key: "io_diagnostics", Line: 4}, {Key: "yubikey_spare", Line: 5}}, NewValues: []config.NewValue{{Key: "argon2.time", Used: "3", Now: "2"}, {Key: "argon2.memory_mb", Used: "512", Now: "4096"}}}
 	long.MissingKeys = append(long.MissingKeys, "split_size_mb", "retention_keep", "differential", "exclude", "on_unreadable_file",
 		"log_level", "verify_after_backup", "reminder_days", "authentication_mode", "recovery_code", "password_min_length", "argon2")
 	for name, cfg := range map[string]*config.Config{"short": short, "long": long} {
@@ -63,5 +64,26 @@ func TestConfigNoticeChoices(t *testing.T) {
 		if d.command(id); d.choice != want {
 			t.Errorf("%d: choice %d, want %d", id, d.choice, want)
 		}
+	}
+}
+
+// Each choice says what it does in one line, at every scaling: a card cuts
+// off the rest, and letters don't grow exactly with the scaling.
+func TestConfigNoticeChoicesFit(t *testing.T) {
+	n := view.ConfigNoticeOf(&config.Config{MissingKeys: []string{"reminder_days"}}, `C:\RestoreSafe\config.yaml`)
+	for _, dpi := range []widget.Scale{96, 120, 144, 168, 192, 240} {
+		fonts, err := widget.NewFonts(dpi)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// safekit draws the text between two paddings, right of the icon (20)
+		// and a gap (8).
+		room := dpi.Px(noticeWidth - 2*noticeMargin - 2*widget.CardPadding - 20 - 8)
+		for _, c := range n.Choices {
+			if w, _ := fonts.Measure(c.Text, widget.TextSmall); w > room {
+				t.Errorf("at %d dpi, %q is %d px wide, the card has %d", dpi, c.Text, w, room)
+			}
+		}
+		fonts.Close()
 	}
 }
