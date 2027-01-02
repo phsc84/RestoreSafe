@@ -32,7 +32,7 @@ For each condition: prepare it, start RestoreSafe, compare the hero with figure 
 | OV-4 | Backup directory bar: segments, legend (squares in the segments' colors) and tooltips plausible compared with Explorer's drive properties | |
 | OV-6 | Keys card for each authentication mode; YubiKey connected and not connected; "next backup creates new keys" after changing `recovery_code` and returning to the window | Needs a YubiKey. |
 | OV-8 | Switching to another window for more than 5 minutes and back runs the check again | |
-| OV-9 | No flicker: drag the bar below the table of Create backup, and in the Create backup and Restore backup windows; let a backup, a verification and a restore end, and click **Done** after each. A window that gets smaller with its bar may still show its lower edge a moment late | |
+| OV-9 | No flicker: drag the bar below the table of Create backup, and in the Create backup and Restore backup windows; let a backup, a verification and a restore end, and click **Done** after each; while each of them runs, no text and no button disappears for a moment. A window that gets smaller with its bar may still show its lower edge a moment late | |
 
 ## 2. Backup
 
