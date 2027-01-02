@@ -93,6 +93,17 @@ func ConfigUpdated(copyPath string) string {
 	return fmt.Sprintf(updatedCopy, filepath.Base(copyPath))
 }
 
+// CommentsUpdated is the line on the Settings page after the explanations in
+// the configuration file were brought up to date.
+func CommentsUpdated(copyPath string) string {
+	return fmt.Sprintf(commentsCopy, filepath.Base(copyPath))
+}
+
+// CommentsNotUpdated is the line on the Settings page when they couldn't be.
+func CommentsNotUpdated(err error) string {
+	return fmt.Sprintf(commentsNotUpdated, errorText(err))
+}
+
 // ConfigNotUpdated is the message when the file couldn't be brought up to
 // date; the configuration stays in use as it is.
 func ConfigNotUpdated(configPath string, err error) Confirm {

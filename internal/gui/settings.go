@@ -105,8 +105,11 @@ func (sp *settingsPage) update() {
 		cell{hwnd: c.panel.PathLabel(v.ConfigPath, widget.TextBody, pal.Text), fill: true},
 		sp.button(c, v.Edit, idSettingsEdit))
 	c.para(v.ConfigNote, widget.TextSmall, pal.TextSecondary, view.GlyphNone)
-	if a.configCopy != "" {
-		c.para(view.ConfigUpdated(a.configCopy), widget.TextSmall, pal.Success, view.GlyphCheck)
+	if a.configChanged != "" {
+		c.para(a.configChanged, widget.TextSmall, pal.Success, view.GlyphCheck)
+	}
+	if a.commentsErr != nil {
+		c.para(view.CommentsNotUpdated(a.commentsErr), widget.TextSmall, pal.TextSecondary, view.GlyphInfo)
 	}
 	if v.ConfigError != "" {
 		c.para(v.ConfigError, widget.TextSmall, pal.Error, view.GlyphNone)

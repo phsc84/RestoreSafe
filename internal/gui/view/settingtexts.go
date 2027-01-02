@@ -18,6 +18,8 @@ const (
 	choiceLater           = "Not now"
 	choiceLaterDoes       = "Changes nothing. RestoreSafe asks again at the next start."
 	updatedCopy           = "Updated. The previous file is saved as %s. Use it if you go back to an older version of RestoreSafe."
+	commentsCopy          = "The explanations in this file are now those of this version. Your settings are unchanged. The previous file is saved as %s."
+	commentsNotUpdated    = "%s Your settings aren't affected."
 	notUpdatedInstruction = "%s wasn't changed"
 	notUpdatedLine        = "RestoreSafe uses the settings as they are."
 	buttonOK              = "OK"

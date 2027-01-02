@@ -13,11 +13,18 @@ import (
 // reloaded is the result of reading the configuration file again. updating
 // is set when the file was brought up to date first; copyPath is the copy
 // of the previous file that it saved, "" when there was nothing to do.
+// comments is set when its explanations were to be updated; commentsCopy and
+// commentsErr are the result.
 type reloaded struct {
 	cfg      *config.Config
 	err      error
 	updating bool
 	copyPath string
+
+	comments     bool
+	commentsCopy string
+	commentsErr  error
+
 	// stamp is the file as it was read; nil when an update failed before.
 	stamp *config.Stamp
 }
@@ -37,21 +44,43 @@ func (a *app) reloadWith(update bool) {
 	a.reloading = true
 	a.refreshShell()
 	path := a.opts.ConfigPath
+	// The editor saves only over the text it has opened.
+	comments := a.editor == nil && !a.openingEditor
 	go func() {
-		r := &reloaded{updating: update}
-		if update {
-			r.copyPath, r.err = config.Update(path, time.Now())
-		}
-		if r.err == nil {
-			stamp := config.StampOf(path)
-			r.stamp = &stamp
-			r.cfg, r.err = config.Load(path)
-		}
+		r := readConfig(path, update, comments)
 		a.mu.Lock()
 		a.pendingReload = r
 		a.mu.Unlock()
 		win32.PostMessage(a.hwnd, msgReloaded, 0, 0) //nolint:errcheck
 	}()
+}
+
+// readConfig reads the configuration file at path. Before, it brings the file
+// up to date if update is set, and its explanations if comments is set.
+func readConfig(path string, update, comments bool) *reloaded {
+	r := &reloaded{updating: update}
+	if update {
+		if r.copyPath, r.err = config.Update(path, time.Now()); r.err != nil {
+			return r
+		}
+	}
+	if comments {
+		r.comments = true
+		r.commentsCopy, r.commentsErr = config.UpdateComments(path, time.Now())
+	}
+	stamp := config.StampOf(path)
+	r.stamp = &stamp
+	r.cfg, r.err = config.Load(path)
+	return r
+}
+
+// commentsUpdated keeps the result of config.UpdateComments for the Settings
+// page (GUI spec ST-1).
+func (a *app) commentsUpdated(copyPath string, err error) {
+	if copyPath != "" {
+		a.configChanged = view.CommentsUpdated(copyPath)
+	}
+	a.commentsErr = err
 }
 
 // reloadDone uses the configuration read again, or keeps the previous one
@@ -67,6 +96,9 @@ func (a *app) reloadDone() {
 		return
 	}
 	a.reloading = false
+	if r.comments {
+		a.commentsUpdated(r.commentsCopy, r.commentsErr)
+	}
 	if r.stamp != nil {
 		a.configStamp = *r.stamp
 	}
@@ -88,7 +120,7 @@ func (a *app) reloadDone() {
 		return
 	}
 	if r.copyPath != "" {
-		a.configCopy = r.copyPath
+		a.configChanged = view.ConfigUpdated(r.copyPath)
 	}
 	a.useConfig(r.cfg)
 }

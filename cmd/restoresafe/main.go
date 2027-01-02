@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/phsc84/restoresafe/internal/config"
 	"github.com/phsc84/restoresafe/internal/gui"
@@ -39,13 +40,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	// A file that doesn't load is left alone; Load says why.
+	commentsCopy, commentsErr := config.UpdateComments(configPath, time.Now())
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		gui.ShowError("Configuration error", fmt.Sprintf("%s\n\n%s", problem.Path(configPath), view.ErrorText(err)))
 		os.Exit(1)
 	}
 
-	if err := gui.Run(gui.Options{ExeDir: exeDir, ConfigPath: configPath, Config: cfg}); err != nil {
+	if err := gui.Run(gui.Options{ExeDir: exeDir, ConfigPath: configPath, Config: cfg, CommentsCopy: commentsCopy, CommentsErr: commentsErr}); err != nil {
 		gui.ShowError("RestoreSafe can't start", view.ErrorText(err))
 		os.Exit(1)
 	}

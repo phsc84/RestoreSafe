@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [2.5.0] - Unreleased
 
+### Added
+- The explanations in your `config.yaml` are now always those of the version you use: RestoreSafe updates them at start, without asking. Your settings, your own comments, and explanations you have changed stay as they are. A copy of the previous file is saved next to it; the Settings page names it.
+
 ### Changed
 - `config-SAMPLE.yaml` now has `retention_keep: 0`, which keeps all backups, instead of 3. It is the value RestoreSafe has always used when the line is missing. Your `config.yaml` stays as it is. If you set up a new one, choose how many backups to keep: with 0, the backup disk fills up over time; 3 is recommended when space is limited.
 
