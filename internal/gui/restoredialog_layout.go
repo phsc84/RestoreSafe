@@ -111,6 +111,8 @@ func (w *restoreDialog) fitHeight() {
 // that fits its content then grows or shrinks with the table (fitHeight).
 func (w *restoreDialog) splitMoved(top int32) {
 	w.listHeight.drag(top - w.listTop)
-	w.layoutIn(w.fitted())
+	r := w.fitted()
+	win32.SetWindowPos(w.win.panel.HWND(), r)
+	w.layoutIn(r)
 	w.listHeight.reached(win32.WindowRect(w.table.hwnd).Height()) // as far as it got
 }

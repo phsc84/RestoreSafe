@@ -152,7 +152,8 @@ func (w *planWindow) size(place bool) {
 	w.win.resize(w.win.theme.Scale.Px(planWidth), w.height(), place)
 }
 
-// arrange places the controls for a window of that size.
+// arrange gives the page that size, which the window may still have to get, and
+// places the controls on it.
 func (w *planWindow) arrange() {
 	t := w.win.theme
 	s := t.Scale
@@ -160,6 +161,7 @@ func (w *planWindow) arrange() {
 	margin := s.Px(planMargin)
 	buttonsH := s.Px(widget.ButtonHeight)
 	width, h := s.Px(planWidth), w.height()
+	win32.SetWindowPos(w.win.panel.HWND(), win32.Rect{Right: width, Bottom: h})
 	st.place(margin, margin, st.width)
 	row := widget.NewArea(s, win32.Rect{Left: margin, Top: h - margin - buttonsH, Right: width - margin, Bottom: h - margin})
 	for i := len(w.right) - 1; i >= 0; i-- {
