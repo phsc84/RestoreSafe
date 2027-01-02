@@ -3,7 +3,7 @@
 //
 //	go run ./tools/visual [-base REF] [-head REF] [-out DIR]
 //
-// It takes over mouse and keyboard for about 4 minutes. Like every tool, it
+// It moves the mouse and opens windows for about 4 minutes. Like every tool, it
 // imports nothing of RestoreSafe.
 package main
 
@@ -65,7 +65,7 @@ func run(base, head, out string) error {
 			return err
 		}
 	}
-	fmt.Println("The visual comparison runs RestoreSafe three times (A twice, then B) and takes over mouse and keyboard meanwhile. Starting in 5 s, Ctrl+C to cancel.")
+	fmt.Println("The visual comparison runs RestoreSafe three times (A twice, then B) and moves the mouse. Leave mouse and keyboard alone until it ends. Starting in 5 s, Ctrl+C to cancel.")
 	time.Sleep(5 * time.Second)
 
 	facts := []string{"-fact", "date=" + time.Now().Format("2006-01-02 15:04")}

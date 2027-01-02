@@ -1,6 +1,6 @@
 {
-  "commit": "d301c2d",
-  "date": "2027-01-01",
+  "commit": "dfd8f36",
+  "date": "2027-01-02",
   "checks": {
     "deadcode": [],
     "gofmt": [],
@@ -11,7 +11,7 @@
   },
   "size": {
     "files": 199,
-    "functions": 1472,
+    "functions": 1477,
     "over": [
       {
         "name": "internal/gui/view/strings.go",
@@ -68,8 +68,8 @@
       "reached": 297
     },
     "internal/gui": {
-      "statements": 3800,
-      "reached": 2775
+      "statements": 3806,
+      "reached": 2796
     },
     "internal/gui/flow": {
       "statements": 226,

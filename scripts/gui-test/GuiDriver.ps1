@@ -9,7 +9,7 @@
 # logs), "#32770" (task dialogs).
 
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms, Accessibility
+Add-Type -AssemblyName System.Drawing, Accessibility
 Add-Type @"
 using System;
 using System.Text;
@@ -29,7 +29,6 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
   [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint f);
   [DllImport("user32.dll")] public static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, uint flags);
@@ -264,14 +263,6 @@ function Answer-Credentials([int]$procId, [string]$password, [scriptblock]$done,
     Start-Sleep -Milliseconds 800
   }
   throw "timeout answering credentials"
-}
-
-# Press-Keys brings the window to the front and sends keystrokes (SendKeys
-# syntax: "%b" = Alt+B, "{ENTER}", "+{TAB}" = Shift+Tab).
-function Press-Keys($hwnd, [string]$keys) {
-  [U]::SetForegroundWindow($hwnd) | Out-Null
-  Start-Sleep -Milliseconds 300
-  [System.Windows.Forms.SendKeys]::SendWait($keys)
 }
 
 # Shot saves a PNG of the window (including the invisible resize border).

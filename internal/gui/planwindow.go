@@ -47,7 +47,7 @@ func (a *app) newPlanWindow(class, title string) (*planWindow, error) {
 		return nil, err
 	}
 	w := &planWindow{a: a, win: win}
-	w.table = newDialogTable(win.theme, win.panel.HWND(), func() { w.layout(false) })
+	w.table = newDialogTable(win.theme, win.panel.HWND(), w.arrange, func() { w.size(false) })
 	win.panel.OnNotify = func(hdr *win32.NMHdr) uintptr {
 		r, _ := w.table.notify(hdr)
 		return r
@@ -137,14 +137,31 @@ func (w *planWindow) finish(left, right []win32.HWND, place bool) {
 // layout sizes the window to its content, at most the height of the
 // screen, and places the controls; place centers it over the main window.
 func (w *planWindow) layout(place bool) {
+	w.size(place)
+	w.arrange()
+}
+
+// height returns the height of the client area that fits the content.
+func (w *planWindow) height() int32 {
+	s := w.win.theme.Scale
+	return w.table.fit(3*s.Px(planMargin) + w.st.height() + s.Px(widget.ButtonHeight))
+}
+
+// size gives the window the size that fits its content.
+func (w *planWindow) size(place bool) {
+	w.win.resize(w.win.theme.Scale.Px(planWidth), w.height(), place)
+}
+
+// arrange gives the page that size, which the window may still have to get, and
+// places the controls on it.
+func (w *planWindow) arrange() {
 	t := w.win.theme
 	s := t.Scale
 	st := w.st
 	margin := s.Px(planMargin)
 	buttonsH := s.Px(widget.ButtonHeight)
-	width := s.Px(planWidth)
-	h := w.table.fit(margin + st.height() + margin + buttonsH + margin)
-	w.win.resize(width, h, place)
+	width, h := s.Px(planWidth), w.height()
+	win32.SetWindowPos(w.win.panel.HWND(), win32.Rect{Right: width, Bottom: h})
 	st.place(margin, margin, st.width)
 	row := widget.NewArea(s, win32.Rect{Left: margin, Top: h - margin - buttonsH, Right: width - margin, Bottom: h - margin})
 	for i := len(w.right) - 1; i >= 0; i-- {
