@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/phsc84/restoresafe/internal/config"
+	"github.com/phsc84/restoresafe/internal/problem"
 )
 
 func TestConfigNotice(t *testing.T) {
@@ -76,6 +77,14 @@ func TestConfigUpdated(t *testing.T) {
 		t.Errorf("failed: %+v", failed)
 	}
 	checkWriting(t, failed)
+
+	comments := CommentsUpdated(`C:\RestoreSafe\config.yaml.2027-01-02_090000.bak`)
+	if !strings.HasSuffix(comments, "Your settings are unchanged. The previous file is saved as config.yaml.2027-01-02_090000.bak.") {
+		t.Errorf("explanations updated: %q", comments)
+	}
+	if got := CommentsNotUpdated(problem.New("The explanations can't be updated.").WithRemedy("Check the file.")); got != "The explanations can't be updated. Check the file. Your settings aren't affected." {
+		t.Errorf("explanations not updated: %q", got)
+	}
 }
 
 // A setting that is added, retired or gets a higher recommended value needs

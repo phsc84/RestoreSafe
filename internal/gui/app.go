@@ -29,6 +29,10 @@ type Options struct {
 	ExeDir     string
 	ConfigPath string
 	Config     *config.Config
+	// CommentsCopy and CommentsErr are the result of config.UpdateComments
+	// before Config was read.
+	CommentsCopy string
+	CommentsErr  error
 }
 
 // Control IDs and application messages. The IDs are the AutomationIds of
@@ -91,10 +95,12 @@ type app struct {
 	// configStamp is the file as it was last read; afterReload waits for the
 	// reload under way (withCurrentConfig).
 	configStamp config.Stamp
-	// configCopy is the copy of the configuration file that the last update
-	// since the start saved, "" without one.
-	configCopy  string
-	afterReload []func(ok bool)
+	// configChanged says what RestoreSafe last changed in the configuration
+	// file since the start, and where the copy is; "" when it didn't.
+	// commentsErr is why its explanations couldn't be updated.
+	configChanged string
+	commentsErr   error
+	afterReload   []func(ok bool)
 	// replan is set when a backup ends because the file changed while its
 	// plan was open: it is planned again in the same window. starting is set
 	// while an operation waits for withCurrentConfig.
@@ -162,6 +168,7 @@ func Run(opts Options) error {
 		return err
 	}
 	a := &app{opts: opts, backupDir: fsx.ResolveDir(opts.Config.BackupDirectory, opts.ExeDir), configStamp: config.StampOf(opts.ConfigPath)}
+	a.commentsUpdated(opts.CommentsCopy, opts.CommentsErr)
 	if err := a.createWindow(); err != nil {
 		return err
 	}

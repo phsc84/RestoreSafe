@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -50,8 +51,8 @@ func Update(path string, now time.Time) (string, error) {
 		return "", problem.Errorf("RestoreSafe couldn't update %s: %v.", problem.Path(path), err).WithRemedyOnOwnLine(byHand)
 	}
 
-	backup := path + "." + now.Format("2006-01-02_150405") + ".bak"
-	if err := os.WriteFile(backup, data, fileMode(path)); err != nil {
+	backup, err := saveCopy(path, data, now)
+	if err != nil {
 		return "", problem.Errorf("The copy of config.yaml can't be saved: %w.", err).WithRemedyOnOwnLine("Check that you may write to the folder of the config file.")
 	}
 	if err := writeFile(path, text); err != nil {
@@ -60,8 +61,32 @@ func Update(path string, now time.Time) (string, error) {
 	return backup, nil
 }
 
-// testHookReplace lets a test fail or watch replaceFile before a step, "write" or
-// "rename"; tmp is the temporary file.
+// saveCopy saves data, the contents of the configuration file at path, next to
+// it and returns the path of the copy. Its name has the time; an earlier copy
+// is never overwritten.
+func saveCopy(path string, data []byte, now time.Time) (string, error) {
+	for {
+		name := path + "." + now.Format("2006-01-02_150405") + ".bak"
+		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode(path))
+		if errors.Is(err, fs.ErrExist) {
+			now = now.Add(time.Second)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.Write(data)
+		if err = errors.Join(err, f.Close()); err != nil {
+			os.Remove(name) //nolint:errcheck // best effort; the error that matters is err
+			return "", err
+		}
+		return name, nil
+	}
+}
+
+// testHookReplace lets a test fail or watch the replacement of the file before a
+// step: "copied" (only UpdateComments; tmp is the copy), "write" or "rename"
+// (tmp is the temporary file).
 var testHookReplace func(step, tmp string) error
 
 func replaceStep(step, tmp string) error {
