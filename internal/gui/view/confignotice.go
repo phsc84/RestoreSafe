@@ -16,15 +16,30 @@ type ConfigNotice struct {
 	Title string
 	// Hints explain each setting that is out of date.
 	Hints []HintSection
-	// Question stands over Choices: Update brings the file up to date; Edit
-	// opens it in the editor and changes nothing; Not now keeps it as it is
-	// until the next start.
+	// Question stands over Choices.
 	Question string
-	Choices  [3]Choice
+	Choices  []Choice
 }
 
 // Choice is an answer, with what it does.
-type Choice struct{ Name, Text string }
+type Choice struct {
+	Kind       ChoiceKind
+	Name, Text string
+}
+
+// ChoiceKind is what an answer does: Update brings the file up to date; Keep
+// does too, but marks the former recommended values as the user's; Edit opens
+// the file in the editor and changes nothing; Later keeps it as it is until
+// the next start.
+type ChoiceKind int
+
+// The answers.
+const (
+	ChoiceUpdate ChoiceKind = iota
+	ChoiceKeep
+	ChoiceEdit
+	ChoiceLater
+)
 
 // HintSection are the settings of one kind, under a heading with an icon.
 type HintSection struct {
@@ -38,16 +53,26 @@ type HintSection struct {
 type Hint struct{ Setting, Text string }
 
 // ConfigNoticeOf returns the notice for the configuration loaded from
-// configPath, nil when the file has every setting and no retired one.
+// configPath, nil when nothing in the file is out of date.
 func ConfigNoticeOf(cfg *config.Config, configPath string) *ConfigNotice {
-	if len(cfg.MissingKeys) == 0 && len(cfg.RetiredKeys) == 0 {
+	others := len(cfg.MissingKeys) > 0 || len(cfg.RetiredKeys) > 0
+	if !others && len(cfg.NewValues) == 0 {
 		return nil
 	}
+	choices := []Choice{{ChoiceUpdate, choiceUpdate, choiceUpdateDoes}}
+	if len(cfg.NewValues) > 0 {
+		does := choiceKeepDoes
+		if others {
+			does = choiceKeepDoesMore
+		}
+		choices = append(choices, Choice{ChoiceKeep, choiceKeep, does})
+	}
+	choices = append(choices, Choice{ChoiceEdit, choiceEdit, choiceEditDoes}, Choice{ChoiceLater, choiceLater, choiceLaterDoes})
 	return &ConfigNotice{
 		Title:    fmt.Sprintf(noticeTitle, filepath.Base(configPath)),
 		Hints:    configHints(cfg),
 		Question: noticeQuestion,
-		Choices:  [3]Choice{{choiceUpdate, choiceUpdateDoes}, {choiceEdit, choiceEditDoes}, {choiceLater, choiceLaterDoes}},
+		Choices:  choices,
 	}
 }
 

@@ -49,6 +49,12 @@ func TestNewValues(t *testing.T) {
 		"argon2:\n  time: 3\n":                                 nil, // the default memory
 		"argon2:\n  memory_mb: 0512\n":                         nil, // written by the user
 		"argon2:\n  memory_mb: &m 512\n":                       nil,
+		"argon2:\n  time: 3\n  memory_mb: 512 # keep\n":        nil, // the user's choice
+		"argon2:\n  memory_mb: 512   # keep: this PC is old\n": nil,
+		"argon2: {time: 3, memory_mb: 512} # keep\n":           nil,
+		"argon2:\n  memory_mb: 512 # mine # keep\n":            {memory},
+		"argon2:\n  memory_mb: 512 # mine\n":                   {memory},
+		"argon2:\n  # keep\n  memory_mb: 512\n":                {memory},
 		"argon2:\n":                                            nil,
 		"retention_keep: 3\n":                                  nil, // still a good choice
 		"":                                                     nil,
@@ -116,6 +122,49 @@ func sampleWithout(t *testing.T, block string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
+// UpdateKeeping marks the values, and nobody is asked again until the mark is
+// gone. The rest is updated as by Update.
+func TestUpdateKeeping(t *testing.T) {
+	t.Parallel()
+	full := sampleWithout(t, "argon2")
+	for name, tc := range map[string]struct{ old, want string }{
+		"block": {"argon2:\n  time: 3\n  memory_mb: 512   # MiB, it's old\n  threads: 4\n",
+			"argon2:\n  time: 3 # keep\n  memory_mb: 512 # keep # MiB, it's old\n  threads: 4\n"},
+		"flow style":  {"argon2: {time: 3, memory_mb: 512, threads: 4}\n", "argon2: {time: 3, memory_mb: 512, threads: 4} # keep\n"},
+		"quotes":      {"argon2: {memory_mb: 512, \"threads\": 4, 'time': 2} # \"a\n", "argon2: {memory_mb: 512, \"threads\": 4, 'time': 2} # keep # \"a\n"},
+		"and retired": {"yubikey_spare: false\nargon2:\n  memory_mb: 512\n  time: 2\n  threads: 4\n", "argon2:\n  memory_mb: 512 # keep\n  time: 2\n  threads: 4\n"},
+	} {
+		for _, eol := range []string{"\n", "\r\n"} {
+			text := func(s string) string { return strings.ReplaceAll(full+s, "\n", eol) }
+			path := textFile(t, text(tc.old))
+			before, err := Load(path)
+			if err != nil || len(before.NewValues) == 0 {
+				t.Fatalf("%s: %+v, %v", name, before, err)
+			}
+			backup, err := UpdateKeeping(path, time.Now())
+			if err != nil || backup == "" {
+				t.Fatalf("%s: %q, %v", name, backup, err)
+			}
+			hasText(t, path, text(tc.want))
+			after, err := Load(path)
+			if err != nil || len(after.NewValues) > 0 || len(after.RetiredKeys) > 0 || !reflect.DeepEqual(effective(before), effective(after)) {
+				t.Errorf("%s: after %+v, %v", name, after, err)
+			}
+			for _, again := range []func(string, time.Time) (string, error){Update, UpdateKeeping} {
+				if copied, err := again(path, time.Now()); copied != "" || err != nil {
+					t.Errorf("%s: second run: %q, %v", name, copied, err)
+				}
+			}
+			if err := os.WriteFile(path, []byte(strings.ReplaceAll(text(tc.want), " # keep", "")), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if asked, err := Load(path); err != nil || !slices.Equal(asked.NewValues, before.NewValues) {
+				t.Errorf("%s: without the mark: %+v, %v", name, asked, err)
+			}
+		}
+	}
+}
+
 // Lines that yaml counts in another way aren't touched.
 func TestWithNewValuesRefuses(t *testing.T) {
 	t.Parallel()
@@ -123,10 +172,12 @@ func TestWithNewValuesRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := newValues(topMapping(doc))
+	values := newValues(topMapping(doc), []string{"argon2:", "  memory_mb: 512"})
 	for _, lines := range [][]string{{"argon2:"}, {"argon2:", ""}, {"argon2:", "  memory_mb:  512"}} {
-		if got, err := withNewValues(topMapping(doc), lines, values); err == nil {
-			t.Errorf("%q: %q", lines, got)
+		for _, keep := range []bool{false, true} {
+			if got, err := withNewValues(topMapping(doc), lines, values, keep); err == nil {
+				t.Errorf("%q: %q", lines, got)
+			}
 		}
 	}
 }

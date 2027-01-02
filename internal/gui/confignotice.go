@@ -15,6 +15,7 @@ const (
 	idNoticeUpdate = 831 + iota
 	idNoticeEdit
 	idNoticeLater
+	idNoticeKeep
 )
 
 // Sizes of that window, in DIPs.
@@ -34,7 +35,19 @@ var (
 	glyphUp    = widget.Glyph{Code: 0xE74A, Fallback: "↑"}
 	glyphEdit  = widget.Glyph{Code: 0xE70F, Fallback: "✎"}
 	glyphLater = widget.Glyph{Code: 0xE823, Fallback: "◷"}
+	glyphKeep  = widget.Glyph{Code: 0xE718, Fallback: "✓"} // a pin
 )
+
+// noticeChoices are the control and the glyph of each choice.
+var noticeChoices = map[view.ChoiceKind]struct {
+	id    uintptr
+	glyph widget.Glyph
+}{
+	view.ChoiceUpdate: {idNoticeUpdate, widget.GlyphRefresh},
+	view.ChoiceKeep:   {idNoticeKeep, glyphKeep},
+	view.ChoiceEdit:   {idNoticeEdit, glyphEdit},
+	view.ChoiceLater:  {idNoticeLater, glyphLater},
+}
 
 // configNotice is the window that asks what to do about an out-of-date
 // configuration file (GUI spec ST-10): what is out of date at the top, the
@@ -101,7 +114,7 @@ func (a *app) askConfigNotice(n *view.ConfigNotice) uint16 {
 
 func (d *configNotice) command(id uint16) {
 	switch id {
-	case idNoticeUpdate, idNoticeEdit, idNoticeLater:
+	case idNoticeUpdate, idNoticeKeep, idNoticeEdit, idNoticeLater:
 		d.choice = id
 	case win32.IDCANCEL:
 		d.choice = idNoticeLater
@@ -123,12 +136,12 @@ func (d *configNotice) build(place bool) {
 	choices.para(d.view.Question, widget.TextStrong, pal.Text, view.GlyphNone)
 	choices.gap(8)
 	d.cards = d.cards[:0]
-	for i, g := range []widget.Glyph{widget.GlyphRefresh, glyphEdit, glyphLater} {
+	for i, c := range d.view.Choices {
 		if i > 0 {
 			choices.gap(8)
 		}
-		c := d.view.Choices[i]
-		h := panel.CardButton(g, c.Name, c.Text, idNoticeUpdate+uintptr(i))
+		look := noticeChoices[c.Kind]
+		h := panel.CardButton(look.glyph, c.Name, c.Text, look.id)
 		d.cards = append(d.cards, h)
 		choices.row(noticeCard, cell{hwnd: h, fill: true, height: noticeCard})
 	}

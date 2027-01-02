@@ -107,6 +107,7 @@ $Ids = [ordered]@{
   NoticeUpdate     = 831
   NoticeEdit       = 832
   NoticeLater      = 833
+  NoticeKeep       = 834
 }
 
 # Wait-Until runs $cond until it returns something truthy, and returns it.

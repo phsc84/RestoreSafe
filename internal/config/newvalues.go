@@ -39,13 +39,17 @@ var changedValues = map[string]changedValue{
 	"argon2.time": {offered: true, with: "argon2.memory_mb"},
 }
 
+// keepMark is the beginning of a comment behind a value: the user has chosen
+// it, whatever later versions recommend.
+const keepMark = "# keep"
+
 // newValues lists the settings of root with a former value that Update
-// replaces, in the order of settings.
-func newValues(root *yaml.Node) []NewValue {
+// replaces, in the order of settings. lines are those of root.
+func newValues(root *yaml.Node, lines []string) []NewValue {
 	var out []NewValue
 	for _, s := range settings {
 		rule := changedValues[s.key]
-		if !rule.offered || !hasFormerValue(root, s.key) || rule.with != "" && !hasFormerValue(root, rule.with) {
+		if !rule.offered || !hasFormerValue(root, lines, s.key) || rule.with != "" && !hasFormerValue(root, lines, rule.with) {
 			continue
 		}
 		_, v := lookupPath(root, s.key)
@@ -56,10 +60,14 @@ func newValues(root *yaml.Node) []NewValue {
 
 // hasFormerValue reports whether root has the value of an earlier sample for
 // key, and not the present one. Only a plain value counts, without quotes, tag
-// or anchor: another way of writing it was the user's.
-func hasFormerValue(root *yaml.Node, key string) bool {
+// or anchor: another way of writing it was the user's. So was one with the
+// keepMark behind it.
+func hasFormerValue(root *yaml.Node, lines []string, key string) bool {
 	_, v := lookupPath(root, key)
 	if v == nil || v.Kind != yaml.ScalarNode || v.Style != 0 || v.Anchor != "" || v.Value == currentSample.value(key) {
+		return false
+	}
+	if _, rest, err := around(lines, v); err == nil && strings.HasPrefix(rest[commentStart(rest):], keepMark) {
 		return false
 	}
 	return slices.ContainsFunc(releasedSamples(), func(s sample) bool { return s.value(key) == v.Value })
@@ -76,9 +84,10 @@ func lookupPath(root *yaml.Node, path string) (k, v *yaml.Node) {
 	return lookup(m, child)
 }
 
-// withNewValues returns lines, those of root, with the values replaced. What
-// else is on their lines stays, such as a comment.
-func withNewValues(root *yaml.Node, lines []string, values []NewValue) ([]string, error) {
+// withNewValues returns lines, those of root, with the values replaced, or with
+// the keepMark behind them if keep is set. What else is on their lines stays,
+// such as a comment.
+func withNewValues(root *yaml.Node, lines []string, values []NewValue, keep bool) ([]string, error) {
 	type place struct {
 		NewValue
 		node *yaml.Node
@@ -92,18 +101,57 @@ func withNewValues(root *yaml.Node, lines []string, values []NewValue) ([]string
 	slices.SortFunc(places, func(a, b place) int { return cmp.Compare(b.node.Column, a.node.Column) })
 	lines = slices.Clone(lines)
 	for _, p := range places {
-		if p.node.Line > len(lines) {
-			return nil, errLines
+		before, rest, err := around(lines, p.node)
+		if err != nil {
+			return nil, err
 		}
-		line := []rune(lines[p.node.Line-1])
-		at := min(p.node.Column-1, len(line))
-		rest, ok := strings.CutPrefix(string(line[at:]), p.Used)
-		if !ok {
-			return nil, errLines
+		value := p.Now
+		if keep {
+			value = p.Used
+			if i := commentStart(rest); !strings.HasPrefix(rest[i:], keepMark) {
+				comment := rest[i:]
+				if comment != "" {
+					comment = " " + comment
+				}
+				rest = strings.TrimRight(rest[:i], " \t") + " " + keepMark + comment
+			}
 		}
-		lines[p.node.Line-1] = string(line[:at]) + p.Now + rest
+		lines[p.node.Line-1] = before + value + rest
 	}
 	return lines, nil
+}
+
+// around returns what is before and behind the plain value v on its line.
+func around(lines []string, v *yaml.Node) (before, rest string, err error) {
+	if v.Line > len(lines) {
+		return "", "", errLines
+	}
+	line := []rune(lines[v.Line-1])
+	at := min(v.Column-1, len(line))
+	rest, ok := strings.CutPrefix(string(line[at:]), v.Value)
+	if !ok {
+		return "", "", errLines
+	}
+	return string(line[:at]), rest, nil
+}
+
+// commentStart returns where the comment begins in the rest of a line, its
+// length without one: at a # behind a space and not inside quotes.
+func commentStart(rest string) int {
+	var quote rune
+	for i, c := range rest {
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#' && i > 0 && (rest[i-1] == ' ' || rest[i-1] == '\t'):
+			return i
+		}
+	}
+	return len(rest)
 }
 
 // errLines is when yaml counts the lines or columns of a file in another way,
